@@ -367,7 +367,7 @@ is fixed:
   ([Bulk upserts of any length](../knowledge/msm/repositories/index.md#bulk-upserts-of-any-length)).
 - The failure reached the caller as a bare `500`. A MetaTables call that is refused or fails
   now answers `502` or `503` with `error_type` `UpstreamApiError` and the reason MetaTables
-  gave ([Upstream errors](../fast_api/v1/index.md#upstream-errors)).
+  gave ([Upstream errors](https://github.com/MainSequence-Markets/ms-markets-backend/blob/main/docs/routes/README.md#upstream-errors)).
 
 ## Rejected Alternatives
 

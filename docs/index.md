@@ -54,7 +54,7 @@ the docs.
 - [Getting Started](getting-started.md)
 - [Core Concepts](concepts.md)
 - [Tutorial](tutorial/index.md)
-- [FastAPI v1](fast_api/v1/index.md)
+- [FastAPI v1](https://github.com/MainSequence-Markets/ms-markets-backend/blob/main/docs/routes/README.md)
 - Package reference: [msm](knowledge/msm/index.md),
   [msm_portfolios](knowledge/msm_portfolios/index.md),
   [msm_pricing](knowledge/msm_pricing/index.md)

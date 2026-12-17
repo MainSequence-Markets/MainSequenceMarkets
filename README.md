@@ -91,6 +91,10 @@ Repository areas:
 - `.agents/skills/ms_markets/`: source agent skills for market-domain workflows
 - `tests/`: automated tests
 
+This repository is the library only. The Markets API, its migration Job and its
+deployment are the `ms-markets-backend` project, which installs a released ms-markets
+from PyPI ([ADR 0069](https://mainsequence-markets.github.io/MainSequenceMarkets/ADR/0069-the-library-and-the-markets-api-ship-separately/)).
+
 ## Documentation Map
 
 The documentation is organized into four reading modes:
@@ -104,7 +108,7 @@ Recommended entry points:
 
 - [Getting Started](https://mainsequence-markets.github.io/MainSequenceMarkets/getting-started/)
 - [Tutorial](https://mainsequence-markets.github.io/MainSequenceMarkets/tutorial/)
-- [FastAPI v1](https://mainsequence-markets.github.io/MainSequenceMarkets/fast_api/v1/)
+- [HTTP Toolkit](https://mainsequence-markets.github.io/MainSequenceMarkets/fast_api/v1/provider_adapter_toolkit/)
 - [Knowledge Base](https://mainsequence-markets.github.io/MainSequenceMarkets/knowledge/)
 - [Architecture Decision Records](https://mainsequence-markets.github.io/MainSequenceMarkets/ADR/)
 - [Changelog](https://mainsequence-markets.github.io/MainSequenceMarkets/changelog/)
@@ -147,12 +151,6 @@ Install portfolio workflow support only when needed:
 
 ```bash
 uv sync --extra portfolios
-```
-
-Install the project-level FastAPI surface only when needed:
-
-```bash
-uv sync --extra public_api
 ```
 
 Verify the core import:
@@ -238,14 +236,12 @@ The core stack starts with:
 - `pydantic` for typed configuration and serialized row contracts
 - `pandas` and `numpy` for tabular market data
 
-Optional extras provide analytics, documentation, development, portfolio,
-public API, and pricing tooling. The `analytics` and `pricing-analytics` extras
+Optional extras provide analytics, documentation, development, portfolio, and
+pricing tooling. The `analytics` and `pricing-analytics` extras
 reserve the dependency boundary for optional analytics helpers; the current
 spread helpers use the core `numpy` and `pandas` dependencies. The `portfolios`
 extra installs portfolio-only helpers such as `scikit-learn`; `pandas-market-calendars`
-is a core dependency, used by the core calendar adapter. The
-`public_api` extra installs FastAPI and Uvicorn for the project-level `apps/v1`
-surface. The `pricing` extra installs QuantLib and the optional pricing runtime
+is a core dependency, used by the core calendar adapter. The `pricing` extra installs QuantLib and the optional pricing runtime
 exposed as `msm_pricing`.
 
 ## Package Metadata

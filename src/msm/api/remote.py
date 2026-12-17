@@ -19,7 +19,8 @@ Under ``remote`` each public class method becomes one call to
 arguments; the Markets API runs the same method on its runtime backend and
 returns the result, which is decoded into the method's return type. The
 operations a row class offers remotely are exactly its public class methods, so
-the two backends cannot drift apart. ``apps/v1/routers/rows.py`` serves them.
+the two backends cannot drift apart. The Markets API serves them
+(``apps/v1/routers/rows.py`` in ``ms-markets-backend``).
 """
 
 from __future__ import annotations

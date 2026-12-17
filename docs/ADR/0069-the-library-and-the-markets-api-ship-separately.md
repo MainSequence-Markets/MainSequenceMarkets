@@ -2,15 +2,19 @@
 
 ## Status
 
-Proposed (2026-12-17). Drafted at the owner's request on 2026-12-17.
+Accepted (2026-12-17), implemented on `development` for 6.6.0. Drafted at the owner's
+request on 2026-12-17; the owner accepted it the same day and named the API's repository
+`ms-markets-backend`.
 
-- Decisions 1 and 2 are the owner's (marked (owner)). The others follow from them and
-  are proposed.
-- It would amend [ADR 0047](0047-markets-api-application-boundary.md): discovery searches
+- Decisions 1 and 2 are the owner's (marked (owner)). The others follow from them.
+- Decision 6 was corrected during the implementation: `msm.api.http` is the provider
+  adapter HTTP toolkit that connector applications import, not code only the Markets API
+  uses, so its FastAPI helpers stay in the library.
+- It amends [ADR 0047](0047-markets-api-application-boundary.md): discovery searches
   the API's own repository (decision 7), and a consumer's workflow grants `reader` on that
   repository's branch instead of `MainSequenceMarkets`.
-- It would replace the "Platform deployment" part of [Releasing](../releasing.md) in this
-  repository: the deployment moves to the API's repository.
+- It replaces the "Platform deployment" part of [Releasing](../releasing.md): the
+  deployment moved to the API's repository.
 
 ## Context
 
@@ -32,10 +36,13 @@ The wheel does not contain the API, but everything else is shared:
 - **One push does everything.** A push to `development` publishes a `.devN` wheel, and the
   platform rebuilds the image, runs `migrate-markets` and redeploys the API. A merge into
   `main` publishes a stable release to PyPI and redeploys the `main` API.
-- **The library requires the API's web stack.** `fastapi` and `uvicorn` are required
-  dependencies, so every application that installs `ms-markets` installs them. Three modules
-  of the wire contract `msm.api.http` import FastAPI: `errors.py` and `collections.py`
-  raise `HTTPException`, and `progress_stream.py` builds a `StreamingResponse`.
+- **The library requires the API's server.** `uvicorn` is a required dependency, so every
+  application that installs `ms-markets` installs it, and the `public_api` extra exists only
+  for the API. `fastapi` is required too, for a different reason: `msm.api.http`, the
+  [provider adapter HTTP toolkit](../fast_api/v1/provider_adapter_toolkit.md) that
+  connector applications import, raises `HTTPException` and builds a `StreamingResponse`.
+- **The library carries API-only code.** `msm.services.get_public_api_settings` builds the
+  API's settings response and nothing else calls it.
 
 What each of the 67 stable releases after 2.0.1, up to 6.5.1, changed, compared with the
 release before it:
@@ -58,7 +65,7 @@ library. The Main Sequence project is the Markets API.
 
 1. **(owner) The library and the Markets API live in separate repositories.** The library
    stays in `MainSequence-Markets/MainSequenceMarkets`, which keeps its name. The API moves
-   to its own repository in the same GitHub organization. Its name is open.
+   to `MainSequence-Markets/ms-markets-backend` (owner).
 
 2. **(owner) The library is not a Main Sequence project.** Its repository has no
    `.mainsequence/` directory, no `jobs/`, no `api/`, no `apps/` and no `requirements.txt`.
@@ -69,9 +76,10 @@ library. The Main Sequence project is the Markets API.
 3. **The API's repository is the Markets Main Sequence project.** It takes `apps/`,
    `api/main.py`, `jobs/migrate_markets.py`, `jobs/resync_calendars.py`, the workflow file
    (deployment, Jobs, `acts_for_requester`, MetaTables access), `requirements.txt`,
-   `tests/apps`, the tests that guard the image (`tests/packaging/test_image_imports.py`,
-   `tests/packaging/test_requirements_export.py`), the route reference (`docs/fast_api/`)
-   and the platform parts of `docs/releasing.md`.
+   `tests/apps`, the Job tests, the Command Center contract fixtures, the tests that guard
+   the image (`tests/packaging/test_image_imports.py`,
+   `tests/packaging/test_requirements_export.py`), the route reference (`docs/fast_api/v1/`
+   but the toolkit page) and the platform parts of `docs/releasing.md`.
 
 4. **The API installs `ms-markets` from PyPI, at the version its lock pins.** Its
    `requirements.txt` is exported from its own `uv.lock` and pins one `ms-markets` release.
@@ -85,15 +93,15 @@ library. The Main Sequence project is the Markets API.
    report both: the API's version and the `ms-markets` version it runs. An API change
    releases the API only. A library change releases the library only.
 
-6. **The library stops requiring the web stack.** `fastapi` and `uvicorn` leave the
-   required dependencies. The wire contract in `msm.api.http` keeps its request, response
-   and event models, which the library's own client uses. The parts that raise
-   `HTTPException` or build a `StreamingResponse` move to the API. The `public_api` extra
-   goes, since nothing in the library needs it.
+6. **The library stops carrying the API's server and code.** `uvicorn` leaves the required
+   dependencies and the `public_api` extra goes. `msm.services.get_public_api_settings`
+   moves into the API. `fastapi` stays required, and `msm.api.http` keeps its FastAPI
+   helpers: the toolkit is library functionality for every provider application, and the
+   Markets API uses it like any other provider.
 
 7. **Discovery searches the API's repository.** `DEFAULT_REPOSITORY_NAME` in
-   `msm.client.discovery` names the platform CodeRepository that holds the API, and its
-   docstring shows that repository in the `access.branches` example. A consumer's workflow
+   `msm.client.discovery` is `ms-markets-backend`, and its docstring shows that repository
+   in the `access.branches` example. A consumer's workflow
    grants `reader` on that repository's branch. `MARKETS_API_REPOSITORY_NAME` still
    overrides it.
 
@@ -113,11 +121,13 @@ library. The Main Sequence project is the Markets API.
 - A library release with a migration is not in any Environment until the API bumps to it.
   An application that upgrades `ms-markets` before then runs against tables that were not
   migrated.
-- The API's Jobs and its release are new workload Users. In each Environment, the owners
-  of `mainsequence.markets` grant them the roles the current ones have (`editor` for
-  `migrate-markets`, `data_writer` for the API and for `resync-calendars`) before the
-  API's first deployment there. Without `editor` the first `migrate-markets` run fails and
-  blocks the rollout.
+- The API's workloads belong to a new branch, the API repository's. The migration gives
+  `editor` on `mainsequence.markets` to every workload of the branch it runs from
+  (`BRANCH_ACCESS` in `msm_migrations`, MetaTables ADR 0029), but it can declare only a
+  role it holds. In each Environment where the namespace already exists, development
+  and Production, an owner grants the new branch `editor` once
+  (`grant_role(branch_uid, "editor", principal_kind="branch")`) before its first
+  rollout. Without it the first `migrate-markets` run fails and blocks the rollout.
 - The migration history does not move. The revisions stay in `msm_migrations`, and the
   Job that applies them changes repository, not what it applies.
 - Every consumer's workflow changes its `access.branches` entry from `MainSequenceMarkets`
@@ -130,8 +140,9 @@ library. The Main Sequence project is the Markets API.
 
 ## Open Questions
 
-- The API repository's name, and the name the platform gives its CodeRepository, which
-  discovery searches.
+- Whether the platform names the API's CodeRepository `ms-markets-backend` when the
+  project is created there. Discovery searches that name; `MARKETS_API_REPOSITORY_NAME`
+  overrides it until then.
 - What happens to the `MainSequenceMarkets` deployment in each Environment once the
   library's repository has no workflow file. Whether the platform removes it or it keeps
   serving until someone removes it has not been checked.

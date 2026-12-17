@@ -102,7 +102,7 @@ def test_discovers_the_markets_release_of_the_callers_environment(monkeypatch) -
             _branch("b4", "provider-repo"),
         ],
         repositories={
-            "markets-repo": "MainSequenceMarkets",
+            "markets-repo": "ms-markets-backend",
             "other-repo": "SomethingElse",
             "provider-repo": "Provider",
         },
@@ -122,7 +122,7 @@ def test_no_visible_markets_api_names_the_workflow_grant(monkeypatch) -> None:
         repositories={"other-repo": "SomethingElse"},
     )
 
-    with pytest.raises(discovery.MarketsApiResolutionError, match="reader on the MainSequenceMarkets"):
+    with pytest.raises(discovery.MarketsApiResolutionError, match="reader on the ms-markets-backend"):
         discovery.resolve_markets_api_endpoint()
 
 
@@ -131,7 +131,7 @@ def test_two_markets_apis_in_one_environment_need_a_pinned_release(monkeypatch) 
         monkeypatch,
         releases=[_release("a", "b1"), _release("b", "b2")],
         branches=[_branch("b1", "markets-repo"), _branch("b2", "markets-repo")],
-        repositories={"markets-repo": "MainSequenceMarkets"},
+        repositories={"markets-repo": "ms-markets-backend"},
     )
 
     with pytest.raises(discovery.MarketsApiResolutionError, match="MARKETS_API_RELEASE_UID"):

@@ -1,6 +1,6 @@
 ---
 name: mainsequence-markets-metatable-migrations
-description: Use this skill when an ms-markets project extension needs MetaTables-managed migration wiring, or when a workload needs MetaTables roles on the `mainsequence.markets` namespace. MetaTable migrations are handled by the metatables client (mainsequence-metatable); this skill covers project table/spec refresh through after_register_metatables and the roles that the ms-markets deployment and consuming projects need.
+description: Use this skill when an ms-markets project extension needs MetaTables-managed migration wiring, or when a workload needs MetaTables roles on the `mainsequence.markets` namespace. MetaTable migrations are handled by the metatables client (mainsequence-metatable); this skill covers project table/spec refresh through after_register_metatables and the roles that the Markets API deployment and consuming projects need.
 ---
 
 # Main Sequence Markets MetaTable Migration Extensions
@@ -64,7 +64,7 @@ local runtime.
 
 Hosted runtimes are migrated only by the deployment workflow's migration Job,
 as `.agents/skills/metatables/metatables-migrations/SKILL.md` describes. The
-ms-markets schema is migrated only by the ms-markets deployment's
+ms-markets schema is migrated only by the Markets API deployment's
 `migrate-markets` Job. A project that installs ms-markets to read or write its
 tables does not apply `msm_migrations:migration`; its own migration Job applies
 only its own providers. Do not migrate at application startup.
@@ -85,17 +85,17 @@ MetaTables role from a workflow entry. The workflow's
 `access.branches: [{repository: MetaTables, policy: reader}]` only lets them find the
 Environment's MetaTables API.
 
-In each Environment, the ms-markets deployment's principals hold these roles on
+In each Environment, the Markets API deployment's principals hold these roles on
 `mainsequence.markets`:
 
 | Principal | Role |
 | --- | --- |
-| `migrate-markets` (migration Job) | `editor` |
-| `markets-api` (FastAPI release) | `data_writer` |
+| the Markets API project's branch: `migrate-markets`, `markets-api`, `resync-calendars` | `editor`, declared by the migration |
 | a person, or a Team of people only | `owner` |
 
 Where `mainsequence.markets` predates roles, an Organization admin granted its first
-owner once, and its owners grant every other role. In an Environment where it does
+owner once, and an owner grants the Markets API project's branch `editor` once before
+its first rollout; owners grant every other role. In an Environment where it does
 not exist yet, the first `migrate-markets` run creates it, gets `editor` and declares
 `editor` for every workload of the Markets branch; the people who manage that Job then
 grant an owner. Nobody creates the namespace before the push.
@@ -153,7 +153,8 @@ Do not work around a refusal by changing revisions, table definitions or physica
 names, by putting grants in a Job or in application code, or by running the Job as an
 Organization admin. Check the Job run logs, then ask an owner of
 `mainsequence.markets` for the role. "MetaTables access in each Environment" in the
-ms-markets `docs/releasing.md` lists the grants for its own deployment.
+The Markets API project's `docs/deployment.md` (`ms-markets-backend`) lists the grants
+for the Markets deployment.
 
 ## Expected Project Pattern
 

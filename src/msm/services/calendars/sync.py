@@ -228,8 +228,8 @@ def resync_adapter_calendars(
     pandas_market_calendars adapter wrote. A named calendar that does not exist,
     or that the adapter did not write, is an error before anything is written.
 
-    This is what ``jobs/resync_calendars.py`` runs. Nothing else calls it: a
-    stored calendar takes a library's new answers only when a person asks.
+    This is what the Markets API project's ``jobs/resync_calendars.py`` runs. Nothing else
+    calls it: a stored calendar takes a library's new answers only when a person asks.
     """
 
     if unique_identifiers:

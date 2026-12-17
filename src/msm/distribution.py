@@ -13,9 +13,8 @@ SOURCE_CHECKOUT_ROOT = Path(__file__).resolve().parents[2]
 def package_version() -> str:
     """Return the installed ms-markets version, else the one its checkout declares.
 
-    Main Sequence images run this repository from ``/workspace`` without
-    installing it (platform ADR-080), so a Job or the Markets API has no package
-    metadata for ``ms-markets``. Its ``pyproject.toml`` declares the version.
+    A checkout run without installing it has no package metadata for ``ms-markets``;
+    its ``pyproject.toml`` declares the version.
     """
     try:
         return version(DISTRIBUTION_NAME)

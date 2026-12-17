@@ -55,7 +55,7 @@ def test_only_the_distribution_module_reads_ms_markets_metadata():
     lookup = re.compile(r"""(version|distribution|metadata)\(\s*["']ms-markets["']""")
     offenders = [
         str(path.relative_to(REPOSITORY_ROOT))
-        for root in ("src", "apps", "jobs")
+        for root in ("src",)
         for path in (REPOSITORY_ROOT / root).rglob("*.py")
         if lookup.search(path.read_text(encoding="utf-8"))
     ]

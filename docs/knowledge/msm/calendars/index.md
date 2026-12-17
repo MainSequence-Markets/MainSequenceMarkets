@@ -298,7 +298,7 @@ calendar has, and `Calendar.get_by_unique_identifier`, `Calendar.get_by_uid`
 and `AssetCalendar.calendars_of` keep the rows they read for the block.
 The same three calls work under the remote backend; see
 [Client](../client/index.md). The Markets API serves the same computation on
-its [calendar routes](../../../fast_api/v1/calendars.md).
+its [calendar routes](https://github.com/MainSequence-Markets/ms-markets-backend/blob/main/docs/routes/calendars.md).
 
 ### Write your own calendar
 
@@ -346,7 +346,8 @@ library version can know a new closure, a new holiday or new regular hours.
 Taking them is a decision a person makes, so nothing does it automatically: not
 the Markets API when it starts, not a release, and not a schedule.
 
-`jobs/resync_calendars.py` is the admin job for it:
+The Markets API project's `jobs/resync_calendars.py` (in `ms-markets-backend`) is the
+admin job for it:
 
 ```text
 resync_calendars.py NYSE CustomNYSE     write these calendars again
@@ -369,8 +370,8 @@ resync_calendars.py --list-all          list every exception added and removed
 
 Run it with `--dry-run` first. Until the job runs, a calendar stays as the
 library version recorded in its `metadata_json["source_version"]` left it. See
-[Calendar re-sync Job](../../../releasing.md#calendar-re-sync-job) for running
-it on a deployment.
+[Calendar re-sync Job](https://github.com/MainSequence-Markets/ms-markets-backend/blob/main/docs/deployment.md#calendar-re-sync-job) in the Markets API project
+for running it on a deployment.
 
 ## Limits
 

@@ -2,7 +2,7 @@
 
 ``DEPENDS_ON`` is the package map. Core ``msm`` depends on nothing first-party;
 ``msm_portfolios`` and ``msm_pricing`` depend on ``msm`` and not on each other; the
-migrations collect every package's models; the API serves all three. A test lives
+migrations collect every package's models. A test lives
 under the package it exercises: ``tests/<package>/`` may import only what
 ``<package>`` depends on, so a change in a package needs only its own tests and those
 of the packages that depend on it (see ``docs/testing.md``).
@@ -27,7 +27,6 @@ DEPENDS_ON: dict[str, frozenset[str]] = {
     "msm_pricing": frozenset({"msm", "msm_pricing"}),
     "msm_migrations": frozenset({"msm", "msm_portfolios", "msm_pricing", "msm_migrations"}),
     "msm_cli": frozenset({"msm", "msm_cli"}),
-    "apps": frozenset({"msm", "msm_portfolios", "msm_pricing", "apps"}),
 }
 SOURCES = {
     "msm": "src/msm",
@@ -35,7 +34,6 @@ SOURCES = {
     "msm_pricing": "src/msm_pricing",
     "msm_migrations": "src/msm_migrations",
     "msm_cli": "src/msm_cli",
-    "apps": "apps",
 }
 # Test directories that are not a package's own: identities and renames across packages,
 # and the distribution checks.
@@ -43,7 +41,7 @@ TEST_DIRECTORIES: dict[str, frozenset[str]] = {
     **{package: DEPENDS_ON[package] for package in SOURCES},
     "identity": frozenset({"msm", "msm_portfolios", "msm_pricing", "msm_migrations", "msm_cli"}),
 }
-FIRST_PARTY = frozenset({*SOURCES, "jobs", "examples", "scripts"})
+FIRST_PARTY = frozenset({*SOURCES, "examples", "scripts"})
 # The compatibility alias `msm.migrations:migration` re-exports the provider.
 SOURCE_EXCEPTIONS = {"src/msm/migrations/__init__.py": frozenset({"msm_migrations"})}
 INFRASTRUCTURE = frozenset({"tests.support.migrations"})
@@ -120,7 +118,7 @@ def test_each_test_imports_only_what_its_package_depends_on() -> None:
     offenders = []
     for directory, allowed in TEST_DIRECTORIES.items():
         for path in sorted((REPOSITORY / "tests" / directory).rglob("*.py")):
-            extra = _packages(path) - allowed - {"jobs"}
+            extra = _packages(path) - allowed
             if extra:
                 offenders.append(f"{path.relative_to(REPOSITORY)}: {sorted(extra)}")
 
@@ -128,7 +126,7 @@ def test_each_test_imports_only_what_its_package_depends_on() -> None:
 
 
 def test_every_test_lives_under_a_known_directory() -> None:
-    known = {*TEST_DIRECTORIES, "packaging", "support", "contracts"}
+    known = {*TEST_DIRECTORIES, "packaging", "support"}
     directories = {
         path.relative_to(REPOSITORY / "tests").parts[0]
         for path in (REPOSITORY / "tests").rglob("test_*.py")

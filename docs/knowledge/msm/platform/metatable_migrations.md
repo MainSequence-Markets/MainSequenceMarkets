@@ -31,7 +31,7 @@ collisions in databases that host multiple independent providers. The provider
 and its revision graph belong to ms-markets alone. A downstream project that
 adds its own tables declares its own provider, module, and version table; it
 neither adds revisions to the ms-markets graph nor applies
-`msm_migrations:migration`, which only the ms-markets deployment migrates. Its
+`msm_migrations:migration`, which only the Markets API deployment (`ms-markets-backend`) migrates. Its
 target metadata is that of its own declarative base and holds no Markets table:
 a key to Markets passes the column object, such as
 `ForeignKey(AssetTable.__table__.c.uid)`, so autogenerate changes the project's
@@ -85,8 +85,8 @@ Runtime startup must not call:
 - schema reconciliation for application tables.
 
 Missing backend `MetaTable` or `TimeIndexMetaTable` resources are deployment
-errors. In a hosted environment, the deployment workflow's migration Job
-(`jobs/migrate_markets.py`) applies the provider before the API rolls out; fix
+errors. In a hosted environment, the Markets API project's migration Job
+(`jobs/migrate_markets.py` in `ms-markets-backend`) applies the provider before the API rolls out; fix
 a failed Job and deploy again, or perform an explicit platform repair. Locally,
 run `metatables --local migrations upgrade`.
 

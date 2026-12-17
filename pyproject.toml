@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ms-markets"
-version = "6.5.2"
+version = "6.6.0"
 description = "Financial markets ORM, engines, and application management extensions for Main Sequence."
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
@@ -49,14 +49,12 @@ dependencies = [
   "quantlib>=1.42.1",
   "requests",
   "SQLAlchemy",
-  "uvicorn>=0.48.0",
 ]
 
 [project.optional-dependencies]
 analytics = []
 dev = [
   "build>=1,<2",
-  "fastapi>=0.136.3",
   "mkdocs>=1.6",
   "mkdocs-autorefs>=1.2",
   "mkdocs-material>=9.5",
@@ -69,7 +67,6 @@ dev = [
   "ruff>=0.5",
   # twine 7 is the first release that reads hatchling's Metadata-Version 2.5.
   "twine>=7,<8",
-  "uvicorn>=0.48.0",
 ]
 docs = [
   "mkdocs>=1.6",
@@ -83,10 +80,6 @@ portfolios = [
   "joblib",
   "scikit-learn",
   "tqdm",
-]
-public_api = [
-  "fastapi>=0.136.3",
-  "uvicorn>=0.48.0",
 ]
 pricing = [
   "matplotlib",

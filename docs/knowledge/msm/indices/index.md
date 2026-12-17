@@ -228,6 +228,6 @@ definitions. No runtime compatibility layer exists.
 ## Related Documentation
 
 - [Formula and custom Index tutorial](../../../tutorial/06-index-formulas.md)
-- [Index FastAPI](../../../fast_api/v1/indexes.md)
+- [Index FastAPI](https://github.com/MainSequence-Markets/ms-markets-backend/blob/main/docs/routes/indexes.md)
 - [ADR 0037](../../../ADR/0037-index-formula-and-custom-calculation-framework.md)
 - [ADR 0038](../../../ADR/0038-index-user-api-and-fastapi-exploration.md)

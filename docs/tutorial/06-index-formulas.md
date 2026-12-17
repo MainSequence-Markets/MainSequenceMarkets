@@ -243,4 +243,4 @@ demonstrates this boundary. The mixed arithmetic example is
 
 - [Formula and custom Index workflow](../knowledge/msm/indices/formula_indexes.md)
 - [Index API](../knowledge/msm/indices/index.md)
-- [Index FastAPI](../fast_api/v1/indexes.md)
+- [Index FastAPI](https://github.com/MainSequence-Markets/ms-markets-backend/blob/main/docs/routes/indexes.md)

@@ -1,13 +1,13 @@
 """Find the Markets API deployment (ADR 0047, decision 2).
 
 Discovery works as ``metatables.api_endpoint_scope`` does for MetaTables: the Markets API
-is the FastAPI release of the ``MainSequenceMarkets`` CodeRepository in the
+is the FastAPI release of the ``ms-markets-backend`` CodeRepository in the
 caller's Environment. A caller sees the release when its workflow grants it
 ``reader`` on that repository's branch::
 
     access:
       branches:
-        - repository: MainSequenceMarkets
+        - repository: ms-markets-backend
           policy: reader
 
 Discovery only names the release. ``MarketsClient`` sends each call through the SDK's
@@ -22,7 +22,7 @@ Overrides, for local development and pinned deployments:
 - ``MARKETS_API_RELEASE_UID``: use this release instead of searching for it.
 - ``MARKETS_API_RELEASE_NAME`` and ``MARKETS_API_REPOSITORY_NAME``: the release
   name (``api``, from ``source_path: api/main.py``) and repository name
-  (``MainSequenceMarkets``) to search for.
+  (``ms-markets-backend``) to search for.
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ MARKETS_API_RELEASE_NAME_ENV = "MARKETS_API_RELEASE_NAME"
 MARKETS_API_REPOSITORY_NAME_ENV = "MARKETS_API_REPOSITORY_NAME"
 
 DEFAULT_RELEASE_NAME = "api"
-DEFAULT_REPOSITORY_NAME = "MainSequenceMarkets"
+DEFAULT_REPOSITORY_NAME = "ms-markets-backend"
 
 
 class MarketsApiResolutionError(RuntimeError):

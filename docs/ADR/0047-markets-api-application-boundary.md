@@ -2,6 +2,11 @@
 
 ## Status
 
+Amended (2026-12-17, [ADR 0069](0069-the-library-and-the-markets-api-ship-separately.md)):
+the Markets API lives in its own repository, `ms-markets-backend`. Discovery searches that
+CodeRepository, and a consumer's workflow grants `reader` on its branch instead of
+`MainSequenceMarkets`. The workflow file and the Jobs this ADR names are there too.
+
 Note (2026-11-20): decision 5 is superseded, and the `include` grant of decision 4
 withdrawn, by [ADR 0060](0060-producers-publish-markets-reads-only-its-own-tables.md),
 which is implemented. The portfolio dataset catalog, the catalog-aware reads and deletes,
