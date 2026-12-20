@@ -5,6 +5,9 @@ description: Read this before designing how an application meets ms-markets — 
 
 # Main Sequence Markets: the producer boundary
 
+Start with `.agents/skills/ms_markets/start_here/SKILL.md`: it says when a project
+calls the Markets API and when it imports the library.
+
 ms-markets is the base other applications build on. Any application that computes
 or receives signals, runs portfolios, or keeps data next to the Markets registries is
 a *producer*. This skill is how a producer meets Markets. ADR 0060 is the decision.
@@ -173,7 +176,7 @@ runs = recipes.run_portfolios(
 
 - The node Job's script is `from msm_portfolios.node_job import run_node; run_node()`.
   Declare the Job in the workflow file and give the Job that calls `run_portfolios`
-  `runner` access to it (`docs/knowledge/msm_portfolios/portfolios/index.md`,
+  `runner` access to it ([knowledge/msm_portfolios/portfolios](https://mainsequence-markets.github.io/MainSequenceMarkets/knowledge/msm_portfolios/portfolios/),
   "A Producer's Own Updaters And Parallel Runs").
 - A node Job run is a new process. Every table is a top-level class statement
   (ADR 0066), and a node reads another node's result from its table only.

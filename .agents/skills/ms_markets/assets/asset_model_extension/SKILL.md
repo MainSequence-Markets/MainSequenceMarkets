@@ -143,7 +143,10 @@ must go through the MetaTables migration and registration path.
 
 After the MetaTables migration provider has migrated and registered the SQLAlchemy
 detail model, application code should attach it through `msm.start_engine(...)`
-and then work through the Pydantic row API:
+and then work through the Pydantic row API. The detail table is the project's own
+and the only one it attaches; under the remote backend the `AssetType` and `Asset`
+upserts go through the Markets API
+(`.agents/skills/ms_markets/start_here/SKILL.md`):
 
 1. Upsert the `AssetType`.
 2. Upsert the canonical `Asset`.

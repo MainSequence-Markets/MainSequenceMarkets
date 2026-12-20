@@ -5,6 +5,9 @@ description: Use this skill when a library or application that uses ms-markets w
 
 # Account Exposure, Sizing And Allocation
 
+Start with `.agents/skills/ms_markets/start_here/SKILL.md`: it says when a project
+calls the Markets API and when it imports the library.
+
 Use this skill when a workflow has to record "40% of the account in this portfolio", turn
 it into units at a sync, and keep each virtual fund's target, holdings and delta.
 
@@ -15,10 +18,10 @@ ms-markets is a record library. It reads no price and computes no NAV (ADR 0054)
 Read with:
 
 1. `.agents/skills/ms_markets/accounts/account_workflow/SKILL.md`
-2. `docs/knowledge/msm/accounts/sizing_and_allocation.md`: the step-by-step guide
-3. `docs/upgrading-to-3-7.md`: what changes for existing code and data
-4. `docs/ADR/0054-account-exposure-and-sized-fund-targets.md`
-5. `docs/ADR/0053-virtual-fund-allocation-routes-and-described-policies.md`
+2. [knowledge/msm/accounts/sizing_and_allocation](https://mainsequence-markets.github.io/MainSequenceMarkets/knowledge/msm/accounts/sizing_and_allocation/): the step-by-step guide
+3. [upgrading-to-3-7](https://mainsequence-markets.github.io/MainSequenceMarkets/upgrading-to-3-7/): what changes for existing code and data
+4. [ADR 0054](https://mainsequence-markets.github.io/MainSequenceMarkets/ADR/0054-account-exposure-and-sized-fund-targets/)
+5. [ADR 0053](https://mainsequence-markets.github.io/MainSequenceMarkets/ADR/0053-virtual-fund-allocation-routes-and-described-policies/)
 
 ## The Three Things
 

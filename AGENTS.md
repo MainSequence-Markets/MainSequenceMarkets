@@ -27,4 +27,8 @@
 - Main Sequence SDK guidance is in `.agents/skills/mainsequence/` (start with
   `sdk_code_repository_execution/SKILL.md`) and MetaTables client guidance in
   `.agents/skills/metatables/`; both are copies of the installed packages' skills.
-  `.agents/skills/ms_markets/` is this package's own guidance, shipped in the wheel.
+  `.agents/skills/ms_markets/` is this package's own guidance, shipped in the wheel and
+  copied into the projects that use ms-markets: there it cites modules, documentation
+  pages and GitHub examples, never this repository's paths, and starts at
+  `start_here/SKILL.md`. This repository's checks for those areas are in
+  `.agents/skills/library_maintenance/shipped_skill_areas/SKILL.md`.

@@ -54,7 +54,9 @@ The command copies the packaged bundle into `.agents/skills/ms_markets/`,
 overwrites only matching skill folders under that namespace, and writes
 `.agents/skills/ms_markets/PINNED_FROM.txt` with the installed ms-markets
 version. It does not touch `.agents/skills/mainsequence`, repository-state files,
-or `AGENTS.md`.
+or `AGENTS.md`. The copied skills start at
+`.agents/skills/ms_markets/start_here/SKILL.md`, which says when a project calls the
+Markets API and when it imports the library.
 
 Run it only from a separate host CodeRepository. The CLI rejects the ms-markets source
 checkout to avoid deleting the package-owned skill bundle.

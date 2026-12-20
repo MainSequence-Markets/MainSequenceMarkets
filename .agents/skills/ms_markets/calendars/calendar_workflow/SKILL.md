@@ -5,11 +5,14 @@ description: Use this skill when a project needs a market, settlement, or custom
 
 # Main Sequence Markets Calendar Workflow
 
+Start with `.agents/skills/ms_markets/start_here/SKILL.md`: it says when a project
+calls the Markets API and when it imports the library.
+
 Use this skill for calendars in `msm`: the stored calendar model, how an
 application gets and reads a calendar, how a calendar is corrected by hand, and
 how a calendar takes what a newer library version knows.
 
-The design is ADR 0055, `docs/ADR/0055-calendars-as-rules-and-exceptions.md`.
+The design is ADR 0055, [ADR 0055](https://mainsequence-markets.github.io/MainSequenceMarkets/ADR/0055-calendars-as-rules-and-exceptions/).
 
 ## Route First
 
@@ -28,19 +31,17 @@ Use these adjacent skills when the task crosses their boundary:
 
 ## Read First
 
-Before changing calendar code, inspect:
+Before writing calendar code, read:
 
-1. `docs/knowledge/msm/calendars/index.md`
-2. `docs/ADR/0055-calendars-as-rules-and-exceptions.md`
-3. `src/msm/api/calendars/core.py`, `rules.py`, `exceptions.py`, `computed.py`
-4. `src/msm/services/calendars/computation.py`
-5. `src/msm/services/calendars/pandas_market.py` and `sync.py`
-6. `docs/fast_api/v1/calendars.md` for the HTTP routes
-7. `docs/knowledge/msm/client/index.md` for the remote backend
-8. `examples/msm/calendars/calendar_rules_and_exceptions_workflow.py`
-
-In a project that only installs ms-markets, read the same files from the
-installed package and its documentation site.
+1. [knowledge/msm/calendars](https://mainsequence-markets.github.io/MainSequenceMarkets/knowledge/msm/calendars/)
+2. [ADR 0055](https://mainsequence-markets.github.io/MainSequenceMarkets/ADR/0055-calendars-as-rules-and-exceptions/)
+3. `msm.api.calendars.core`, `msm.api.calendars.rules`, `msm.api.calendars.exceptions`,
+   `msm.api.calendars.computed`
+4. `msm.services.calendars.computation`
+5. `msm.services.calendars.pandas_market` and `msm.services.calendars.sync`
+6. "Markets API Routes" below for the HTTP routes
+7. [knowledge/msm/client](https://mainsequence-markets.github.io/MainSequenceMarkets/knowledge/msm/client/) for the remote backend
+8. [examples/msm/calendars/calendar_rules_and_exceptions_workflow.py](https://github.com/MainSequence-Markets/MainSequenceMarkets/blob/main/examples/msm/calendars/calendar_rules_and_exceptions_workflow.py)
 
 ## The Model
 
@@ -246,24 +247,23 @@ CalendarSessionRule.create(
 A stored calendar holds what the library knew when it was written. A release
 that upgrades `pandas-market-calendars` changes no stored calendar.
 
-`jobs/resync_calendars.py` in the Markets API project (`ms-markets-backend`) writes
-calendars again. A person runs it:
+The Markets API project's `resync-calendars` Job writes calendars again with the
+library version the Markets API runs. A person who runs the Markets deployment runs
+it; an application asks them:
 
-```text
-resync_calendars.py --dry-run           report what would change, write nothing
-resync_calendars.py                     every calendar the adapter wrote
-resync_calendars.py NYSE CustomNYSE     these calendars
-```
+| Arguments | What it does |
+|---|---|
+| `--dry-run` | report what would change, write nothing |
+| none | every calendar the adapter wrote |
+| `NYSE CustomNYSE` | these calendars |
 
 - It keeps every `user` exception.
 - It prints, per calendar, the library version before and after, the range, and
   the exceptions added and removed.
 - Read the dry run first. A changed session moves the rebalance times of the
   portfolios on that calendar.
-- Its workload User needs `data_writer` on `mainsequence.markets`.
-
-The Markets API project's `docs/deployment.md` (`ms-markets-backend`), "Calendar re-sync
-Job", has the commands for a deployment.
+- It runs on the Markets API project's branch, which holds `editor` on
+  `mainsequence.markets`.
 
 ## Markets API Routes
 
@@ -354,14 +354,6 @@ returns `linked`, `moved`, `unchanged`, `kept` and `unknown`.
   materialization helpers.
 
 ## Validation
-
-In ms-markets:
-
-```bash
-.venv/bin/pytest tests/msm/services/calendars tests/msm/api/calendars tests/msm/models/calendars -q
-.venv/bin/pytest tests/msm_migrations/test_calendar_rules_migration.py -q
-.venv/bin/pytest tests/msm_portfolios/services/test_calendars.py -q
-```
 
 In a project that uses ms-markets, check that:
 

@@ -18,13 +18,6 @@ Or with pip:
 python -m pip install -e ".[dev]"
 ```
 
-The project-level FastAPI surface is optional. Install it only for public API
-work:
-
-```bash
-uv sync --extra public_api
-```
-
 Verify that the import package is available:
 
 ```python
@@ -46,7 +39,9 @@ msm copy-msm-skills --path .
 This copies the packaged skill bundle into `.agents/skills/ms_markets/` and
 writes `.agents/skills/ms_markets/PINNED_FROM.txt` with the ms-markets version
 that supplied the installed skills. Importing `msm` does not write files,
-create `.agents/`, or auto-install skills.
+create `.agents/`, or auto-install skills. An agent starts with
+`.agents/skills/ms_markets/start_here/SKILL.md`, which says when a project calls the
+Markets API and when it imports the library.
 
 Run this command only from a separate host CodeRepository. The CLI blocks
 `msm copy-msm-skills --path .` inside the ms-markets source checkout because

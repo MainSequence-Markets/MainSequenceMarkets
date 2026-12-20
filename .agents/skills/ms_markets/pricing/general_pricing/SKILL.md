@@ -5,6 +5,9 @@ description: Use this skill when changing, reviewing, or documenting the generic
 
 # Main Sequence Markets General Pricing
 
+Start with `.agents/skills/ms_markets/start_here/SKILL.md`: it says when a project
+calls the Markets API and when it imports the library.
+
 Use this skill for generic `msm_pricing` work: package boundaries, pricing
 runtime attachment, instrument persistence, market-data-set selection, and
 transient instrument-plus-units valuation.
@@ -49,16 +52,16 @@ facts; core Index owns methodology, resolution, coefficients, and publication.
 
 Inspect the local files relevant to the request:
 
-1. `src/msm_pricing/bootstrap.py`
-2. `src/msm_pricing/api/pricing_details.py`
-3. `src/msm_pricing/api/instruments.py`
-4. `src/msm_pricing/api/market_data_bindings.py`
-5. `src/msm_pricing/instruments/base_instrument.py`
-6. `src/msm_pricing/valuation.py`
-7. `src/msm_pricing/meta_tables.py`
-8. `docs/knowledge/msm_pricing/index.md`
-9. `docs/ADR/0026-explicit-pricing-market-data-sets.md`
-10. `docs/ADR/0033-pricing-valuation-position-boundary.md`
+1. `msm_pricing.bootstrap`
+2. `msm_pricing.api.pricing_details`
+3. `msm_pricing.api.instruments`
+4. `msm_pricing.api.market_data_bindings`
+5. `msm_pricing.instruments.base_instrument`
+6. `msm_pricing.valuation`
+7. `msm_pricing.meta_tables`
+8. [knowledge/msm_pricing](https://mainsequence-markets.github.io/MainSequenceMarkets/knowledge/msm_pricing/)
+9. [ADR 0026](https://mainsequence-markets.github.io/MainSequenceMarkets/ADR/0026-explicit-pricing-market-data-sets/)
+10. [ADR 0033](https://mainsequence-markets.github.io/MainSequenceMarkets/ADR/0033-pricing-valuation-position-boundary/)
 
 ## Runtime Startup
 
