@@ -7,6 +7,13 @@ and this project follows versioned releases.
 
 ## [Unreleased]
 
+## [6.6.1] - 2026-12-20
+
+Patch release 6.6.1. `pip install ms-markets` no longer builds `psycopg2`, and the
+skills that `msm copy-msm-skills` copies start at
+`.agents/skills/ms_markets/start_here/SKILL.md`, which says when a project calls the
+Markets API and when it imports the library. No model, table or migration changes.
+
 ### Changed
 
 - `pip install ms-markets` no longer builds `psycopg2`, so it no longer needs PostgreSQL's
