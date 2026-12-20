@@ -186,16 +186,15 @@ projection revisions.
 
 ## Documentation And Examples
 
-Keep these surfaces aligned with code changes:
+Read these with this reference:
 
-- `docs/ADR/0042-position-cash-flow-portfolio-accounting.md`
-- `docs/knowledge/msm_portfolios/portfolios/accounting.md`
-- `docs/knowledge/msm_portfolios/portfolios/index.md`
-- `docs/tutorial/04-portfolios.md`
-- `CHANGELOG.md`
-- `examples/msm_portfolios/portfolio_cashflows_and_fx_valuation_example.py`
-- `examples/msm_portfolios/portfolio_custom_cashflow_model_example.py`
-- `examples/msm_portfolios/portfolio_perpetual_funding_example.py`
+- [ADR 0042](https://mainsequence-markets.github.io/MainSequenceMarkets/ADR/0042-position-cash-flow-portfolio-accounting/)
+- [knowledge/msm_portfolios/portfolios/accounting](https://mainsequence-markets.github.io/MainSequenceMarkets/knowledge/msm_portfolios/portfolios/accounting/)
+- [knowledge/msm_portfolios/portfolios](https://mainsequence-markets.github.io/MainSequenceMarkets/knowledge/msm_portfolios/portfolios/)
+- [tutorial/04-portfolios](https://mainsequence-markets.github.io/MainSequenceMarkets/tutorial/04-portfolios/)
+- [examples/msm_portfolios/portfolio_cashflows_and_fx_valuation_example.py](https://github.com/MainSequence-Markets/MainSequenceMarkets/blob/main/examples/msm_portfolios/portfolio_cashflows_and_fx_valuation_example.py)
+- [examples/msm_portfolios/portfolio_custom_cashflow_model_example.py](https://github.com/MainSequence-Markets/MainSequenceMarkets/blob/main/examples/msm_portfolios/portfolio_custom_cashflow_model_example.py)
+- [examples/msm_portfolios/portfolio_perpetual_funding_example.py](https://github.com/MainSequence-Markets/MainSequenceMarkets/blob/main/examples/msm_portfolios/portfolio_perpetual_funding_example.py)
 
 Document implemented behavior separately from pending `msm_portfolios` work.
 Never describe a generated-but-unapplied migration as an SDK blocker; applying it

@@ -106,9 +106,12 @@ concept package first. If it is shared TimeIndexTableUpdater machinery and not m
 place it under `msm.time_index.utils`.
 
 Repository-level maintenance workflows live in Open Agent skills under
-`.agents/skills/`. Use `.agents/skills/library_maintenance/SKILL.md` when making
-relevant library changes so implementation, docs, examples, tutorials, changelog,
-and validation stay aligned.
+`.agents/skills/`. Use `.agents/skills/library_maintenance/general_maintenance/SKILL.md`
+when making relevant library changes so implementation, docs, examples, tutorials,
+changelog, and validation stay aligned, and
+`.agents/skills/library_maintenance/shipped_skill_areas/SKILL.md` when changing an area
+a shipped ms-markets skill covers or editing one of those skills. The shipped skills
+start at `.agents/skills/ms_markets/start_here/SKILL.md`.
 
 ## Related Concepts
 

@@ -35,18 +35,18 @@ Use these adjacent skills when the task crosses their boundary:
 
 Before changing account code, inspect:
 
-1. `src/msm/models/accounts/core.py`
-2. `src/msm/models/accounts/groups.py`
-3. `src/msm/api/accounts.py`
-4. `src/msm/time_index/accounts/__init__.py`
-5. `src/msm/time_index/accounts/storage.py`
-6. `src/msm/services/holdings.py`
-7. `src/msm/services/target_positions.py`
-8. `examples/msm/accounts/account_portfolio_full_workflow.py`
-9. `examples/msm/accounts/account_virtual_fund_allocation_example.py`
-10. `docs/knowledge/msm/accounts/index.md`
-11. `docs/knowledge/msm/accounts/virtual_funds.md`
-12. `docs/ADR/0029-account-holdings-virtual-fund-allocation-policy.md`
+1. `msm.models.accounts.core`
+2. `msm.models.accounts.groups`
+3. `msm.api.accounts`
+4. `msm.time_index.accounts`
+5. `msm.time_index.accounts.storage`
+6. `msm.services.holdings`
+7. `msm.services.target_positions`
+8. [examples/msm/accounts/account_portfolio_full_workflow.py](https://github.com/MainSequence-Markets/MainSequenceMarkets/blob/main/examples/msm/accounts/account_portfolio_full_workflow.py)
+9. [examples/msm/accounts/account_virtual_fund_allocation_example.py](https://github.com/MainSequence-Markets/MainSequenceMarkets/blob/main/examples/msm/accounts/account_virtual_fund_allocation_example.py)
+10. [knowledge/msm/accounts](https://mainsequence-markets.github.io/MainSequenceMarkets/knowledge/msm/accounts/)
+11. [knowledge/msm/accounts/virtual_funds](https://mainsequence-markets.github.io/MainSequenceMarkets/knowledge/msm/accounts/virtual_funds/)
+12. [ADR 0029](https://mainsequence-markets.github.io/MainSequenceMarkets/ADR/0029-account-holdings-virtual-fund-allocation-policy/)
 
 ## Core Relationships
 
@@ -151,9 +151,20 @@ Rules:
 
 ## Runtime Attachment
 
-Examples and scripts must run after the MetaTables migration provider has registered
-the required MetaTables. Application startup then attaches the
-markets runtime before row operations or TimeIndexTableUpdater writes:
+An application reaches accounts through the Markets API. It selects the remote
+backend once at startup, attaches nothing and holds no role on `mainsequence.markets`
+(`.agents/skills/ms_markets/start_here/SKILL.md`):
+
+```python
+from msm.api.remote import use_remote_backend
+from msm.client import LazyRemoteBackend
+
+use_remote_backend(LazyRemoteBackend())
+```
+
+Code that owns the Markets tables (the Markets deployment, its Jobs, and the examples
+on a local runtime) attaches them instead, after the MetaTables migration provider
+has registered them, before row operations or TimeIndexTableUpdater writes:
 
 ```python
 import msm
@@ -196,7 +207,7 @@ reference `portfolio_uid`. When an account example needs display fields, publish
 only putting display data in holdings `extra_details`.
 
 The full account example is intentionally chainable. By default,
-`examples/msm/accounts/account_portfolio_full_workflow.py` chains the reusable
+[examples/msm/accounts/account_portfolio_full_workflow.py](https://github.com/MainSequence-Markets/MainSequenceMarkets/blob/main/examples/msm/accounts/account_portfolio_full_workflow.py) chains the reusable
 equal-weight portfolio workflow, whose interpolated-price and signal tables the example's
 own provider migrates first (`portfolios/portfolio_workflow`), reuses the resulting
 `Portfolio` row, and assigns that portfolio UID as one of the account target
@@ -505,13 +516,15 @@ and uses `extra_details["ticker"]` when available.
 
 ## Validation
 
-For account changes, run at least:
+In a project that uses ms-markets, check that:
 
-```bash
-uv run --extra dev ruff check src/msm/api/accounts.py src/msm/models/accounts src/msm/time_index/accounts src/msm/services/holdings.py src/msm/services/target_positions.py examples/msm/accounts
-uv run --extra dev pytest tests/msm/api/test_rows.py tests/msm/time_index/test_contracts.py tests/msm/time_index/test_target_positions_contracts.py tests/msm/models/test_metatable_models.py
-uv run --extra dev mkdocs build --strict --site-dir /private/tmp/msmarkets-docs-site
-git diff --check
-```
+- the process selects the remote backend before its first account call and attaches
+  no Markets table;
+- assets exist before holdings rows name their `unique_identifier`, and portfolios
+  exist before target rows name their `portfolio_uid`;
+- display fields are published as `AssetSnapshot` rows, not kept only in holdings
+  `extra_details`;
+- nothing deletes a single virtual fund, target allocation, position set or holdings
+  set: an account's history goes only with the account, through `Account.delete`.
 
 Do not run live examples unless the user wants platform writes.

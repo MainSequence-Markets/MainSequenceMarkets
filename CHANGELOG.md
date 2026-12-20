@@ -7,6 +7,32 @@ and this project follows versioned releases.
 
 ## [Unreleased]
 
+## [6.6.1] - 2026-12-20
+
+Patch release 6.6.1. `pip install ms-markets` no longer builds `psycopg2`, and the
+skills that `msm copy-msm-skills` copies start at
+`.agents/skills/ms_markets/start_here/SKILL.md`, which says when a project calls the
+Markets API and when it imports the library. No model, table or migration changes.
+
+### Changed
+
+- `pip install ms-markets` no longer builds `psycopg2`, so it no longer needs PostgreSQL's
+  client headers (`pg_config`). The library never imports it: `psycopg2` moves from the
+  dependencies to the `dev` extra, for the one PostgreSQL test that uses it. `pip` is no
+  longer a dependency either. An environment that needs either declares it itself.
+- The tutorial no longer links the Markets API's own repository, and the IDE run
+  configuration that started the Markets API from this repository is gone (ADR 0069).
+  Getting started no longer installs a `public_api` extra, which does not exist.
+- The skills `msm copy-msm-skills` copies start at
+  `.agents/skills/ms_markets/start_here/SKILL.md`, which says when a project calls the
+  Markets API (the remote backend) and when it imports the library, and what each needs.
+  The account, asset, bootstrap and portfolio skills no longer show an application
+  attaching Markets tables. Every shipped skill now cites modules, documentation-site
+  pages and GitHub examples instead of this repository's paths, and checks the project's
+  own code. This repository's checks moved to the unshipped
+  `library_maintenance/shipped_skill_areas` skill, and the skill for the API's `apps/v1`
+  routes moved to the Markets API's repository.
+
 ## [6.6.0] - 2026-12-20
 
 Minor release 6.6.0. ms-markets is now only the library: the Markets API, its migration

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ms-markets"
-version = "6.6.0"
+version = "6.6.1"
 description = "Financial markets ORM, engines, and application management extensions for Main Sequence."
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
@@ -42,8 +42,6 @@ dependencies = [
   "numpy",
   "pandas",
   "pandas-market-calendars>=5.4.0",
-  "pip>=26.2.2",
-  "psycopg2>=2.9.12",
   "pydantic",
   "pytz",
   "quantlib>=1.42.1",
@@ -61,6 +59,9 @@ dev = [
   "mkdocs-mermaid2-plugin>=1.1",
   "mkdocstrings[python]>=0.26",
   "packaging>=24.2",
+  # Only the PostgreSQL account-delete test reads through psycopg2, as MetaTables'
+  # rebuild does; the library never imports it.
+  "psycopg2>=2.9.12",
   "pymdown-extensions>=10.0",
   "pytest>=8",
   "pytest-xdist>=3.6",

@@ -78,14 +78,14 @@ guessing.
 
 Before changing code, inspect the current local implementation:
 
-1. `src/msm/time_index/assets/asset_indexed.py`
-2. `src/msm/time_index/assets/snapshots.py`
-3. `src/msm/time_index/assets/storage.py`
-4. `src/msm/time_index/utils/stamped.py`
-5. `src/msm/time_index/indices/timestamped.py`
-6. `src/msm/settings.py`
-7. `docs/knowledge/msm/assets/asset_indexed_updaters.md`
-8. `docs/knowledge/msm/migrations/index.md`
+1. `msm.time_index.assets.asset_indexed`
+2. `msm.time_index.assets.snapshots`
+3. `msm.time_index.assets.storage`
+4. `msm.time_index.utils.stamped`
+5. `msm.time_index.indices.timestamped`
+6. `msm.settings`
+7. [knowledge/msm/assets/asset_indexed_updaters](https://mainsequence-markets.github.io/MainSequenceMarkets/knowledge/msm/assets/asset_indexed_updaters/)
+8. [knowledge/msm/migrations](https://mainsequence-markets.github.io/MainSequenceMarkets/knowledge/msm/migrations/)
 
 For generic SDK behavior, verify against the latest Main Sequence TimeIndexTableUpdater docs
 and the `metatables-time-index-table-updates` skill.
@@ -133,7 +133,9 @@ why it is published over time.
 Storage must be migrated and registered by the MetaTables migration
 provider before a process writes through the TimeIndexTableUpdater. The runtime path,
 usually `msm.start_engine(models=[...])`, attaches the already-finalized
-output metadata from the backend registered table. Do not manually bind a UID,
+output metadata from the backend registered table. A project lists only its own
+storage tables there; the assets they key to are Markets rows, which an application
+reads through the Markets API (`.agents/skills/ms_markets/start_here/SKILL.md`). Do not manually bind a UID,
 reconstruct a generic `MetaTable`, call storage `.register()` from runtime
 startup, or use manual bind helpers as an authoring step.
 
@@ -236,7 +238,7 @@ the old updater-side foreign-key or records pattern.
 ## TimeIndexTableUpdater Class Pattern
 
 For timestamped asset fact nodes, use the local timestamped base from
-`src/msm/time_index/assets/snapshots.py`. The node class should be thin and
+`msm.time_index.assets.snapshots`. The node class should be thin and
 storage-bound:
 
 ```python
@@ -270,14 +272,14 @@ Do not create free-floating service functions when the behavior naturally
 belongs to the TimeIndexTableUpdater class.
 
 The timestamped frame/config mechanics are shared in
-`src/msm/time_index/utils/stamped.py`. Keep new asset and index timestamped nodes
+`msm.time_index.utils.stamped`. Keep new asset and index timestamped nodes
 on that base instead of copying validation, storage-schema lookup, namespace, or
 `datetime64[ns, UTC]` normalization logic. Asset-specific TimeIndexTableUpdaters belong under
-`src/msm/time_index/assets/`, and index-specific TimeIndexTableUpdaters belong under
-`src/msm/time_index/indices/`. Non-model-specific helpers belong under
-`src/msm/time_index/utils/`. For timestamped facts keyed to `IndexTable`, use
+`msm.time_index.assets`, and index-specific TimeIndexTableUpdaters belong under
+`msm.time_index.indices`. Non-model-specific helpers belong under
+`msm.time_index.utils`. For timestamped facts keyed to `IndexTable`, use
 `IndexTimestampedUpdater` and `IndexUpdaterConfiguration` from
-`src/msm/time_index/indices/timestamped.py`; the only intended difference is the
+`msm.time_index.indices.timestamped`; the only intended difference is the
 canonical source-table foreign key target.
 
 ## Namespaces And Identifiers

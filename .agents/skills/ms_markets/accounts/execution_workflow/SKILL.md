@@ -5,6 +5,9 @@ description: Use this skill when a library or application that uses ms-markets r
 
 # Orders, Order Events And Trades
 
+Start with `.agents/skills/ms_markets/start_here/SKILL.md`: it says when a project
+calls the Markets API and when it imports the library.
+
 Use this skill when a workflow sends orders to a venue and records what happened: the
 batch, each order, its state over time, its status events and its fills.
 
@@ -15,8 +18,8 @@ per batch, and computes nothing.
 
 Read with:
 
-1. `docs/knowledge/msm/execution/index.md`: the records and the two calls
-2. `docs/ADR/0064-an-order-has-its-own-row.md`: why an order has its own row
+1. [knowledge/msm/execution](https://mainsequence-markets.github.io/MainSequenceMarkets/knowledge/msm/execution/): the records and the two calls
+2. [ADR 0064](https://mainsequence-markets.github.io/MainSequenceMarkets/ADR/0064-an-order-has-its-own-row/): why an order has its own row
 3. `.agents/skills/ms_markets/platform/producer_boundary/SKILL.md`: the application's own
    tables (instances) and what Markets never does with them
 4. `.agents/skills/ms_markets/platform/metatable_migrations/SKILL.md`: migrating them

@@ -54,7 +54,9 @@ The command copies the packaged bundle into `.agents/skills/ms_markets/`,
 overwrites only matching skill folders under that namespace, and writes
 `.agents/skills/ms_markets/PINNED_FROM.txt` with the installed ms-markets
 version. It does not touch `.agents/skills/mainsequence`, repository-state files,
-or `AGENTS.md`.
+or `AGENTS.md`. The copied skills start at
+`.agents/skills/ms_markets/start_here/SKILL.md`, which says when a project calls the
+Markets API and when it imports the library.
 
 Run it only from a separate host CodeRepository. The CLI rejects the ms-markets source
 checkout to avoid deleting the package-owned skill bundle.
@@ -64,19 +66,19 @@ not copy skills into the current working tree.
 
 ## Serving tutorial resources to Command Center
 
-When exposing the tutorial's assets, calendars, accounts, portfolios, indexes,
-or pricing resources through the Markets API, consume the canonical
-[Command Center resource contracts](https://github.com/MainSequence-Markets/ms-markets-backend/blob/main/docs/routes/resource_contracts.md).
+The Markets API serves the tutorial's assets, calendars, accounts, portfolios,
+indexes and pricing resources to Command Center; it ships separately from this
+library ([ADR 0069](../ADR/0069-the-library-and-the-markets-api-ship-separately.md)).
 Every collection returns `items` plus authoritative `pageInfo`, while its
 sibling `/discovery/` endpoint owns identity, controls, columns, and authorized
 bulk actions. Detail and summary operations remain distinct resource-specific
 boundaries.
 
-Provider CodeRepositories can reuse these boundaries directly from
+Provider CodeRepositories reuse these boundaries directly from
 `msm.api.http`. The [provider adapter HTTP toolkit](../fast_api/v1/provider_adapter_toolkit.md)
 also supplies bulk-preflight helpers, sanitized structured errors, and
 owner-scoped observable-operation primitives, so connectors do not need to
-copy the infrastructure from the Markets API's `apps/v1` tree.
+copy them from the Markets API.
 
 ## The path
 

@@ -5,6 +5,9 @@ description: Use this skill when creating, extending, reviewing, or using ms-mar
 
 # Main Sequence Markets Fixed-Income Curve Building
 
+Start with `.agents/skills/ms_markets/start_here/SKILL.md`: it says when a project
+calls the Markets API and when it imports the library.
+
 Use this skill when an agent needs to build or modify the fixed-income pricing
 stack in `msm_pricing`.
 
@@ -70,19 +73,19 @@ Then use this skill for pricing-specific index, fixing, and curve choices.
 
 Before changing code, inspect the local implementation relevant to the task:
 
-1. `src/msm/api/indices.py`
-2. `src/msm_pricing/api/index_convention_details.py`
-3. `src/msm_pricing/api/curves.py`
-4. `src/msm_pricing/time_index/index_fixings/__init__.py`
-5. `src/msm_pricing/time_index/index_fixings/storage.py`
-6. `src/msm_pricing/time_index/curves/__init__.py`
-7. `src/msm_pricing/time_index/curves/storage.py`
-8. `src/msm_pricing/pricing_engine/resolvers.py`
-9. `src/msm_pricing/meta_tables.py`
-10. `examples/msm_pricing/bond_pricing_example/main.py`
-11. `examples/msm_pricing/utils/mock_market_data.py`
-12. `docs/knowledge/msm_pricing/index.md`
-13. `docs/ADR/0026-explicit-pricing-market-data-sets.md`
+1. `msm.api.indices`
+2. `msm_pricing.api.index_convention_details`
+3. `msm_pricing.api.curves`
+4. `msm_pricing.time_index.index_fixings`
+5. `msm_pricing.time_index.index_fixings.storage`
+6. `msm_pricing.time_index.curves`
+7. `msm_pricing.time_index.curves.storage`
+8. `msm_pricing.pricing_engine.resolvers`
+9. `msm_pricing.meta_tables`
+10. [examples/msm_pricing/bond_pricing_example/main.py](https://github.com/MainSequence-Markets/MainSequenceMarkets/blob/main/examples/msm_pricing/bond_pricing_example/main.py)
+11. [examples/msm_pricing/utils/mock_market_data.py](https://github.com/MainSequence-Markets/MainSequenceMarkets/blob/main/examples/msm_pricing/utils/mock_market_data.py)
+12. [knowledge/msm_pricing](https://mainsequence-markets.github.io/MainSequenceMarkets/knowledge/msm_pricing/)
+13. [ADR 0026](https://mainsequence-markets.github.io/MainSequenceMarkets/ADR/0026-explicit-pricing-market-data-sets/)
 
 For generic SDK semantics, verify against the latest Main Sequence docs instead
 of relying on memory.
@@ -563,8 +566,8 @@ For instrument payloads:
 
 For a full workflow, prefer adapting:
 
-- `examples/msm_pricing/bond_pricing_example/main.py`
-- `examples/msm_pricing/utils/mock_market_data.py`
+- [examples/msm_pricing/bond_pricing_example/main.py](https://github.com/MainSequence-Markets/MainSequenceMarkets/blob/main/examples/msm_pricing/bond_pricing_example/main.py)
+- [examples/msm_pricing/utils/mock_market_data.py](https://github.com/MainSequence-Markets/MainSequenceMarkets/blob/main/examples/msm_pricing/utils/mock_market_data.py)
 
 An example should print or otherwise expose each step:
 
@@ -609,4 +612,3 @@ Before finishing a change:
   relationship fields.
 - Tests cover payload validation, resolver selection, and TimeIndexTableUpdater frame shape
   for the changed behavior.
-- Docs, examples, tutorial, and changelog are updated for user-facing changes.

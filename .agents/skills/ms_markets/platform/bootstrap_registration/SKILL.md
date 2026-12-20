@@ -15,8 +15,12 @@ migration provider outside this skill.
 
 ## Core Rule
 
-Application code attaches to an already-finalized schema through the runtime
-boundary:
+An application that uses the Markets registries attaches none of them: it selects
+the remote backend and its row calls go through the Markets API
+(`.agents/skills/ms_markets/start_here/SKILL.md`). It attaches only its own tables.
+Code that owns Markets tables (the Markets deployment, its Jobs, a workload whose
+branch holds a role on `mainsequence.markets`, and examples on a local runtime)
+attaches to an already-finalized schema through the runtime boundary:
 
 ```python
 import msm
@@ -41,8 +45,8 @@ create schemas, or repair schema drift.
 - `msm.start_engine(...)` usage in examples, tutorials, docs, and tests.
 - `msm.attach_schemas(...)` compatibility behavior.
 - Runtime cache and one-startup-configuration behavior under
-  `src/msm/bootstrap.py`.
-- Model graph extension through `src/msm/models/__init__.py` and
+  `msm.bootstrap`.
+- Model graph extension through `msm.models` and
   `markets_sqlalchemy_models()`.
 - Pricing extension bootstrap through `msm_pricing.bootstrap` and
   `pricing_sqlalchemy_models()`.
@@ -71,25 +75,27 @@ create schemas, or repair schema drift.
 
 Before changing bootstrap or registration code, inspect:
 
-1. `src/msm/bootstrap.py`
-2. `src/msm/models/__init__.py`
-3. `src/msm/models/registration.py`
-4. `src/msm/api/base.py`
-5. `docs/knowledge/msm/platform/meta_table_registration.md`
-6. `docs/knowledge/msm/migrations/index.md`
+1. `msm.bootstrap`
+2. `msm.models`
+3. `msm.models.registration`
+4. `msm.api.base`
+5. [knowledge/msm/platform/meta_table_registration](https://mainsequence-markets.github.io/MainSequenceMarkets/knowledge/msm/platform/meta_table_registration/)
+6. [knowledge/msm/migrations](https://mainsequence-markets.github.io/MainSequenceMarkets/knowledge/msm/migrations/)
 
 For pricing bootstrap changes, also inspect:
 
-1. `src/msm_pricing/bootstrap.py`
-2. `src/msm_pricing/meta_tables.py`
+1. `msm_pricing.bootstrap`
+2. `msm_pricing.meta_tables`
 
 ## User-Facing Startup Pattern
 
 MetaTables migrations are applied before application startup, never by it.
 Hosted environments are migrated only by a deployment workflow's migration Job;
 during development, apply a provider to the local runtime with
-`metatables --local migrations upgrade --provider <provider> head`. Examples and
-application code should then attach once, then use row APIs:
+`metatables --local migrations upgrade --provider <provider> head`. Code that owns
+the tables it attaches should then attach once, then use row APIs (an application
+under the remote backend skips `start_engine` for Markets tables and makes the same
+row calls):
 
 ```python
 import msm

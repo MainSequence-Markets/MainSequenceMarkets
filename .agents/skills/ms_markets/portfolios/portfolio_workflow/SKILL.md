@@ -20,13 +20,13 @@ as calculation legs or resolved-index provenance.
 
 Before changing portfolio workflow code, inspect:
 
-1. `src/msm/models/portfolios/core.py`
-2. `src/msm/models/portfolios/groups.py`
-3. `src/msm_portfolios/models/portfolios/metadata.py`
-4. `src/msm_portfolios/time_index/portfolios/storage.py`
-5. `src/msm_portfolios/time_index/portfolios/__init__.py`
-6. `docs/knowledge/msm_portfolios/portfolios/index.md`
-7. `docs/knowledge/msm/accounts/index.md`
+1. `msm.models.portfolios.core`
+2. `msm.models.portfolios.groups`
+3. `msm_portfolios.models.portfolios.metadata`
+4. `msm_portfolios.time_index.portfolios.storage`
+5. `msm_portfolios.time_index.portfolios`
+6. [knowledge/msm_portfolios/portfolios](https://mainsequence-markets.github.io/MainSequenceMarkets/knowledge/msm_portfolios/portfolios/)
+7. [knowledge/msm/accounts](https://mainsequence-markets.github.io/MainSequenceMarkets/knowledge/msm/accounts/)
 
 For the calendar a portfolio references (getting one, reading its sessions,
 correcting it), read
@@ -44,8 +44,8 @@ same rows (ADR 0060, amended on 2026-11-24).
 For position-aware accounting, lifecycle cash flows, or portfolio valuation,
 also read:
 
-8. `docs/knowledge/msm_portfolios/portfolios/accounting.md`
-9. `docs/ADR/0042-position-cash-flow-portfolio-accounting.md`
+8. [knowledge/msm_portfolios/portfolios/accounting](https://mainsequence-markets.github.io/MainSequenceMarkets/knowledge/msm_portfolios/portfolios/accounting/)
+9. [ADR 0042](https://mainsequence-markets.github.io/MainSequenceMarkets/ADR/0042-position-cash-flow-portfolio-accounting/)
 10. [references/position_accounting.md](references/position_accounting.md)
 
 ## Account Target Exposure Boundary
@@ -160,9 +160,22 @@ Rules:
 
 ## Runtime Pattern
 
-Use `msm.start_engine(...)` for account target positions that reference
-portfolios. Use `msm_portfolios.start_engine(...)` only when attaching
-portfolio calculation, portfolio metadata, or portfolio storage tables.
+An application reaches portfolios, signals and account targets through the Markets
+API: it selects the remote backend once and attaches no Markets table
+(`.agents/skills/ms_markets/start_here/SKILL.md`). It attaches only its own tables,
+such as its private state tables and its computed signals' table:
+
+```python
+from msm.api.remote import use_remote_backend
+from msm.client import LazyRemoteBackend
+
+use_remote_backend(LazyRemoteBackend())
+```
+
+Code that owns the Markets tables (the Markets deployment, its Jobs, and the examples
+on a local runtime) uses `msm.start_engine(...)` for account target positions that
+reference portfolios, and `msm_portfolios.start_engine(...)` only when attaching
+portfolio calculation, portfolio metadata, or portfolio storage tables:
 
 ```python
 import msm
@@ -274,8 +287,8 @@ class ProjectInterpolatedPrices(InterpolatedPricesInstance, Base):
 
 The equal-weight example is such a producer, with its provider and committed revisions
 (its interpolated-price table and its signal table) in
-`examples/msm_portfolios/portfolio_equal_weights_migrations/`. From the repository
-root, after Markets' own migrations:
+[examples/msm_portfolios/portfolio_equal_weights_migrations/](https://github.com/MainSequence-Markets/MainSequenceMarkets/blob/main/examples/msm_portfolios/portfolio_equal_weights_migrations/). From the root of an
+ms-markets checkout, after Markets' own migrations:
 
 ```bash
 metatables --local migrations upgrade --provider examples.msm_portfolios.portfolio_equal_weights_migrations:migration head
@@ -344,7 +357,7 @@ Rules:
 - For custom valuation sources, keep the source column name as published. For
   example, pass `valuation_column="fair_value"` for a fair-value table instead
   of renaming the column to `close`. Use
-  `examples/msm_portfolios/portfolio_custom_valuation_column_example.py` as the
+  [examples/msm_portfolios/portfolio_custom_valuation_column_example.py](https://github.com/MainSequence-Markets/MainSequenceMarkets/blob/main/examples/msm_portfolios/portfolio_custom_valuation_column_example.py) as the
   reference configuration path.
 - A price source is an updater instance or a table name (ADR 0066). Pass
   `source_price_instance` the raw/source price node when it is in the graph, or
@@ -642,27 +655,14 @@ the account target-position table.
 
 ## Validation
 
-For explicit portfolio valuation-source changes, run:
+In a project that uses ms-markets, check that:
 
-```bash
-uv run --extra portfolios --extra dev ruff check src/msm_portfolios/configuration.py src/msm_portfolios/time_index/portfolios src/msm_portfolios/contrib/signals examples/msm_portfolios tests/msm_portfolios/time_index/test_portfolio_contracts.py
-uv run --extra portfolios --extra dev pytest tests/msm_portfolios/time_index/test_portfolio_contracts.py tests/msm_portfolios/examples/test_equal_weight_portfolio_schema.py tests/msm_portfolios/configuration/test_prices_configuration.py
-uv run --extra portfolios --extra dev mkdocs build --strict --site-dir /private/tmp/msmarkets-docs-site
-```
-
-For position-aware accounting changes, also run:
-
-```bash
-uv run --extra portfolios --extra dev ruff check src/msm_portfolios/accounting src/msm_portfolios/time_index/portfolios examples/msm_portfolios tests/msm_portfolios/accounting
-uv run --extra portfolios --extra dev pytest tests/msm_portfolios/accounting/test_accounting.py
-uv run --extra portfolios python examples/msm_portfolios/portfolio_cashflows_and_fx_valuation_example.py
-uv run --extra portfolios python examples/msm_portfolios/portfolio_custom_cashflow_model_example.py
-uv run --extra portfolios python examples/msm_portfolios/portfolio_perpetual_funding_example.py
-```
-
-For portfolio target-position changes, run:
-
-```bash
-uv run --extra dev ruff check src/msm/time_index/accounts src/msm/services/target_positions.py tests/msm/time_index/test_target_positions_contracts.py
-uv run --extra dev pytest tests/msm/time_index/test_target_positions_contracts.py tests/msm_portfolios/models/test_model_graph.py
-```
+- the process selects the remote backend and attaches only its own tables;
+- every asset `InterpolatedPrices` prices is linked to a stored calendar before it
+  runs (`AssetCalendar.link_many`, ADR 0056);
+- each portfolio's ledger reads an explicit `valuation_source_instance` and
+  `valuation_column`;
+- the portfolios' weights and values are published to Markets
+  (`PortfolioWeightsSeries`, `PortfolioValuesSeries`), never written with a role;
+- a portfolio that is no longer used is retired, not removed from an account's
+  target or fund history.

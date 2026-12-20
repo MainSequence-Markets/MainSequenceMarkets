@@ -5,6 +5,9 @@ description: Use this skill when an ms-markets project extension needs MetaTable
 
 # Main Sequence Markets MetaTable Migration Extensions
 
+Start with `.agents/skills/ms_markets/start_here/SKILL.md`: it says when a project
+calls the Markets API and when it imports the library.
+
 MetaTable migrations are handled by the MetaTables client: the
 `mainsequence-metatable` distribution, imported as `metatables`. Main Sequence
 SDK 9 no longer ships `mainsequence.meta_tables` or the `mainsequence
@@ -152,9 +155,8 @@ Refusals name what is missing:
 Do not work around a refusal by changing revisions, table definitions or physical
 names, by putting grants in a Job or in application code, or by running the Job as an
 Organization admin. Check the Job run logs, then ask an owner of
-`mainsequence.markets` for the role. "MetaTables access in each Environment" in the
-The Markets API project's `docs/deployment.md` (`ms-markets-backend`) lists the grants
-for the Markets deployment.
+`mainsequence.markets` for the role. The Markets API project (`ms-markets-backend`)
+keeps the grants of the Markets deployment itself.
 
 ## Expected Project Pattern
 

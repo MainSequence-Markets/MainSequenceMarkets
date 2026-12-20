@@ -181,7 +181,8 @@ msm copy-msm-skills --path /path/to/code-repository
 Importing `msm` never mutates the current directory or auto-copies skills. The
 command writes only to `<code-repository>/.agents/skills/ms_markets/` and leaves
 unrelated `.agents` content alone. Use `--dry-run` or `--json` to inspect the
-copy plan.
+copy plan. The copied skills start at `.agents/skills/ms_markets/start_here/SKILL.md`,
+which says when a project calls the Markets API and when it imports the library.
 
 ## Common Development Commands
 
