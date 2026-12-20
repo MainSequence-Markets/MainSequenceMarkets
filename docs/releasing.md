@@ -254,49 +254,37 @@ API. Their access to the ms-markets tables is a MetaTables role on the
 `mainsequence.markets` namespace (MetaTables ADR 0024). A role on the namespace covers
 every table in it, including tables registered later.
 
-The role comes from this repository's branch, not from each workload User (MetaTables
-ADR 0029). The migration provider declares it (`BRANCH_ACCESS` in `msm_migrations`):
-
-```python
-BRANCH_ACCESS = {markets_namespace(): "editor"}
-```
-
-After each finalization the `migrate-markets` Job writes that binding for its own
-branch. Every workload declared on the branch then has `editor` on its first request,
-also a Job or release the platform recreated or renamed, and nobody grants anything.
-An Environment is bound to one git branch, so the binding never reaches another
-Environment's workloads.
+This repository's branch owns the `mainsequence.markets` namespace, in every
+Environment (MetaTables ADR 0029, API 0.1.93 and later). MetaTables records the owner
+itself: the branch whose workloads registered the namespace's tables. The owning branch
+holds `editor`, and nobody can lower or revoke that binding. Every workload declared on
+the branch has the role on its first request, also a Job or release the platform
+recreated or renamed. Nobody grants anything, in MetaTables' Admin or anywhere else, for
+this repository to deploy. An Environment is bound to one git branch, so the binding
+never reaches another Environment's workloads.
 
 | Principal | Role on `mainsequence.markets` | How |
 | --- | --- | --- |
-| this repository's branch: `migrate-markets`, `markets-api`, `resync-calendars` | `editor` | declared by the migration |
+| this repository's branch: `migrate-markets`, `markets-api`, `resync-calendars` | `editor` | it owns the namespace |
 | a person, or a Team of people only | `owner` | granted by a person; a workload is never an owner |
 
 A branch holds one role per namespace, so the API and `resync-calendars` hold `editor`
 like the Job, which also allows changing and deleting the namespace's tables. Neither
 does: the API's routes and the calendar Job only read and write rows.
 
-The Job can declare only a role it holds itself, so it needs `editor` before its first
-declaration:
+- **In a new Environment** the first `migrate-markets` run registers the tables, which
+  creates `mainsequence.markets` and makes this branch its owner.
+- **Where the namespace already existed**, MetaTables recorded this branch as its owner
+  when API 0.1.93 was deployed there: 2026-12-19 in development and 2026-12-20 in
+  Production. Before that, each workload User held its own grant and lost it whenever
+  the platform recreated it.
 
-- **In a new Environment** nobody acts. The first `migrate-markets` run registers the
-  tables, which creates `mainsequence.markets` and grants the Job `editor`; the same run
-  then declares the branch. The people who manage the Job manage the namespace's
-  access: they grant `owner` to themselves or to a Team they belong to, so the
-  namespace keeps an owner.
-- **Where the namespace already exists** and the branch has no binding yet, an owner or
-  an Organization admin grants the branch `editor` once, by its UID, in that
-  Environment's MetaTables Admin or with
-  `grant_role(branch_uid, "editor", principal_kind="branch")`. `mainsequence.markets`
-  predates roles in the development and Production Environments, so both need this one
-  grant. Do not grant the Job's workload User instead: that binding is lost when the
-  platform recreates the Job.
+The migration provider also declares the role (`BRANCH_ACCESS` in `msm_migrations`). On
+an API that records owners this changes nothing: the owning binding stays as it is.
 
-Without `editor`, the Job's registration fails with `403` `namespace_access_required`
-(`table_not_editable` for an existing table), naming its workload User as
-`caller_user_uid`; the API rollout is blocked and the previous release keeps serving.
-A declaration the API refuses fails the Job with `BranchAccessRefused` after the
-migration itself is applied. Both succeed on the next run after the grant.
+A workload of another branch that registers into `mainsequence.markets` is refused with
+`403` `namespace_access_required` (`table_not_editable` for an existing table), naming
+the caller and the owning branch.
 
 The `resync-calendars` Job is not part of a rollout. Without its role, a run of it
 fails and nothing else is affected.

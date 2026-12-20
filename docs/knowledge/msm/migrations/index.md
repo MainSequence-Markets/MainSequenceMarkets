@@ -144,14 +144,11 @@ unchanged-contract write avoidance, and startup optimizations require the shared
 MetaTables API to be deployed with that release too. Update matching guidance
 with `metatables copy-metatables-skills --path .` after updating the client.
 
-!!! warning "MetaTables roles for the deployment"
-    The migration Job runs as its own workload User and needs the `editor` role on
-    the `mainsequence.markets` namespace. After each migration it declares `editor`
-    for every workload of this repository's branch (`branch_access`), so the API and
-    the Jobs need no grant, also after the platform recreates them. Only a namespace
-    that existed before this declaration needs a person once: an owner grants the
-    branch `editor`. Without it the Job's registration fails with
-    `namespace_access_required` and the API is not deployed; see
+!!! note "MetaTables roles for the deployment"
+    This repository's branch owns the `mainsequence.markets` namespace in every
+    Environment, so the migration Job, the API and the calendar Job hold `editor` on it,
+    also after the platform recreates them. Nobody grants anything for this repository
+    to deploy; see
     [MetaTables access in each Environment](../../../releasing.md#metatables-access-in-each-environment).
 
 The ms-markets schema is owned and migrated only by this repository's

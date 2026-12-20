@@ -90,15 +90,15 @@ In each Environment, the ms-markets deployment's principals hold these roles on
 
 | Principal | Role |
 | --- | --- |
-| `migrate-markets` (migration Job) | `editor` |
-| `markets-api` (FastAPI release) | `data_writer` |
+| the Markets repository's branch: `migrate-markets`, `markets-api`, `resync-calendars` | `editor`, because it owns the namespace |
 | a person, or a Team of people only | `owner` |
 
-Where `mainsequence.markets` predates roles, an Organization admin granted its first
-owner once, and its owners grant every other role. In an Environment where it does
-not exist yet, the first `migrate-markets` run creates it, gets `editor` and declares
-`editor` for every workload of the Markets branch; the people who manage that Job then
-grant an owner. Nobody creates the namespace before the push.
+The Markets repository's branch owns `mainsequence.markets` in every Environment
+(MetaTables API 0.1.93 and later): its workloads hold `editor` with nobody granting it,
+also after the platform recreates them. In an Environment where the namespace does not
+exist yet, the first `migrate-markets` run creates it and its branch becomes the owner.
+Nobody creates the namespace before the push. Its owners, who are people, grant every
+other role.
 
 A workload without a role can't see the tables: `msm.start_engine` then fails at
 startup because they look unregistered, so that workload's rollout fails and only

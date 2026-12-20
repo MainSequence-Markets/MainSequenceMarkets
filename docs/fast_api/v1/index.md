@@ -290,12 +290,10 @@ migration blocks the rollout and the previous release keeps serving; see
 Both workloads declare the `reader` policy on the MetaTables branch
 (`access.branches`), which lets them find the Environment's MetaTables API.
 
-!!! warning "MetaTables roles"
+!!! note "MetaTables roles"
     The Job and the API run as their own workload Users. Both hold the `editor`
-    role on the `mainsequence.markets` MetaTables namespace through this
-    repository's branch: the migration declares it after each run, and workflow
-    entries can't. A namespace that existed before the declaration needs an
-    owner to grant the branch `editor` once. See
+    role on the `mainsequence.markets` MetaTables namespace because this
+    repository's branch owns it. Nobody grants it, and workflow entries can't. See
     [MetaTables access in each Environment](../../releasing.md#metatables-access-in-each-environment).
 
 Publish repository changes with a plain `git push` of the tracked branch; the

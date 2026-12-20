@@ -9,15 +9,19 @@ and this project follows versioned releases.
 
 ### Changed
 
+- **This repository's branch owns `mainsequence.markets`** (MetaTables API 0.1.93). The
+  release guide, the migrations page and the API page no longer describe a one-time grant
+  of `editor` to the branch on an existing namespace: MetaTables records the owning branch
+  itself, and did so in development on 2026-12-19 and in Production on 2026-12-20.
+  Documentation only.
+
 - **The migration declares the branch's MetaTables role** (MetaTables ADR 0029). The
   `msm_migrations` provider declares `branch_access`: after each migration the
   `migrate-markets` Job gives `editor` on `mainsequence.markets` to every workload of this
   repository's branch. A Job or release the platform recreates has its role on its first
   request, where before a person had to grant its new workload User again. `markets-api` and
   `resync-calendars` now hold `editor` through the branch instead of a `data_writer` grant of
-  their own. An Environment whose namespace already exists needs one grant of `editor` to the
-  branch from an owner; a new Environment needs none. No route, model or table changes, and
-  there is no migration.
+  their own. No route, model or table changes, and there is no migration.
 
 ## [6.5.1] - 2026-12-17
 
