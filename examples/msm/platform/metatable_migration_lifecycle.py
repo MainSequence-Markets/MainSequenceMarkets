@@ -22,7 +22,7 @@ def main() -> None:
     print("Extra tables/columns remain intact. No reset, stamp, or downgrade is needed.")
     print("The compatibility anchor and merge are forward-only; use new repairs.")
 
-    print("\nHosted: candidate image -> jobs/migrate_markets.py -> API rollout")
+    print("\nHosted (ms-markets-backend): candidate image -> jobs/migrate_markets.py -> API rollout")
     print(f"The Job calls metatables.upgrade_application({PROVIDER!r}) on every deployment.")
     print("MetaTables >=0.1.35 batches inspections; the Job explicitly allows 300s to wake.")
     print("It uses api_endpoint_scope(discovery_timeout=300); failures still stop rollout.")

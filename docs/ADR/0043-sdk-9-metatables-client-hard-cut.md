@@ -19,7 +19,7 @@ Amended in 2.2.6: the platform does not inject `request.state.user`. The
 application installs the SDK request identity with
 `install_request_identity(app)` in `create_app()`, which sets
 `request.state.user` after verifying the caller; see
-[the FastAPI documentation](../fast_api/v1/index.md).
+[the FastAPI documentation](https://github.com/MainSequence-Markets/ms-markets-backend/blob/main/docs/routes/README.md).
 
 ## Context
 

@@ -570,7 +570,7 @@ stale valuation, or inverse FX guess.
 
 The ms-markets migration provider creates the canonical ledger and rebuildable
 state/cash-flow schemas. Hosted environments receive them only from the
-ms-markets deployment's `migrate-markets` Job, which runs before the Markets API
+Markets API project's `migrate-markets` Job, which runs before the Markets API
 rolls out; applications that use portfolio accounting do not apply the
 ms-markets provider themselves. During ms-markets development, apply it to the
 local runtime with

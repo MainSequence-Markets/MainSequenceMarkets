@@ -120,7 +120,6 @@ _EXPORTS = {
     "get_portfolio_by_unique_identifier": ".portfolios",
     "get_portfolio_group_by_uid": ".portfolios",
     "get_portfolio_group_by_unique_identifier": ".portfolios",
-    "get_public_api_settings": ".public_api_settings",
     "get_virtual_fund_by_unique_identifier": ".accounts",
     "get_virtual_fund_detail_response": ".accounts",
     "get_virtual_fund_frontend_detail_summary": ".accounts",

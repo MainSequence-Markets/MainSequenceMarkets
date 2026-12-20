@@ -67,6 +67,7 @@ Recommended sections:
 - [0066. A Producer Declares Its Tables As Classes](0066-a-producer-declares-its-tables-as-classes.md)
 - [0067. Portfolio Runs In Parallel](0067-portfolio-runs-in-parallel.md)
 - [0068. Progress Events On A Long Request](0068-connector-operation-progress.md)
+- [0069. The Library And The Markets API Ship Separately](0069-the-library-and-the-markets-api-ship-separately.md)
 
 ## Command Center Decisions
 

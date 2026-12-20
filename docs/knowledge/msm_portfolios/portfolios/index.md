@@ -539,7 +539,7 @@ pattern to an application that builds on ms-markets.
 `msm_portfolios.api` has one row class per series. Under the `runtime` backend
 each operation is compiled SQL on Markets' table; under `remote` it is
 `POST /api/v1/rows/{resource}/{operation}/`
-([Row Operations](../../../fast_api/v1/rows.md)).
+([Row Operations](https://github.com/MainSequence-Markets/ms-markets-backend/blob/main/docs/routes/rows.md)).
 
 | Row class | Resource | Key | Rows |
 | --- | --- | --- | --- |
@@ -1651,7 +1651,7 @@ retired, an exclusive end, and is null while it is live
   refused while account history references it, when the caller does not manage
   it, and when the database refuses it because an application's own table
   still holds rows of it
-  ([Delete Portfolio](../../../fast_api/v1/portfolio.md#delete-portfolio)).
+  ([Delete Portfolio](https://github.com/MainSequence-Markets/ms-markets-backend/blob/main/docs/routes/portfolio.md#delete-portfolio)).
   Only the Markets API's portfolio routes delete a portfolio; `Portfolio.delete`
   raises `MarketsOperationUnsupported` under both backends.
   `MarketsClient.delete_portfolio` and `bulk_delete_portfolios` call those routes.

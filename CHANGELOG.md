@@ -7,6 +7,55 @@ and this project follows versioned releases.
 
 ## [Unreleased]
 
+## [6.6.0] - 2026-12-20
+
+Minor release 6.6.0. ms-markets is now only the library: the Markets API, its migration
+and calendar re-sync Jobs and its deployment moved to their own repository,
+`MainSequence-Markets/ms-markets-backend`, which installs ms-markets from PyPI
+([ADR 0069](https://mainsequence-markets.github.io/MainSequenceMarkets/ADR/0069-the-library-and-the-markets-api-ship-separately/)). No model,
+table or migration changes. Applications that find the Markets API through `msm.client`
+change their workflow file (below).
+
+### Changed
+
+- **The migration declares the branch's MetaTables role** (MetaTables ADR 0029). The
+  `msm_migrations` provider declares `branch_access`: after each migration the
+  `migrate-markets` Job gives `editor` on `mainsequence.markets` to every workload of the
+  branch it runs from, the Markets API project's. A Job or release the platform recreates
+  has its role on its first request, where before a person had to grant its new workload
+  User again. `markets-api` and `resync-calendars` now hold `editor` through the branch
+  instead of a `data_writer` grant of their own. An Environment whose namespace already
+  exists needs one grant of `editor` to the branch from an owner; a new Environment needs
+  none.
+- **`msm.client` finds the Markets API in the `ms-markets-backend` CodeRepository.**
+  `msm.client.discovery.DEFAULT_REPOSITORY_NAME` was `MainSequenceMarkets`. An
+  application's workflow grants `reader` on the new repository's branch:
+
+  ```yaml
+  access:
+    branches:
+      - repository: ms-markets-backend
+        policy: reader
+  ```
+
+  `MARKETS_API_REPOSITORY_NAME` still overrides the name. Earlier releases look for the
+  Markets API in the `MainSequenceMarkets` CodeRepository, which no longer serves it:
+  upgrade applications that use `msm.client` to 6.6.0.
+- **Upgrade order.** A release reaches an Environment when the Markets API pins it and
+  its rollout migrates. Upgrade an application to a release only once the Markets API
+  runs it ([Releasing](https://mainsequence-markets.github.io/MainSequenceMarkets/releasing/#platform-deployment)).
+
+### Removed
+
+- **`uvicorn` is no longer a dependency, and the `public_api` extra is gone.** Nothing in
+  the library serves HTTP. `fastapi` stays: the provider adapter HTTP toolkit,
+  `msm.api.http`, uses it.
+- **`msm.services.get_public_api_settings`.** It built the Markets API's settings response
+  and moved into the API.
+- **The Markets API, `jobs/`, `.mainsequence/` and `requirements.txt`.** They are in
+  `ms-markets-backend`, with the route reference and the deployment guide. The library's
+  documentation links there.
+
 ## [6.5.1] - 2026-12-17
 
 Patch release 6.5.1. The repository moved to `MainSequence-Markets/MainSequenceMarkets` and

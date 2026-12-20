@@ -173,7 +173,7 @@ When adding a built-in library model:
 Portfolio groups are an example of this split: `PortfolioGroupTable` and
 `PortfolioGroupMembershipTable` live in `msm.models.portfolios` because they
 reference core `PortfolioTable`, while the user-facing helpers live in
-`msm.api.portfolios.PortfolioGroup` and the HTTP route lives under `apps/v1`.
+`msm.api.portfolios.PortfolioGroup` and the HTTP route lives in the Markets API.
 
 Project-local extension models do not need to modify `markets_sqlalchemy_models()`:
 they live on the project's own declarative base and migrate with the project's

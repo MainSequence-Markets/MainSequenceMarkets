@@ -41,8 +41,8 @@ should list only its own tables in `__required_tables__`.
 
 `MarketsClient.from_environment()` finds the deployment the way
 MetaTables' `api_endpoint_scope` finds MetaTables: the FastAPI release named `api` (from
-`source_path: api/main.py`) of the `MainSequenceMarkets` CodeRepository in the
-caller's Environment. Finding it asks the platform for nothing but the release.
+`source_path: api/main.py`) of the `ms-markets-backend` CodeRepository in the
+caller's Environment (ADR 0069). Finding it asks the platform for nothing but the release.
 
 The client sends each call through the SDK's `ResourceRelease.call` (SDK ADRs 0041 and
 0042) with its own `httpx.Client`, so its connections are reused. For each call, the SDK:
@@ -66,7 +66,7 @@ The calling workload sees the release when its workflow grants it
 ```yaml
 access:
   branches:
-    - repository: MainSequenceMarkets
+    - repository: ms-markets-backend
       policy: reader
 ```
 
@@ -356,7 +356,7 @@ current target names, or that does not exist, with the reason, in `failed`.
 ## Portfolio Deletion
 
 A portfolio that nothing references is deleted with its rows in its seven
-datasets ([Delete Portfolio](../../../fast_api/v1/portfolio.md#delete-portfolio)):
+datasets ([Delete Portfolio](https://github.com/MainSequence-Markets/ms-markets-backend/blob/main/docs/routes/portfolio.md#delete-portfolio)):
 
 ```python
 deleted = client.delete_portfolio(portfolio_uid)

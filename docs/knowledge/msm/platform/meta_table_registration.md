@@ -52,7 +52,8 @@ those backend objects onto their SQLAlchemy model classes. It must not create
 application tables, apply migrations, or repair catalog drift.
 
 Schema mutation goes through the migration provider. Hosted environments apply
-it in the deployment workflow's migration Job (`jobs/migrate_markets.py`);
+it in the Markets API project's migration Job (`jobs/migrate_markets.py` in
+`ms-markets-backend`);
 during development, apply it to the local runtime:
 
 ```bash

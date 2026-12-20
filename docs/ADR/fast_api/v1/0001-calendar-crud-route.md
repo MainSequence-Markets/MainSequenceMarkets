@@ -15,7 +15,7 @@ Amended on 2026-11-17 by
   are added with list, create, bulk-upsert, get, update and delete routes.
 
 The sections below describe the routes as first decided. The current routes are
-in [Calendar Routes](../../../fast_api/v1/calendars.md).
+in [Calendar Routes](https://github.com/MainSequence-Markets/ms-markets-backend/blob/main/docs/routes/calendars.md).
 
 ## Date
 

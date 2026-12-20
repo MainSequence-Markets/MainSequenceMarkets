@@ -1,8 +1,8 @@
 """Markets reads and writes only its own tables (ADR 0060, decisions 1 and 11).
 
-The Markets API (``apps/v1``) and the portfolio library's services, row classes,
-repositories and recipes reach a table only through one of ms-markets' own model
-classes, which compile SQL against the table its migrations create. None of them
+The portfolio library's services, row classes, repositories and recipes reach a table
+only through one of ms-markets' own model classes, which compile SQL against the table
+its migrations create. The Markets API checks its own routes the same way. None of them
 resolves a MetaTable by a uid, identifier or catalog lookup, or runs a query on a table
 it found that way. The engine nodes and the operator commands, which run in a producer
 or with an operator's own access, are outside this rule; so are the Index dataset,
@@ -17,7 +17,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 CHECKED = (
-    ROOT / "apps" / "v1",
     ROOT / "src" / "msm_portfolios" / "services",
     ROOT / "src" / "msm_portfolios" / "api",
     ROOT / "src" / "msm_portfolios" / "repositories",
@@ -60,10 +59,10 @@ def _violations(path: Path) -> list[str]:
 
 def test_the_checked_code_exists() -> None:
     assert all(path.exists() for path in CHECKED)
-    assert len(_python_files()) > 50
+    assert len(_python_files()) > 15
 
 
-def test_no_api_or_library_service_resolves_a_table_by_uid_name_or_catalog() -> None:
+def test_no_library_service_resolves_a_table_by_uid_name_or_catalog() -> None:
     violations = [item for path in _python_files() for item in _violations(path)]
 
     assert violations == [], (

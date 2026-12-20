@@ -80,9 +80,10 @@ deployment workflow, described next.
 
 Hosted runtimes are migrated only by a Job in the deployment workflow, which
 runs from the candidate image before anything that uses the tables rolls out.
-This repository's `.mainsequence/workflows/ms-markets-api.yaml` builds the image, runs
-`jobs/migrate_markets.py`, and deploys the Markets API with
-`needs: [migrate]`. The Job calls
+ms-markets is a library and deploys nothing (ADR 0069). The Markets API project,
+`ms-markets-backend`, does: its `.mainsequence/workflows/ms-markets-api.yaml` builds the
+image with the ms-markets release it pins, runs `jobs/migrate_markets.py`, and deploys
+the Markets API with `needs: [migrate]`. The Job calls
 `metatables.upgrade_application("msm_migrations:migration")`; a database already
 at head is left unchanged, and a failure blocks the API rollout while the
 previous release keeps serving.
@@ -103,7 +104,7 @@ discovery budget. A deployment reported as unavailable, a discovery failure,
 or a schema/catalog failure still fails the Job and blocks deployment. Verify
 the Environment's MetaTables deployment is ready before restarting a failed workflow.
 
-`jobs/migrate_markets.py` enables INFO logging for `metatables.migrations.runner`.
+The Markets API project's `jobs/migrate_markets.py` enables INFO logging for `metatables.migrations.runner`.
 Its logs separate preparation, database setup, table checks, Alembic execution,
 catalog finalization, and total time. Measure these separately from platform
 scheduling and workflow coordination; do not log migration connection responses
@@ -144,16 +145,19 @@ unchanged-contract write avoidance, and startup optimizations require the shared
 MetaTables API to be deployed with that release too. Update matching guidance
 with `metatables copy-metatables-skills --path .` after updating the client.
 
-!!! warning "Required: MetaTables roles for the deployment"
+!!! warning "MetaTables roles for the deployment"
     The migration Job runs as its own workload User and needs the `editor` role on
-    the `mainsequence.markets` namespace; the API needs `data_writer`. These are
-    MetaTables roles, not workflow entries. In each Environment the namespace's
-    owners grant them, or, where the Job's first run created the namespace, the
-    people who manage the Job. Without `editor` the Job's registration fails with
+    the `mainsequence.markets` namespace. After each migration it declares `editor`
+    for every workload of the branch it runs from, the Markets API project's
+    (`branch_access`), so the API and
+    the Jobs need no grant, also after the platform recreates them. Only a namespace
+    that existed before this declaration needs a person once: an owner grants the
+    branch `editor`. Without it the Job's registration fails with
     `namespace_access_required` and the API is not deployed; see
-    [MetaTables access in each Environment](../../../releasing.md#metatables-access-in-each-environment).
+    [MetaTables access in each Environment](https://github.com/MainSequence-Markets/ms-markets-backend/blob/main/docs/deployment.md#metatables-access-in-each-environment)
+    in the Markets API project.
 
-The ms-markets schema is owned and migrated only by this repository's
+The ms-markets schema is migrated only by the Markets API project's
 deployment. An application that installs ms-markets to read or write its tables
 does not apply `msm_migrations:migration`; its own migration Job, if it has one,
 applies only its own providers, and it runs against the schema the ms-markets

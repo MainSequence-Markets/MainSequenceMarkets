@@ -14,12 +14,16 @@
   only through a merge-commit pull request from `development`; every merge into `main` publishes
   the declared version to PyPI. Never push to `main` or push `v*` tags. See `docs/releasing.md`.
 - Tests live under the package they exercise: `tests/msm`, `tests/msm_portfolios`,
-  `tests/msm_pricing`, `tests/msm_migrations`, `tests/msm_cli`, `tests/apps`, and
+  `tests/msm_pricing`, `tests/msm_migrations`, `tests/msm_cli`, and
   `tests/identity` for identities and renames across packages. A package's tests import only
   the packages it depends on (`tests/packaging/test_import_boundaries.py`); shared helpers live
   in `tests/support`, and no test module imports another. Run only the tests for what you
   changed, as `docs/testing.md` lists; never the whole suite locally. CI runs it on every pull
   request and push.
+- This repository is the library only (ADR 0069). The Markets API, its migration and
+  calendar re-sync Jobs and the `.mainsequence` workflow live in
+  `MainSequence-Markets/ms-markets-backend`, which pins a released ms-markets; nothing
+  here deploys.
 - Main Sequence SDK guidance is in `.agents/skills/mainsequence/` (start with
   `sdk_code_repository_execution/SKILL.md`) and MetaTables client guidance in
   `.agents/skills/metatables/`; both are copies of the installed packages' skills.

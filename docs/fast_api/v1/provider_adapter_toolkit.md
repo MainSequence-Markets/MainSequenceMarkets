@@ -3,8 +3,8 @@
 `ms-markets` ships its provider-neutral FastAPI contracts and helpers in the
 installable `msm.api.http` package. Connector repositories should import this
 package instead of copying collection, discovery, bulk-preflight,
-tabular-frame, operation, or structured-error models from the `apps/v1` source
-tree.
+tabular-frame, operation, or structured-error models from the Markets API's
+`apps/v1` source tree.
 
 ## Public import boundary
 
@@ -19,8 +19,9 @@ from msm.api.http import (
 )
 ```
 
-The package is part of the `msm` wheel. The project `apps/v1` FastAPI app
-imports it directly; it has no re-export modules of its own.
+The package is part of the `msm` wheel. The Markets API (`apps/v1` in
+`ms-markets-backend`) imports it like any other provider; it has no re-export modules
+of its own.
 
 ## Collections and discovery
 
@@ -64,7 +65,7 @@ expected lookup and input failures to structured `404` and `400` responses,
 and converts unexpected dependency failures to a sanitized retryable `503`.
 It never includes the unexpected exception text in the public response.
 
-Existing `apps/v1` routes that publish plain-text error details retain the
+Markets API routes that publish plain-text error details retain the
 compatible `ErrorResponse` model. New provider adapters can use
 `ApiErrorResponse` for machine-readable `{code, message, retryable}` details.
 

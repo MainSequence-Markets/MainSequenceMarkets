@@ -152,25 +152,25 @@ Main Sequence secret `OPEN_FIGI_API_KEY` in
 `www.main-sequence.app/app/main_sequence_workbench/secrets` before running the
 workflow. Cleanup is disabled by default.
 
-The local FastAPI surface under `apps/v1` now exposes the migrated asset and
-asset-category registry routes. Keep the route layer thin and put reusable
-catalog/category logic under `src/msm/services`. The implemented category detail
+The Markets API (`apps/v1` in the `ms-markets-backend` repository) exposes the
+asset and asset-category registry routes. Its route layer stays thin; the reusable
+catalog/category logic lives in this library under `src/msm/services`. The implemented category detail
 flow uses `GET /api/v1/asset-category/{uid}/` plus the nested asset list route
 `GET /api/v1/asset/?categories__uid=<uid>`. The category detail response includes
 the membership-backed asset count and an `assets_list.default_filters` object
 with the same `categories__uid` value, so clients can render the category member
-table without inventing a second membership lookup. The same local API surface
-now also exposes the simple index registry routes:
+table without inventing a second membership lookup. The same API
+also exposes the simple index registry routes:
 
 - `GET /api/v1/index/`
 - `GET /api/v1/index/{uid}/`
 - `DELETE /api/v1/index/{uid}/`
 
-At startup this API attaches the full `apps/v1` table set from the runtime DataSource of
+At startup the API attaches its full table set from the runtime DataSource of
 the MetaTables API that the process selects. If that runtime has no usable DataSource,
 startup should fail and that platform/data-source issue should be fixed directly.
 
-See [FastAPI v1](../fast_api/v1/index.md) for the current route inventory and
+See [FastAPI v1](https://github.com/MainSequence-Markets/ms-markets-backend/blob/main/docs/routes/README.md) for the current route inventory and
 contract notes.
 
 ## An asset that gets price bars needs a trading calendar

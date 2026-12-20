@@ -20,7 +20,7 @@ helpers for time-indexed facts).
 1. Install the locked dependencies, including MetaTables 0.1.74 or later.
 2. For local ms-markets schema development, verify the local MetaTables runtime
    and use `metatables --local migrations upgrade --provider msm_migrations:migration head`.
-   For a hosted environment, the ms-markets deployment's migration Job applies
+   For a hosted environment, the Markets API deployment's migration Job applies
    this provider before the API rolls out; do not run it from your laptop.
 3. Start tutorial code with `msm.start_engine(...)` only after the tables have
    been finalized. A consuming project uses the schema owned by the ms-markets
@@ -65,8 +65,8 @@ not copy skills into the current working tree.
 ## Serving tutorial resources to Command Center
 
 When exposing the tutorial's assets, calendars, accounts, portfolios, indexes,
-or pricing resources through `apps/v1`, consume the canonical
-[Command Center resource contracts](../fast_api/v1/resource_contracts.md).
+or pricing resources through the Markets API, consume the canonical
+[Command Center resource contracts](https://github.com/MainSequence-Markets/ms-markets-backend/blob/main/docs/routes/resource_contracts.md).
 Every collection returns `items` plus authoritative `pageInfo`, while its
 sibling `/discovery/` endpoint owns identity, controls, columns, and authorized
 bulk actions. Detail and summary operations remain distinct resource-specific
@@ -76,7 +76,7 @@ Provider CodeRepositories can reuse these boundaries directly from
 `msm.api.http`. The [provider adapter HTTP toolkit](../fast_api/v1/provider_adapter_toolkit.md)
 also supplies bulk-preflight helpers, sanitized structured errors, and
 owner-scoped observable-operation primitives, so connectors do not need to
-copy the infrastructure from this repository's `apps/v1` tree.
+copy the infrastructure from the Markets API's `apps/v1` tree.
 
 ## The path
 
