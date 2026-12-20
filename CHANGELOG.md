@@ -7,6 +7,15 @@ and this project follows versioned releases.
 
 ## [Unreleased]
 
+### Changed
+
+- `pip install ms-markets` no longer builds `psycopg2`, so it no longer needs PostgreSQL's
+  client headers (`pg_config`). The library never imports it: `psycopg2` moves from the
+  dependencies to the `dev` extra, for the one PostgreSQL test that uses it. `pip` is no
+  longer a dependency either. An environment that needs either declares it itself.
+- The tutorial no longer links the Markets API's own repository, and the IDE run
+  configuration that started the Markets API from this repository is gone (ADR 0069).
+
 ## [6.6.0] - 2026-12-20
 
 Minor release 6.6.0. ms-markets is now only the library: the Markets API, its migration
