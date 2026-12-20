@@ -7,6 +7,8 @@ and this project follows versioned releases.
 
 ## [Unreleased]
 
+## [6.6.0] - 2026-12-20
+
 Minor release 6.6.0. ms-markets is now only the library: the Markets API, its migration
 and calendar re-sync Jobs and its deployment moved to their own repository,
 `MainSequence-Markets/ms-markets-backend`, which installs ms-markets from PyPI
@@ -36,7 +38,9 @@ change their workflow file (below).
         policy: reader
   ```
 
-  `MARKETS_API_REPOSITORY_NAME` still overrides the name.
+  `MARKETS_API_REPOSITORY_NAME` still overrides the name. Earlier releases look for the
+  Markets API in the `MainSequenceMarkets` CodeRepository, which no longer serves it:
+  upgrade applications that use `msm.client` to 6.6.0.
 - **Upgrade order.** A release reaches an Environment when the Markets API pins it and
   its rollout migrates. Upgrade an application to a release only once the Markets API
   runs it ([Releasing](https://mainsequence-markets.github.io/MainSequenceMarkets/releasing/#platform-deployment)).
