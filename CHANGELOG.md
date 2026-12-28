@@ -7,6 +7,10 @@ and this project follows versioned releases.
 
 ## [Unreleased]
 
+## [6.6.2] - 2026-12-28
+
+Patch release 6.6.2. Only the license changes: no code, model, table or migration changes.
+
 ### Changed
 
 - **ms-markets is now under the PolyForm Shield License 1.0.0**, in place of the Apache
