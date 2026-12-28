@@ -9,6 +9,49 @@ and this project follows versioned releases.
 
 ### Fixed
 
+- **A portfolio's ledger goes on when an asset joins the portfolio** (#173). Each run books
+  the whole ledger again and compares it with the stored one. When an asset traded for the
+  first time, or only got its execution terms, stored events changed, and that run and every
+  later one was refused. A stored event now depends only on the assets that had a part in it:
+  - A valuation reads and cites the prices of the assets held. The old price of an asset no
+    longer held does not mark it stale.
+  - A fill's revision covers the execution terms of its own asset, and the strategy's
+    revision leaves the execution model out. A custom `PositionExecutionModel` covers what it
+    used for an event in that event's `source_revision`.
+  - An asset's price times count from its first fill. Its earlier ones became valuations in
+    the ledger's past. The assets of the portfolio's first fill count from the ledger's
+    opening.
+
+  A correction of an asset's own past terms, fills or prices is still refused.
+
+  **An operator must recompute the ledger of every portfolio that has traded, once.** Until
+  then each of its runs stops at the ledger, with `Corrected source/state revisions require
+  portfolio-tail replay` or `Source deletions require corrected portfolio-tail replay`, and
+  its ledger, weights and values get no rows. The rebalance runs before the ledger and keeps
+  recording its fills; the recomputed ledger books them. Nothing recomputes a ledger by
+  itself. For each portfolio:
+
+  1. Stop running it on an earlier release.
+  2. Delete all its rows in the application's own ledger table. Leave its rebalance state and
+     its published weights and values as they are:
+
+     ```python
+     from msm_portfolios import recipes
+
+     recipes.delete_private_series([MyEventLedger], portfolios=[portfolio_identifier])
+     ```
+  3. Run it as usual. The run books the ledger again from its initial state, and publishes
+     the weights and values after the last published ones.
+
+  Trades, positions, cash and values stay the same; the revisions change. Two things can
+  differ: times at which only an asset that had not traded yet had a price are no longer
+  valued, and a valuation is no longer stale because of an asset not held. The run reads
+  prices and FX rates as their sources have them now, so one corrected since then changes the
+  ledger, while the published weights and values keep what they had. Account targets, holdings
+  and funds are not touched.
+
+  Do this before the steps of #172 below.
+
 - **`InterpolatedPrices` keeps every bar its source has, on every run** (#172). A bar is
   missing when it has no close; an empty optional column no longer makes it missing.
   - Over daily bars, a source without a `vwap`, `trade_count` or `open_time` column had
@@ -24,14 +67,15 @@ and this project follows versioned releases.
   - `trade_count` stays empty when the source has no such column. From the second run on
     it was 0.
 
-  **After the upgrade a portfolio can trade again at the next new bar, and nothing has to be
+  **After the upgrade a portfolio can trade again at the next new bar, and no price has to be
   rewritten for that.** Rows stored by 6.6.2 and earlier keep their wrong flag, open, high,
   low and `trade_count`; their close and volume are right. To write them again:
 
-  1. Wait until every portfolio that reads the table has rebalanced once on this release. A
-     rebalance reads prices from its last row on. Rewriting the rows earlier makes it record
-     the missed trades in the past, and the portfolio's ledger then refuses every run
-     (`Corrected source/state revisions require portfolio-tail replay`).
+  1. Recompute the ledger of every portfolio that reads the table (#173, above). The run that
+     does it also rebalances the portfolio on this release. A rebalance reads prices from its
+     last row on, so rewriting the rows earlier makes it record the missed trades in the past.
+     The recomputed ledger then books them there, and the published weights and values, which
+     are never rewritten, do not have them.
   2. For each asset, find the first row flagged `interpolated` at a time when the source has
      a bar, and check that the source still holds its bars from there on.
   3. Delete the asset's rows from that time, included, and run the updater. It starts again

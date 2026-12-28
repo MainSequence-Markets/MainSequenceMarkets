@@ -71,7 +71,9 @@ hashes each updater's and each configuration class's `{module, qualname}` into
 the producer's `update_hash`. ms-markets hashes class paths into `signal_uid`,
 the portfolio configuration hash and the rebalance strategy revision. The
 strategy revision also includes the `update_hash` of each declared dependency,
-and it is part of every ledger event revision that replay compares.
+and it is part of the revision of every fill that replay compares. It leaves out
+the strategy's execution model: each fill's own revision covers the model and the
+terms of the asset it traded.
 
 `compute_signal_uid`, `compute_portfolio_configuration_hash` and
 `compute_strategy_revision` pass their payload through
