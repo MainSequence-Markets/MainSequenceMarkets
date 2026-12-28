@@ -48,6 +48,31 @@ and this project follows versioned releases.
   `portfolio_identifier`) and in its published weights and values (`delete_after`, which
   keeps a row at the time it is given), all before its next run.
 
+- **`InterpolatedPrices` writes no intraday row after the last source bar** (#176). A run
+  during a session, or before its last bars came, filled the session to its close, and the
+  bars that came later were never stored. Upsampled, the interval in progress was stored as
+  an observed bar with an earlier close.
+  - An upsampled bar is written once the source reaches the end of its interval.
+  - A session whose last bars never come is filled to its close when the source has a later
+    bar, so those rows now appear with the next session's first bars.
+
+  **Rows already stored are not rewritten, and a portfolio over them keeps running.** The
+  wrong ones are at times when the source has a bar with another close. Writing them again
+  changes closes a portfolio was valued at, and its ledger then refuses every run (`Corrected
+  source/state revisions require portfolio-tail replay`). To do it, delete the asset's rows
+  from the first wrong one as in step 3 above, and delete the rows of every portfolio that
+  reads the table from the same time, in the four places above, before its next run.
+- **The first run of `InterpolatedPrices` over intraday bars at their own frequency works**
+  (#174). It failed with an `AssertionError` over two or more sessions, because the rows
+  filled forward had no `open_time`; later runs stored them without one. Such a row now takes
+  the start of its own interval from the calendar, and a source without an `open_time` column
+  can be read, as over daily bars.
+- **A missing bar no longer takes the next bar's `open_time` on a first run** (#175). A daily
+  session without a source bar had the open of a later session, and now has its own.
+
+  Stored rows keep a missing or wrong `open_time`. Their prices are right, and nothing in
+  ms-markets reads the stored `open_time`.
+
 ## [6.6.2] - 2026-12-28
 
 Patch release 6.6.2. Only the license changes: no code, model, table or migration changes.

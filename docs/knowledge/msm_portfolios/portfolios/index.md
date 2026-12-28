@@ -1324,7 +1324,12 @@ cast therefore represents microseconds rather than nanoseconds.
 
 A bar is missing when it has no close. Its row is flat at the last close, with no volume,
 and is flagged `interpolated`. An empty optional column, such as `vwap` or `trade_count`,
-does not make a bar missing.
+does not make a bar missing. A row without an `open_time` takes it from the calendar: its
+session's open over daily bars, and the start of its own interval over intraday bars.
+
+No row is written after the last source bar, whatever day the run is made, so the bars that
+come later are stored. A session whose last bars never come is filled to its close once the
+source has a later bar.
 
 Upgrading the library does not rewrite previously published interpolated rows.
 If inspection finds corrupt timestamp payloads, install the corrected package
@@ -1338,6 +1343,8 @@ Rewriting a row that changes from `interpolated` to observed gives a rebalance a
 trade at. A portfolio whose last rebalance is before that row then records a trade in the
 past, which its ledger refuses. Let the portfolio rebalance once on the corrected package
 before the rewrite, or delete its rebalance state and ledger from the same time with it.
+Rewriting a row whose close changes always needs that delete: the ledger was valued at the
+old close and refuses every run after it.
 
 ### The Table Of An Interpolation Configuration
 
@@ -1359,8 +1366,8 @@ intervals start at the session's open, and the last one ends at its close and ca
 shorter. A source bar belongs to the interval its close falls in. The bar is stamped at
 the interval's end, with `open_time` its start: the first open, the last close, the
 highest high and lowest low, the summed volume and trade count, and the VWAP weighted by
-volume. It is `interpolated` only when every source bar in it was filled forward. Daily
-sources are not upsampled.
+volume. It is `interpolated` only when every source bar in it was filled forward. It is
+written once the source reaches the interval's end. Daily sources are not upsampled.
 
 `interpolated_prices_instance_key` computes the key, for the migration and for the
 updater alike. Cadences are read stripped and lower-case. The table belongs to the

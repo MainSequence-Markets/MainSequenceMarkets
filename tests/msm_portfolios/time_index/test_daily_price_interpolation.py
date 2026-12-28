@@ -269,7 +269,20 @@ def test_intraday_interpolation_reads_sessions_from_the_schedule() -> None:
 # Consecutive runs (#172) ----------------------------------------------------------------
 
 
-BAR_VALUES = ["open", "high", "low", "close", "volume", "trade_count", "vwap", "interpolated"]
+BAR_VALUES = [
+    "open_time", "open", "high", "low", "close", "volume", "trade_count", "vwap", "interpolated",
+]
+HALF_HOUR = pd.Timedelta(minutes=30)
+
+
+def half_hours(sessions) -> list[pd.Timestamp]:
+    """The closes of every 30-minute bar of the sessions."""
+
+    return [
+        time
+        for _, opens, closes in sessions
+        for time in pd.date_range(opens + HALF_HOUR, closes, freq=HALF_HOUR)
+    ]
 
 
 def nyse_schedule() -> pd.DataFrame:
@@ -424,14 +437,9 @@ def test_consecutive_daily_runs_match_one_run_over_the_same_bars(monkeypatch, co
 def test_consecutive_intraday_runs_match_one_run_over_the_same_bars(monkeypatch, columns) -> None:
     """The intraday path decides in the same place, and no session is lost (#172)."""
 
-    half_hour = pd.Timedelta(minutes=30)
-    times = [
-        time
-        for _, opens, closes in NYSE[:4]
-        for time in pd.date_range(opens + half_hour, closes, freq=half_hour)
-    ]
-    second_hour = [NYSE[3][1] + 3 * half_hour, NYSE[3][1] + 4 * half_hour]
-    source = source_bars(times, half_hour, missing=second_hour, **columns)
+    times = half_hours(NYSE[:4])
+    second_hour = [NYSE[3][1] + 3 * HALF_HOUR, NYSE[3][1] + 4 * HALF_HOUR]
+    source = source_bars(times, HALF_HOUR, missing=second_hour, **columns)
 
     one = PriceRuns(monkeypatch, source, "30m", "60m").run(times[-1])
     runs = PriceRuns(monkeypatch, source, "30m", "60m")
@@ -456,6 +464,98 @@ def test_daily_runs_match_when_the_calendar_gives_the_open_time(monkeypatch) -> 
     pd.testing.assert_frame_equal(stored, one)
     assert not stored["interpolated"].any()
     assert list(stored["open_time"]) == [opens for _, opens, _ in NYSE[:5]]
+
+
+@pytest.mark.parametrize("without", [[], ["open_time"]], ids=["open_time", "no open_time"])
+def test_every_intraday_row_has_the_open_time_of_its_own_interval(monkeypatch, without) -> None:
+    """On a first run over several sessions too, which refuses a row without one (#174)."""
+
+    times = half_hours(NYSE[:3])
+    gap = [times[2], times[3], times[15]]  # two bars of the first session, one of the second
+    source = source_bars(times, HALF_HOUR, missing=gap, without=without)
+
+    one = PriceRuns(monkeypatch, source, "30m").run(times[-1])
+    runs = PriceRuns(monkeypatch, source, "30m")
+    for _, _, closes in NYSE[:3]:
+        stored = runs.run(closes)
+
+    pd.testing.assert_frame_equal(stored, one)
+    rows = one.xs("A", level="asset_identifier")
+    session_opens = [opens for _, opens, _ in NYSE[:3]]
+    assert list(rows.index) == sorted(times + session_opens)
+    assert list(rows.index[rows["interpolated"]]) == sorted(gap + session_opens)
+    # The row at a session's open closes none of its bars: it starts and ends there.
+    assert list(rows["open_time"]) == [
+        time if time in session_opens else time - HALF_HOUR for time in rows.index
+    ]
+
+
+def test_a_missing_bar_at_a_24_7_midnight_opens_in_the_day_it_closes() -> None:
+    midnight = pd.Timestamp("2026-03-03T00:00:00Z")
+    times = pd.date_range(midnight - 2 * HALF_HOUR, midnight + 2 * HALF_HOUR, freq=HALF_HOUR)
+    source = source_bars(times, HALF_HOUR, missing=[midnight]).reset_index("asset_identifier")
+
+    result = interpolate_intraday_bars(
+        bars_df=source,
+        interpolation_rule="ffill",
+        bars_frequency_min=30,
+        schedule=always_open("2026-03-01", 4),
+    )
+
+    assert bool(result.loc[midnight, "interpolated"])
+    assert result.loc[midnight, "open_time"] == midnight - HALF_HOUR
+
+
+def test_a_session_without_a_daily_bar_opens_at_its_own_open(monkeypatch) -> None:
+    """On a first run it had the open of the next session with a bar (#175)."""
+
+    times = [closes for _, _, closes in NYSE[:5]]
+    source = source_bars(times, "6h30min", missing=times[2:4])
+
+    stored = PriceRuns(monkeypatch, source, "1d").run(times[-1])
+
+    assert list(stored["interpolated"]) == [False, False, True, True, False]
+    assert list(stored["open_time"]) == [opens for _, opens, _ in NYSE[:5]]
+
+
+@pytest.mark.parametrize("upsampled", ["30m", "60m"])
+def test_a_run_during_a_session_leaves_room_for_the_bars_still_to_come(
+    monkeypatch, upsampled
+) -> None:
+    """No row is written after the last source bar, whatever day the run is made (#176)."""
+
+    times = half_hours(NYSE[:2])
+    source = source_bars(times, HALF_HOUR)
+
+    one = PriceRuns(monkeypatch, source, "30m", upsampled).run(times[-1])
+    runs = PriceRuns(monkeypatch, source, "30m", upsampled)
+    for until in (times[5], times[6], times[8], times[15], times[-1]):
+        stored = runs.run(until)
+        assert stored.index.get_level_values("time_index").max() <= until
+
+    pd.testing.assert_frame_equal(stored, one)
+    # Every row but the one at each session's open holds the close observed at its time.
+    observed = stored[~stored["interpolated"]]
+    assert len(observed) == {"30m": 26, "60m": 14}[upsampled]
+    assert observed["close"].tolist() == source.loc[observed.index, "close"].tolist()
+
+
+@pytest.mark.parametrize("upsampled", ["30m", "60m"])
+def test_a_session_that_ended_early_is_filled_once_a_later_bar_comes(
+    monkeypatch, upsampled
+) -> None:
+    times = half_hours(NYSE[:2])
+    last, close = times[9], times[12]  # the first session's bars stop at 19:30
+    source = source_bars(times, HALF_HOUR, missing=times[10:13])
+    runs = PriceRuns(monkeypatch, source, "30m", upsampled)
+
+    assert runs.run(close).index[-1] == (last, "A")
+    stored = runs.run(times[14]).xs("A", level="asset_identifier")
+
+    filled = stored.loc[last + HALF_HOUR : close]
+    assert filled.index[-1] == close
+    assert filled["interpolated"].all()
+    assert set(filled["close"]) == {source["close"].loc[(last, "A")]}
 
 
 def test_a_bar_with_only_a_close_is_observed(monkeypatch) -> None:

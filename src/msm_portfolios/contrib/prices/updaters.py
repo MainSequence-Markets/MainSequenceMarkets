@@ -281,6 +281,7 @@ class UpsampleAndInterpolation:
         *,
         interval: datetime.timedelta,
         schedule: pd.DataFrame,
+        last_bar: pd.Timestamp,
     ) -> pd.DataFrame:
         """Aggregate interpolated bars into one bar per ``interval`` of each session (#117).
 
@@ -290,7 +291,10 @@ class UpsampleAndInterpolation:
         closes at or before the open, such as the interpolation's row at the open itself,
         belongs to none.
 
-        Each interval with bars gives one bar stamped at the interval's end, with
+        An interval that ends after ``last_bar`` gives no bar yet: the source has not reached
+        its end, and a row written now would keep the bars still to come out (#176).
+
+        Each other interval with bars gives one bar stamped at the interval's end, with
         ``open_time`` its start: the first bar's open, the last bar's close, the highest
         high and lowest low, the volume and trade count summed, and the VWAP weighted by
         volume, or the last close when no volume traded or a bar has no VWAP. It is
@@ -301,6 +305,7 @@ class UpsampleAndInterpolation:
             interval: The target bar length.
             schedule: Sessions of the asset's stored calendar that cover the bars, with
                 ``market_open`` and ``market_close`` in UTC.
+            last_bar: The close of the source's last bar.
         """
 
         closes = pd.DatetimeIndex(bars_df.index)
@@ -314,6 +319,8 @@ class UpsampleAndInterpolation:
             elapsed = pd.DatetimeIndex(in_session.index) - session_open
             for number, group in in_session.groupby(np.ceil(elapsed / interval).astype(int)):
                 end = min(session_open + number * interval, session_close)
+                if end > last_bar:
+                    continue
                 volume = float(np.nansum(group["volume"].to_numpy(dtype=float)))
                 close = group["close"].iloc[-1]
                 vwap = close
@@ -359,6 +366,7 @@ class UpsampleAndInterpolation:
         Returns:
             pd.DataFrame: Interpolated and upsampled bars dataframe.
         """
+        last_bar = tmp_df.index.max()
         for col in self.TIMESTAMP_COLS:
             try:
                 if col in tmp_df.columns:
@@ -413,6 +421,7 @@ class UpsampleAndInterpolation:
                     tmp_df,
                     interval=self.upsample_frequency_td,
                     schedule=schedule,
+                    last_bar=last_bar,
                 )
             else:
                 upsampled_df = tmp_df
@@ -435,7 +444,11 @@ def _fill_missing_bars(bars: pd.DataFrame, last_observation: pd.DataFrame | None
 
     ``last_observation`` is the row before the first bar: it fills the first bars and is not
     returned. A stored row has every column of the output table, so only the columns the bars
-    have are taken from it. Without it, the bars before the first close take that close.
+    have are taken from it. Without it, the bars before the first close are filled from that
+    bar.
+
+    A time, such as ``open_time``, describes its own bar and is never taken from another
+    (#175): a missing bar has none here, and the caller takes its open from the calendar.
     """
 
     if last_observation is not None:
@@ -455,7 +468,8 @@ def _fill_missing_bars(bars: pd.DataFrame, last_observation: pd.DataFrame | None
         bars["trade_count"] = bars["trade_count"].fillna(0)
     bars["interpolated"] = missing
     if last_observation is None:
-        bars = bars.bfill()
+        filled = bars.columns.difference(UpsampleAndInterpolation.TIMESTAMP_COLS)
+        bars[filled] = bars[filled].bfill()
     if vwap is not None:
         bars["vwap"] = vwap
 
@@ -527,6 +541,27 @@ def interpolate_daily_bars(
     return bars_df
 
 
+def _intraday_open_times(
+    closes: pd.DatetimeIndex,
+    schedule: pd.DataFrame,
+    interval: pd.Timedelta,
+) -> pd.DatetimeIndex:
+    """When the bar that closes at each of ``closes`` starts.
+
+    It starts one ``interval`` earlier, and not before the open of the session it closes in.
+    A row at a session's open closes no bar of that session, and starts at the open itself
+    unless the session before it ends there, as on a 24/7 calendar.
+    """
+
+    opens = pd.DatetimeIndex(schedule["market_open"])
+    # The last session that opens before each close. The bar is in it unless it ended before.
+    session = opens.searchsorted(closes, side="left") - 1
+    in_session = (session >= 0) & (closes <= pd.DatetimeIndex(schedule["market_close"])[session])
+    starts = closes - interval
+    starts = starts.where(starts > opens[session], opens[session])
+    return starts.where(in_session, closes)
+
+
 def interpolate_intraday_bars(
     bars_df: pd.DataFrame,
     interpolation_rule: str,
@@ -534,9 +569,15 @@ def interpolate_intraday_bars(
     schedule: pd.DataFrame,
     last_observation: None | pd.Series = None,
 ) -> pd.DataFrame:
+    """Put intraday bars on the grid of each session of the asset's stored calendar.
+
+    A session's rows start at its open, one bar apart, and a missing one is filled forward.
+    No row is written after the last source bar, on any day: the source's next bars would
+    find their rows taken and never be stored (#176). A session that ended without its last
+    bars is filled to its close once the source has a later bar. A row without an
+    ``open_time`` takes the start of its own interval from the calendar (#174).
     """
-    Interpolates intraday bars based on the given parameters. Fills in missing data points in intraday bar data in case of gaps.
-    """
+    last_bar = pd.Timestamp(bars_df.index.max())
     sessions_by_date = {
         session_date: session
         for session_date, session in zip(
@@ -544,44 +585,27 @@ def interpolate_intraday_bars(
         )
     }
 
-    def build_daily_range_from_schedule(start, end):
-        return pd.date_range(start=start, end=end, freq=f"{bars_frequency_min}min")
-
-    def sanitize_today_update(x: pd.DataFrame, date_range, day):
-        # normalize to UTC for consistent “today” comparison
-        today_utc = datetime.datetime.now(datetime.UTC)
-
-        if day.date() == today_utc.date():
-            x.index.name = None
-            if len(x.index) > 0:
-                last = x.index.max()
-                date_range = [i for i in date_range if i <= last]
-        return date_range
+    def bar_times(start, end):
+        return pd.date_range(start=start, end=min(end, last_bar), freq=f"{bars_frequency_min}min")
 
     def rebase_withoutnan_fill(x, trade_starts, trade_ends):
-        date_range = build_daily_range_from_schedule(trade_starts, trade_ends)
-        date_range = sanitize_today_update(x=x, date_range=date_range, day=trade_starts)
-        x = x.reindex(date_range)
-        return x
+        return x.reindex(bar_times(trade_starts, trade_ends))
 
     def rebase_with_forward_fill(x, trade_starts, trade_ends, last_observation):
         is_start_of_day = False
         if (x.shape[0] == 1) and x.index[0].hour == 0:
             is_start_of_day = True
         if not is_start_of_day:
-            date_range = build_daily_range_from_schedule(trade_starts, trade_ends)
-            date_range = sanitize_today_update(x=x, date_range=date_range, day=trade_starts)
-            x = x.reindex(date_range)
+            x = x.reindex(bar_times(trade_starts, trade_ends))
 
         return _fill_missing_bars(x, last_observation)
 
     full_index = bars_df.index
 
-    # The index holds closes, so the last session to add is the one the last bar opened in.
     restricted_schedule = _sessions_between_dates(
         schedule,
         pd.Timestamp(bars_df.index.min()).date(),
-        pd.Timestamp(bars_df.iloc[-1]["open_time"]).date(),
+        last_bar.date(),
     )
 
     bars_df = bars_df[
@@ -641,6 +665,17 @@ def interpolate_intraday_bars(
         return pd.DataFrame()
 
     interpolated_data = pd.concat(interpolated_data, axis=0)
+    open_times = pd.Series(
+        _intraday_open_times(
+            pd.DatetimeIndex(interpolated_data.index),
+            schedule,
+            pd.Timedelta(minutes=bars_frequency_min),
+        ),
+        index=interpolated_data.index,
+    )
+    if "open_time" in interpolated_data.columns:
+        open_times = interpolated_data["open_time"].fillna(open_times)
+    interpolated_data["open_time"] = open_times
     interpolated_data["trade_day"] = interpolated_data.index
     interpolated_data["trade_day"] = interpolated_data["trade_day"].apply(
         lambda x: x.replace(hour=0, minute=0, second=0)
