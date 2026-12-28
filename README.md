@@ -5,7 +5,7 @@
 # MainSequence Markets
 
 [![Docs](https://img.shields.io/badge/docs-online-blue)](https://mainsequence-markets.github.io/MainSequenceMarkets/)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/MainSequence-Markets/MainSequenceMarkets/blob/main/LICENSE)
+[![License](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-blue.svg)](https://github.com/MainSequence-Markets/MainSequenceMarkets/blob/main/LICENSE)
 [![Python](https://img.shields.io/badge/python-3.13-blue.svg)](pyproject.toml)
 [![Package](https://img.shields.io/badge/package-ms--markets-black.svg)](pyproject.toml)
 [![Open Issues](https://img.shields.io/github/issues/MainSequence-Markets/MainSequenceMarkets)](https://github.com/MainSequence-Markets/MainSequenceMarkets/issues)
@@ -36,7 +36,7 @@ pricing imports from `msm_pricing`.
 - Documentation: [Documentation Site](https://mainsequence-markets.github.io/MainSequenceMarkets/)
 - Open issues: [GitHub Issues](https://github.com/MainSequence-Markets/MainSequenceMarkets/issues)
 - Release history: [CHANGELOG.md](https://github.com/MainSequence-Markets/MainSequenceMarkets/blob/main/CHANGELOG.md)
-- License: [Apache License 2.0](https://github.com/MainSequence-Markets/MainSequenceMarkets/blob/main/LICENSE)
+- License: [PolyForm Shield License 1.0.0](https://github.com/MainSequence-Markets/MainSequenceMarkets/blob/main/LICENSE)
 
 The initial core package was migrated from
 `mainsequence-sdk/mainsequence/markets` into this repository under `src/msm`.
@@ -251,7 +251,7 @@ exposed as `msm_pricing`.
 - Import packages: `msm`, `msm_portfolios`, and optional `msm_pricing`
 - Provider HTTP toolkit: `msm.api.http`
 - Python: `>=3.13,<3.14`
-- License: Apache-2.0
+- License: `LicenseRef-PolyForm-Shield-1.0.0`
 - Repository: <https://github.com/MainSequence-Markets/MainSequenceMarkets>
 
 Project metadata is defined in
@@ -259,5 +259,6 @@ Project metadata is defined in
 
 ## License
 
-This project is open source under the
-[Apache License 2.0](https://github.com/MainSequence-Markets/MainSequenceMarkets/blob/main/LICENSE).
+ms-markets is licensed under the
+[PolyForm Shield License 1.0.0](https://github.com/MainSequence-Markets/MainSequenceMarkets/blob/main/LICENSE).
+Releases up to 6.6.1 are under the Apache License 2.0.

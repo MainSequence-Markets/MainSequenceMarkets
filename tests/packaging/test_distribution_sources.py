@@ -12,7 +12,8 @@ PYPROJECT = """\
 [project]
 name = "ms-markets"
 version = "0.1.0"
-license = { file = "LICENSE" }
+license = "LicenseRef-PolyForm-Shield-1.0.0"
+license-files = ["LICENSE"]
 
 [project.scripts]
 msm = "msm_cli.main:main"
