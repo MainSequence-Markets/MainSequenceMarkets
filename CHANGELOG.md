@@ -7,6 +7,12 @@ and this project follows versioned releases.
 
 ## [Unreleased]
 
+## [6.6.3] - 2026-12-28
+
+Patch release 6.6.3. A portfolio's ledger goes on when an asset joins the portfolio, and
+`InterpolatedPrices` keeps every bar its source has. No model, table or migration changes.
+An operator must recompute the ledger of every portfolio that has traded, once (#173, below).
+
 ### Fixed
 
 - **A portfolio's ledger goes on when an asset joins the portfolio** (#173). Each run books
