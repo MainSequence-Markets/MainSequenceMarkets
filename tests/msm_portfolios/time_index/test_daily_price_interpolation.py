@@ -328,8 +328,14 @@ class PriceRuns:
     logger = SimpleNamespace(info=lambda *a, **k: None, warning=lambda *a, **k: None)
 
     def __init__(
-        self, monkeypatch, source: pd.DataFrame, cadence: str, upsampled: str | None = None
+        self,
+        monkeypatch,
+        source: pd.DataFrame,
+        cadence: str,
+        upsampled: str | None = None,
+        sessions: pd.DataFrame | None = None,
     ) -> None:
+        sessions = nyse_schedule() if sessions is None else sessions
         self.source = source
         self.stored = pd.DataFrame()
         self.assets = list(source.index.unique("asset_identifier"))
@@ -337,7 +343,7 @@ class PriceRuns:
         self.bar_frequency_id = cadence
         self.interpolator = UpsampleAndInterpolation(cadence, upsampled or cadence, "ffill")
         stored_calendar = SimpleNamespace(
-            calendar=SimpleNamespace(uid="XNYS"), schedule=lambda start, end: nyse_schedule()
+            calendar=SimpleNamespace(uid="stored"), schedule=lambda start, end: sessions
         )
         monkeypatch.setattr(
             updaters, "_asset_schedule_map", lambda assets: dict.fromkeys(assets, stored_calendar)
@@ -603,6 +609,64 @@ def test_the_last_upsampled_bar_of_a_session_has_its_closing_price(monkeypatch) 
     assert list(stored.index) == [(opens + 4 * HOUR, "A"), (closes, "A")]
     assert stored["close"].tolist() == source.loc[stored.index, "close"].tolist()
     assert stored["volume"].sum() == source["volume"].sum()
+
+
+TWO_UTC_DAYS = {
+    "opens the evening before": ("2026-11-09T23:00Z", "2026-11-10T22:00Z"),
+    "is mostly the day before": ("2026-11-09T21:00Z", "2026-11-10T04:00Z"),
+    "closes at midnight": ("2026-11-10T14:00Z", "2026-11-11T00:00Z"),
+}
+
+
+@pytest.mark.parametrize("session", TWO_UTC_DAYS.values(), ids=TWO_UTC_DAYS)
+def test_a_session_on_two_utc_days_is_one_session(monkeypatch, session) -> None:
+    """It was cut at midnight UTC, and the bars on one side were lost (#180)."""
+
+    first_open, first_close = (pd.Timestamp(time) for time in session)
+    day = pd.Timedelta(days=1)
+    sessions = schedule_frame(
+        [
+            (date, (first_open + number * day).isoformat(), (first_close + number * day).isoformat())
+            for number, date in enumerate(("2026-11-10", "2026-11-11", "2026-11-12"))
+        ]
+    )
+    opens = list(sessions["market_open"])
+    times = half_hours(sessions.itertuples())
+    midnight = first_close.normalize() + day
+    gap = [midnight - HALF_HOUR, midnight + HALF_HOUR]  # each side of the second midnight
+    gap = [time for time in gap if time in times]
+    source = source_bars(times, HALF_HOUR, missing=gap)
+
+    one = PriceRuns(monkeypatch, source, "30m", sessions=sessions).run(times[-1])
+    runs = PriceRuns(monkeypatch, source, "30m", sessions=sessions)
+    for until in (first_open + HOUR, midnight - HOUR, midnight + HOUR, times[-1]):
+        stored = runs.run(until)
+
+    pd.testing.assert_frame_equal(stored, one)
+    rows = one.xs("A", level="asset_identifier")
+    assert list(rows.index) == sorted(times + opens)
+    assert list(rows.index[rows["interpolated"]]) == sorted(gap + opens)
+
+    hourly = PriceRuns(monkeypatch, source, "30m", "60m", sessions=sessions).run(times[-1])
+    assert set(opens) <= set(hourly["open_time"])
+    assert hourly["volume"].sum() == source["volume"].sum()
+
+
+def test_a_24_7_history_starts_at_its_first_bar_when_that_is_midnight(monkeypatch) -> None:
+    """That bar closes the day before, of which nothing is known. A later day is filled."""
+
+    start = pd.Timestamp("2026-03-02T00:00Z")
+    later = start + pd.Timedelta(days=2)  # closes a day without any other bar
+    source = source_bars([start, start + HALF_HOUR, later, later + HALF_HOUR], HALF_HOUR)
+
+    stored = PriceRuns(monkeypatch, source, "30m", sessions=always_open("2026-03-01", 5)).run(
+        later + HALF_HOUR
+    )
+
+    assert list(stored.index.get_level_values("time_index")) == list(
+        pd.date_range(start, later + HALF_HOUR, freq=HALF_HOUR)
+    )
+    assert list(stored.index[~stored["interpolated"]]) == list(source.index)
 
 
 SPARSE_TIMES = {

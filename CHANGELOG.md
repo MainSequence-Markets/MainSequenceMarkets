@@ -120,8 +120,7 @@ and this project follows versioned releases.
   open** (#177). Over a session that opens at 14:30, hourly bars at 15:00, 16:00 and so on were
   all lost, and hourly bars at 15:30, 16:30 and so on lost the last one, at the 21:00 close.
   - Every source bar inside its session keeps its own time. Missing bars are filled on the
-    grid the session's bars lie on. The bars before midnight UTC of a session that opens on
-    the UTC day before are still not read.
+    grid the session's bars lie on.
   - Every session now has a row at its close, as it has one at its open. It is `interpolated`
     when the source has no bar there.
 
@@ -129,6 +128,15 @@ and this project follows versioned releases.
   close has the close of the bar before. Writing these rows again adds or changes prices a
   portfolio was valued at, so it needs the same steps as for #176 above, from the first
   session that lacks its closing bar.
+- **`InterpolatedPrices` no longer cuts an intraday session at midnight UTC** (#180). A session
+  that opens on the UTC day before lost its bars before midnight, as futures that open in the
+  evening and exchanges in Australia and New Zealand do, and a session that closes at midnight
+  UTC lost its closing bar. A bar now belongs to the session it closes in.
+  - On a 24/7 calendar, a day whose only bar is the one at its closing midnight is now filled
+    from the day before, as any session with a bar is.
+
+  Stored rows are not rewritten. Writing them again adds prices at past times, so it needs the
+  same steps as for #176 above, from the first session that lacks its bars.
 - **A mostly empty `open_time` column is read as it is** (#178). When most rows had none and the
   column had microsecond resolution, the others became dates in 1970; a column of only `None`
   failed.

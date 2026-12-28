@@ -195,23 +195,6 @@ def _asset_schedule_map(asset_list) -> dict[str, PersistedCalendarSchedule]:
     return resolve_asset_schedules(asset_unique_identifier(asset) for asset in assets)
 
 
-def _session_dates(schedule: pd.DataFrame) -> pd.Series:
-    return pd.Series([pd.Timestamp(value).date() for value in schedule.index], index=schedule.index)
-
-
-def _sessions_between_dates(
-    schedule: pd.DataFrame,
-    start: datetime.date,
-    end: datetime.date,
-) -> pd.DataFrame:
-    """Sessions whose local date lies between two dates, both included."""
-
-    if schedule.empty:
-        return schedule
-    dates = _session_dates(schedule)
-    return schedule[((dates >= start) & (dates <= end)).to_numpy()]
-
-
 def _sessions_closing_between(
     schedule: pd.DataFrame,
     first: pd.Timestamp,
@@ -584,104 +567,60 @@ def interpolate_intraday_bars(
 ) -> pd.DataFrame:
     """Fill the missing intraday bars of each session of the asset's stored calendar.
 
-    Every source bar in a session is kept at its own time (#177), but for the bars before
-    midnight UTC of a session that opens on the UTC day before. A session has a row at its
-    open and one at its close. Between them the rows are one bar apart, on the grid most
-    of the session's bars lie on: counted from its open, or from the clock hour for example.
-    A row without a source bar is filled forward.
+    A bar belongs to the session it closes in, whatever UTC days the session covers (#180),
+    and is kept at its own time (#177). A session with bars has a row at its open and one at
+    its close. Between them the rows are one bar apart, on the grid most of the session's bars
+    lie on: counted from its open, or from the clock hour for example. A row without a source
+    bar is filled forward. A session without bars has no rows.
 
     No row is written after the last source bar, on any day: the source's next bars would
     find their rows taken and never be stored (#176). A session that ended without its last
     bars is filled to its close once the source has a later bar. A row without an
     ``open_time`` takes the start of its own interval from the calendar (#174).
     """
+    if interpolation_rule not in ("None", "ffill"):
+        raise Exception
+    fills = interpolation_rule == "ffill"
     last_bar = pd.Timestamp(bars_df.index.max())
     interval = pd.Timedelta(minutes=bars_frequency_min)
-    sessions_by_date = {
-        session_date: session
-        for session_date, session in zip(
-            _session_dates(schedule), schedule.to_dict("records"), strict=True
-        )
-    }
+    bars_df = bars_df[~bars_df.index.duplicated(keep="first")].sort_index()
+    closes = bars_df.index
 
-    def with_missing_rows(x, session, trade_starts, trade_ends):
-        # ``x`` holds the day's bars and the session's open and close. Those two are on every
-        # grid, so the bars between them tell which one: without any, the one from the open.
-        inside = x.index[(x.index > session["market_open"]) & (x.index < session["market_close"])]
-        offsets = pd.Series((inside - trade_starts) % interval)
-        offset = pd.Timedelta(0) if offsets.empty else offsets.mode().iat[0]
-        grid = pd.date_range(trade_starts + offset, trade_ends, freq=interval)
-        times = x.index.union(grid)
-        return x.reindex(times[times <= last_bar])
-
-    def rebase_with_forward_fill(x, session, trade_starts, trade_ends, last_observation):
-        is_start_of_day = False
-        if (x.shape[0] == 1) and x.index[0].hour == 0:
-            is_start_of_day = True
-        if not is_start_of_day:
-            x = with_missing_rows(x, session, trade_starts, trade_ends)
-
-        return _fill_missing_bars(x, last_observation)
-
-    full_index = bars_df.index
-
-    restricted_schedule = _sessions_between_dates(
-        schedule,
-        pd.Timestamp(bars_df.index.min()).date(),
-        last_bar.date(),
-    )
-
-    bars_df = bars_df[
-        ~bars_df.index.duplicated(keep="first")
-    ]  # todo: remove uncessary with indices.
-
-    full_index = bars_df.index.union(restricted_schedule.set_index("market_open").index).union(
-        restricted_schedule.set_index("market_close").index
-    )
-
-    bars_df = bars_df.reindex(full_index)
-
-    bars_df["trade_day"] = bars_df.index
-    bars_df["trade_day"] = pd.to_datetime(bars_df.index, utc=True).normalize()
-
-    groups = bars_df.groupby("trade_day")
     interpolated_data = []
-
-    for day, group_df in groups:
-        session = sessions_by_date.get(pd.Timestamp(day).date())
-        if session is None:
-            continue
-        trade_starts = session["market_open"]
-        trade_ends = session["market_close"]
-
-        group_df = group_df[group_df.index >= trade_starts]
-        group_df = group_df[group_df.index <= trade_ends]
-
-        if group_df["close"].isnull().all():
+    last_row = None
+    sessions = schedule[["market_open", "market_close"]].sort_values("market_open")
+    for session_open, session_close in sessions.itertuples(index=False):
+        # On a 24/7 calendar a session opens at the row the one before it closed with.
+        from_open = closes.searchsorted(
+            session_open, side="right" if session_open == last_row else "left"
+        )
+        bars = bars_df.iloc[from_open : closes.searchsorted(session_close, side="right")]
+        if bars["close"].isnull().all():
             continue
 
-        if trade_starts < day:
-            trade_starts = day
-        next_day = day + datetime.timedelta(days=1)
-        if trade_ends >= next_day:
-            trade_ends = next_day - datetime.timedelta(minutes=1)
+        # The open and the close are rows on every grid, so the bars between them tell which
+        # grid it is. Without any, it is the one counted from the open.
+        inside = bars.index[(bars.index > session_open) & (bars.index < session_close)]
+        offsets = pd.Series((inside - session_open) % interval)
+        offset = pd.Timedelta(0) if offsets.empty else offsets.mode().iat[0]
+        times = bars.index.union(
+            pd.date_range(session_open + offset, session_close, freq=interval)
+        ).union(pd.DatetimeIndex([session_open, session_close]))
+        times = times[times <= last_bar]
+        if last_row is not None:
+            times = times[times > last_row]
+        # An asset's first bar can close its session, as the one at midnight does on a 24/7
+        # calendar. Nothing is known of the session before it, so its rows start there.
+        first_bar = bars["close"].first_valid_index()
+        if first_bar == session_close and (last_observation is None or not fills):
+            times = times[times == session_close]
 
-        if interpolation_rule == "None":
-            tmp_df = with_missing_rows(group_df, session, trade_starts, trade_ends)
-        elif interpolation_rule == "ffill":
-            tmp_df = rebase_with_forward_fill(
-                group_df,
-                session=session,
-                trade_starts=trade_starts,
-                last_observation=last_observation,
-                trade_ends=trade_ends,
-            )
-        else:
-            raise Exception
-
-        if len(tmp_df):
-            last_observation = tmp_df.iloc[[-1]]
-        interpolated_data.append(tmp_df)
+        rows = bars.reindex(times)
+        if fills:
+            rows = _fill_missing_bars(rows, last_observation)
+        last_observation = rows.iloc[[-1]]
+        last_row = rows.index[-1]
+        interpolated_data.append(rows)
 
     if len(interpolated_data) == 0:
         return pd.DataFrame()

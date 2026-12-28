@@ -1322,10 +1322,10 @@ round-tripped through unit-ambiguous integers. This matters with pandas 3,
 where parsed datetimes commonly retain microsecond resolution and an integer
 cast therefore represents microseconds rather than nanoseconds.
 
-Every intraday bar inside its session is kept at its own time, except the bars before
-midnight UTC of a session that opens on the UTC day before. A session has a row at its open
-and one at its close, and missing bars are filled on the grid the session's own bars lie on:
-counted from the open, or from the clock hour for example.
+An intraday bar belongs to the session it closes in, whatever UTC days the session covers,
+and is kept at its own time. A session with bars has a row at its open and one at its close,
+and missing bars are filled on the grid the session's own bars lie on: counted from the open,
+or from the clock hour for example. A session without bars has no rows.
 
 A bar is missing when it has no close. Its row is flat at the last close, with no volume,
 and is flagged `interpolated`. A bar the source itself marks `interpolated` keeps its prices
