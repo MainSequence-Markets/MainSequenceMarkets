@@ -380,6 +380,11 @@ The reducer scans actual economic timestamps from signal/strategy observations,
 lifecycle events, and requested valuation observations. It never creates a
 generic frequency grid or uses job time as an economic timestamp.
 
+`PortfolioEngine` requests a valuation at each price time of the portfolio's
+assets. An asset's price times count from its first fill: before it, the asset
+has no part in the portfolio. The assets of the portfolio's first fill count
+from the ledger's opening, so the days in cash before it are valued too.
+
 Within one timestamp, current processing is:
 
 1. lifecycle events in `pre_execution`;
@@ -435,7 +440,8 @@ Important envelope and integrity fields include:
 - `input_state_identifier` and `ledger_state_identifier`: state-chain lineage;
 - `source_identifier`, `source_revision`, `model_identifier`, and
   `model_version`: reproducibility lineage; and
-- `valuation_references`: canonical references to price and FX observations.
+- `valuation_references`: canonical references to the price and FX observations of
+  the positions and balances held.
 
 `recognized_pnl`, `nav_before`, and `nav_after` belong to the summary record.
 A cash movement is not automatically P&L: a trade exchanges cash for an
@@ -452,6 +458,14 @@ Do not publish ledger rows through raw SQL: it bypasses these accounting guards.
 Exact retries are idempotent. Reprocessing the same economic event with the same
 source revision produces the same identity and does not apply the balance change
 twice. Before publication, existing and calculated event digests are compared.
+
+A stored event depends only on the assets that had a part in it. A valuation
+cites the prices of the assets held; a fill's `source_revision` covers its own
+asset's execution terms; and the strategy's revision leaves its execution model
+out. So an asset can join a portfolio, or get its execution terms, and the
+ledger goes on. A custom `PositionExecutionModel` keeps to the same rule: an
+event's `source_revision` covers what the model used for that event, and nothing
+about other assets.
 
 `PortfolioAccounting.from_ledger(...)` reconstructs positions, cash,
 obligations, execution progress, applied revisions, latest NAV, and event
@@ -470,6 +484,41 @@ Changed or deleted source revisions currently stop with an explicit tail-replay
 error. They are never ignored or applied on top of the old state. Appending
 superseding/cancellation revisions and publishing the corrected portfolio tail
 remain `msm_portfolios` work; no SDK or MetaTables client feature is needed.
+A refused run writes no ledger, weights or values row. The rebalance, which runs
+before the ledger, has recorded its fills as in every run.
+
+### Recomputing A Portfolio's Ledger
+
+A release that changes what a revision covers says so in the changelog, and every
+ledger that has booked a trade must then be recomputed once. An operator does it,
+one portfolio at a time; no run and no API call recomputes a ledger by itself.
+
+1. Stop running the portfolio on an earlier release.
+2. Delete all its rows in the application's own ledger table. Leave its rebalance
+   state, which holds its fills, and its published weights and values as they are:
+
+    ```python
+    from msm_portfolios import recipes
+
+    recipes.delete_private_series([MyEventLedger], portfolios=[portfolio_identifier])
+    ```
+
+    `MyEventLedger` is the application's `PortfolioEventLedgerInstance`, the class it
+    passes as `event_ledger_output_table`. The call answers the rows it deleted.
+3. Run the portfolio as usual. The run books the ledger again from its initial
+   state, with the fills recorded since the last accepted run, and publishes the
+   weights and values after the last published ones.
+
+The recomputed ledger has the same trades, positions, cash and values, with other
+revisions. It reads prices and FX rates as their sources have them now: where a
+source corrected one after it was booked, the ledger follows the correction and the
+published weights and values keep what they had. To check, compare
+`project_portfolio_values(ledger, initial_nav=...)` with the published values.
+Account targets, holdings and funds are not touched.
+
+When stored prices must be rewritten too, recompute the ledger first. The run that
+does it also rebalances the portfolio, so the rewritten prices do not make it record
+trades in the past.
 
 ## Read Projections
 
@@ -559,7 +608,7 @@ Accounting mode is strict. Common failures mean:
 | Duplicate grain coordinates | A declared source contains more than one row at its stated grain |
 | Observation would cause look-ahead | `observed_at` is later than the economic event in `as_known` mode |
 | Broken event digest or state chain | Ledger records are incomplete, modified, or incorrectly ordered |
-| Corrected source revision requires tail replay | A source changed and correction publication is not yet implemented |
+| Corrected source/state revisions, or source deletions, require tail replay | A source changed and correction publication is not yet implemented, or a release changed what a revision covers and the ledger [has not been recomputed](#recomputing-a-portfolios-ledger) |
 | Assets with events nothing books | On prices that do not include an event, a held or bought asset's type lists it and no lifecycle model books it |
 | An event would be counted twice | A lifecycle model books an event the valuation source's prices include |
 

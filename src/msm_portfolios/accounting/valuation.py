@@ -268,6 +268,9 @@ def _select_latest_rows(
         raise ValueError(f"{frame_name} observations are missing: {', '.join(missing_columns)}")
     if flat.duplicated(subset=["time_index", *keys]).any():
         raise ValueError(f"{frame_name} observations contain duplicate grain coordinates.")
+    # Only what was asked for: a valuation depends on the assets held and cites no other
+    # (#173), so an asset that joins later changes no earlier valuation.
+    flat = flat[flat[keys[0]].astype(str).isin({str(value) for value in required_values})]
     # The last observation at or before the timestamp, however old: past
     # maximum_staleness it is marked stale, never refused.
     selected = flat[flat["time_index"] <= timestamp]

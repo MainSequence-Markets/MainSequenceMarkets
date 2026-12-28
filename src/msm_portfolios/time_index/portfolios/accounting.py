@@ -344,7 +344,7 @@ class PortfolioEngine(PortfolioCanonicalUpdater):
                 name: frames[f"lifecycle.{model.model_identifier}.{name}"]
                 for name in model.declared_dependencies()
             }
-        valuation_times = pd.to_datetime(valuations.reset_index()["time_index"], utc=True).unique()
+        valuation_times = _valuation_times(fills, valuations)
         decisions = at_decision_rebalances(
             config.rebalance_strategy_instance, _booked_fills(fills, start)
         )
@@ -833,6 +833,23 @@ def at_decision_rebalances(
             )
         )
     return decisions
+
+
+def _valuation_times(fills: pd.DataFrame, valuations: pd.DataFrame) -> pd.DatetimeIndex:
+    """The times the ledger values the portfolio at: its assets' price times.
+
+    An asset's price times count from its first row in ``fills``: its first fill, or an
+    order that ended without one. Before that it has no part in the portfolio, and its
+    earlier prices would add events to the ledger's past when it joins (#173). The assets of the portfolio's first fill count from the ledger's opening, so
+    the days in cash before it are valued too.
+    """
+
+    first = _first_times(fills, key=ASSET_IDENTIFIER_DIMENSION)
+    opening = min(first.values())
+    flat = _flat_frame(valuations)
+    times = pd.to_datetime(flat["time_index"], utc=True)
+    joined = flat[ASSET_IDENTIFIER_DIMENSION].astype(str).map(first)
+    return pd.DatetimeIndex(times[(times >= joined) | (joined == opening)].unique())
 
 
 def _booked_fills(fills: pd.DataFrame, start: Any) -> pd.DataFrame:

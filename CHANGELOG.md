@@ -7,6 +7,152 @@ and this project follows versioned releases.
 
 ## [Unreleased]
 
+## [6.6.3] - 2026-12-28
+
+Patch release 6.6.3. A portfolio's ledger goes on when an asset joins the portfolio, and
+`InterpolatedPrices` keeps every bar its source has. No model, table or migration changes.
+An operator must recompute the ledger of every portfolio that has traded, once (#173, below).
+
+### Fixed
+
+- **A portfolio's ledger goes on when an asset joins the portfolio** (#173). Each run books
+  the whole ledger again and compares it with the stored one. When an asset traded for the
+  first time, or only got its execution terms, stored events changed, and that run and every
+  later one was refused. A stored event now depends only on the assets that had a part in it:
+  - A valuation reads and cites the prices of the assets held. The old price of an asset no
+    longer held does not mark it stale.
+  - A fill's revision covers the execution terms of its own asset, and the strategy's
+    revision leaves the execution model out. A custom `PositionExecutionModel` covers what it
+    used for an event in that event's `source_revision`.
+  - An asset's price times count from its first fill. Its earlier ones became valuations in
+    the ledger's past. The assets of the portfolio's first fill count from the ledger's
+    opening.
+
+  A correction of an asset's own past terms, fills or prices is still refused.
+
+  **An operator must recompute the ledger of every portfolio that has traded, once.** Until
+  then each of its runs stops at the ledger, with `Corrected source/state revisions require
+  portfolio-tail replay` or `Source deletions require corrected portfolio-tail replay`, and
+  its ledger, weights and values get no rows. The rebalance runs before the ledger and keeps
+  recording its fills; the recomputed ledger books them. Nothing recomputes a ledger by
+  itself. For each portfolio:
+
+  1. Stop running it on an earlier release.
+  2. Delete all its rows in the application's own ledger table. Leave its rebalance state and
+     its published weights and values as they are:
+
+     ```python
+     from msm_portfolios import recipes
+
+     recipes.delete_private_series([MyEventLedger], portfolios=[portfolio_identifier])
+     ```
+  3. Run it as usual. The run books the ledger again from its initial state, and publishes
+     the weights and values after the last published ones.
+
+  Trades, positions, cash and values stay the same; the revisions change. Two things can
+  differ: times at which only an asset that had not traded yet had a price are no longer
+  valued, and a valuation is no longer stale because of an asset not held. The run reads
+  prices and FX rates as their sources have them now, so one corrected since then changes the
+  ledger, while the published weights and values keep what they had. Account targets, holdings
+  and funds are not touched.
+
+  Do this before the steps of #172 below.
+
+- **`InterpolatedPrices` keeps every bar its source has, on every run** (#172). A bar is
+  missing when it has no close; an empty optional column no longer makes it missing.
+  - Over daily bars, a source without a `vwap`, `trade_count` or `open_time` column had
+    every new bar flagged `interpolated` from the second run on, with its open, high and
+    low replaced by its close. A source with such a column but nothing in it had this from
+    the first run. A trade needs an observed price, so a portfolio over those bars stopped
+    rebalancing.
+  - Over intraday bars, a source with an empty `vwap` or `trade_count` lost all its bars,
+    and one without a `vwap` column failed.
+  - A bar without an open, high or low takes its own close there and is observed.
+  - A VWAP is carried only into a missing bar. A bar of the source without one keeps none;
+    upsampled, its interval takes its last close.
+  - `trade_count` stays empty when the source has no such column. From the second run on
+    it was 0.
+
+  **After the upgrade a portfolio can trade again at the next new bar, and no price has to be
+  rewritten for that.** Rows stored by 6.6.2 and earlier keep their wrong flag, open, high,
+  low and `trade_count`; their close and volume are right. To write them again:
+
+  1. Recompute the ledger of every portfolio that reads the table (#173, above). The run that
+     does it also rebalances the portfolio on this release. A rebalance reads prices from its
+     last row on, so rewriting the rows earlier makes it record the missed trades in the past.
+     The recomputed ledger then books them there, and the published weights and values, which
+     are never rewritten, do not have them.
+  2. For each asset, find the first row flagged `interpolated` at a time when the source has
+     a bar, and check that the source still holds its bars from there on.
+  3. Delete the asset's rows from that time, included, and run the updater. It starts again
+     at the asset's last remaining row, or at its own start when none is left:
+
+     ```python
+     table = MyInterpolatedPrices.get_time_index_meta_table()
+     table.delete_after_date(first_wrong_row, dimension_filters={"asset_identifier": [asset]})
+     ```
+
+  This leaves the portfolios' history as it is: their ledgers depend on the close, which does
+  not change. A portfolio that must also have the trades it missed needs its own rows deleted
+  from the same time in its rebalance state and its ledger (`delete_after_date` with
+  `portfolio_identifier`) and in its published weights and values (`delete_after`, which
+  keeps a row at the time it is given), all before its next run.
+
+- **`InterpolatedPrices` writes no intraday row after the last source bar** (#176). A run
+  during a session, or before its last bars came, filled the session to its close, and the
+  bars that came later were never stored. Upsampled, the interval in progress was stored as
+  an observed bar with an earlier close.
+  - An upsampled bar is written once the source reaches the end of its interval.
+  - A session whose last bars never come is filled to its close when the source has a later
+    bar, so those rows now appear with the next session's first bars.
+
+  **Rows already stored are not rewritten, and a portfolio over them keeps running.** The
+  wrong ones are at times when the source has a bar with another close. Writing them again
+  changes closes a portfolio was valued at, and its ledger then refuses every run (`Corrected
+  source/state revisions require portfolio-tail replay`). To do it, delete the asset's rows
+  from the first wrong one as in step 3 above, and delete the rows of every portfolio that
+  reads the table from the same time, in the four places above, before its next run.
+- **The first run of `InterpolatedPrices` over intraday bars at their own frequency works**
+  (#174). It failed with an `AssertionError` over two or more sessions, because the rows
+  filled forward had no `open_time`; later runs stored them without one. Such a row now takes
+  the start of its own interval from the calendar, and a source without an `open_time` column
+  can be read, as over daily bars.
+- **A missing bar no longer takes the next bar's `open_time` on a first run** (#175). A daily
+  session without a source bar had the open of a later session, and now has its own.
+
+  Stored rows keep a missing or wrong `open_time`. Their prices are right, and nothing in
+  ms-markets reads the stored `open_time`.
+- **`InterpolatedPrices` keeps intraday bars that are not on a grid counted from the session's
+  open** (#177). Over a session that opens at 14:30, hourly bars at 15:00, 16:00 and so on were
+  all lost, and hourly bars at 15:30, 16:30 and so on lost the last one, at the 21:00 close.
+  - Every source bar inside its session keeps its own time. Missing bars are filled on the
+    grid the session's bars lie on.
+  - Every session now has a row at its close, as it has one at its open. It is `interpolated`
+    when the source has no bar there.
+
+  Stored rows are not rewritten. Without its closing bar, an upsampled bar at a session's
+  close has the close of the bar before. Writing these rows again adds or changes prices a
+  portfolio was valued at, so it needs the same steps as for #176 above, from the first
+  session that lacks its closing bar.
+- **`InterpolatedPrices` no longer cuts an intraday session at midnight UTC** (#180). A session
+  that opens on the UTC day before lost its bars before midnight, as futures that open in the
+  evening and exchanges in Australia and New Zealand do, and a session that closes at midnight
+  UTC lost its closing bar. A bar now belongs to the session it closes in.
+  - On a 24/7 calendar, a day whose only bar is the one at its closing midnight is now filled
+    from the day before, as any session with a bar is.
+
+  Stored rows are not rewritten. Writing them again adds prices at past times, so it needs the
+  same steps as for #176 above, from the first session that lacks its bars.
+- **A mostly empty `open_time` column is read as it is** (#178). When most rows had none and the
+  column had microsecond resolution, the others became dates in 1970; a column of only `None`
+  failed.
+- **A bar its source marks `interpolated` stays `interpolated`** (#179). It was stored as
+  observed, so a portfolio could trade at it. It keeps the source's prices.
+
+  Stored rows keep the wrong flag. An operator can write them again as in steps 2 and 3
+  above, from the first row the source marks and the table does not. The portfolios keep
+  running, and a trade already made at such a row stays in their history.
+
 ## [6.6.2] - 2026-12-28
 
 Patch release 6.6.2. Only the license changes: no code, model, table or migration changes.

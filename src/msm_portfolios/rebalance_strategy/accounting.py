@@ -137,7 +137,13 @@ class ProportionalExecutionCostModel(ExecutionCostModel):
 
 
 class PositionExecutionModel(BaseModel, ABC):
-    """Pure model that converts one strategy target into simulated ledger events."""
+    """Pure model that converts one strategy target into simulated ledger events.
+
+    The strategy revision in the context leaves the execution model out. An event's
+    ``source_revision`` therefore covers what the model used for that event, such as the
+    traded asset's own terms, and nothing about other assets: each run books the ledger
+    again, and a recorded event whose revision moved stops it.
+    """
 
     model_config = ConfigDict(extra="forbid", arbitrary_types_allowed=True)
 
@@ -597,13 +603,12 @@ class TargetWeightExecutionModel(PositionExecutionModel):
         rows["execution_status"] = execution_status
         rows["strategy_state"] = strategy_states
 
-        model_revision = _digest(
-            {
-                "model_identifier": self.model_identifier,
-                "model_version": self.model_version,
-                "config": self.model_dump(mode="json"),
-            }
-        )
+        # A fill depends on its own asset's terms alone: terms another asset gets later
+        # change no recorded fill (#173).
+        configuration = self.model_dump(mode="json")
+        terms = {
+            spec["asset_identifier"]: spec for spec in configuration.pop("instrument_specs")
+        }
         identifiers: list[str] = []
         revisions: list[str] = []
         for row in rows.to_dict(orient="records"):
@@ -628,7 +633,14 @@ class TargetWeightExecutionModel(PositionExecutionModel):
                         "target_weight": row["target_weight"],
                         "quantity_delta": row["quantity_delta"],
                         "execution_price": row["execution_price"],
-                        "model_revision": model_revision,
+                        "model_revision": _digest(
+                            {
+                                "model_identifier": self.model_identifier,
+                                "model_version": self.model_version,
+                                "config": configuration,
+                                "terms": terms[row["asset_identifier"]],
+                            }
+                        ),
                     }
                 )
             )

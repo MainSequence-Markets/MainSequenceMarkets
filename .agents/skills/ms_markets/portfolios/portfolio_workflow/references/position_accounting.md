@@ -179,6 +179,17 @@ fail explicitly. Correction implementation must find the earliest affected
 event, replay that portfolio's tail, append superseding/cancellation revisions,
 and rebuild only that portfolio's projection tail.
 
+Each run books the whole ledger again, so a stored event must depend only on the
+assets that had a part in it. A custom `PositionExecutionModel` puts what it used
+for an event, such as the traded asset's own terms, in that event's
+`source_revision`, and nothing about other assets: the strategy revision leaves
+the execution model out. Otherwise the ledger stops when an asset joins.
+
+When a release says ledgers must be recomputed, an operator does it once per
+portfolio: `recipes.delete_private_series([MyEventLedger], portfolios=[identifier])`,
+then the portfolio's usual run. Keep the rebalance state and the published weights
+and values. Never delete ledger rows from a run or from an API.
+
 Projection publishers consume the ledger and explicit valuation dependencies.
 They may fail or lag without changing ledger truth. Every projection row carries
 the ledger-state identity it represents; consumers must reject mismatched

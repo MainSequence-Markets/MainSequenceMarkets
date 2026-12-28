@@ -68,12 +68,20 @@ def canonical_rebalance_strategy_configuration(
 
 
 def compute_strategy_revision(rebalance_strategy: Any) -> str:
-    """Return the rebalance strategy revision recorded on portfolio ledger events."""
+    """Return the rebalance strategy revision recorded on portfolio ledger events.
 
-    payload = stable_identity_payload(
-        canonical_rebalance_strategy_configuration(rebalance_strategy),
-        sources=[rebalance_strategy],
-    )
+    It leaves out the strategy's execution model, whose terms cover every asset it can
+    trade. Each fill's own revision covers the model and the terms of the asset it
+    traded, so adding an asset's terms changes no recorded event (#173).
+    """
+
+    canonical = canonical_rebalance_strategy_configuration(rebalance_strategy)
+    canonical["config"] = {
+        name: value
+        for name, value in canonical["config"].items()
+        if name != "execution_model_instance"
+    }
+    payload = stable_identity_payload(canonical, sources=[rebalance_strategy])
     return hashlib.sha256(
         json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
     ).hexdigest()
