@@ -50,7 +50,7 @@ def check(
     sdist_include = [entry.lstrip("/") for entry in targets["sdist"]["include"]]
     expected_name = canonicalize_name(metadata["name"])
     expected_version = expected_version or metadata["version"]
-    license_name = metadata["license"]["file"]
+    [license_name] = metadata["license-files"]
     license_text = (project / license_name).read_bytes()
     wheels = sorted(dist.glob("*.whl"))
     sources = sorted(dist.glob("*.tar.gz"))

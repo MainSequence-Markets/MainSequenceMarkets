@@ -7,6 +7,18 @@ and this project follows versioned releases.
 
 ## [Unreleased]
 
+## [6.6.2] - 2026-12-28
+
+Patch release 6.6.2. Only the license changes: no code, model, table or migration changes.
+
+### Changed
+
+- **ms-markets is now under the PolyForm Shield License 1.0.0**, in place of the Apache
+  License 2.0. It permits any use except providing a product that competes with
+  ms-markets or with a product Main Sequence provides using it; [LICENSE](LICENSE) has the
+  complete terms. Releases up to 6.6.1 stay under the Apache License 2.0. The package
+  metadata declares `LicenseRef-PolyForm-Shield-1.0.0`.
+
 ## [6.6.1] - 2026-12-20
 
 Patch release 6.6.1. `pip install ms-markets` no longer builds `psycopg2`, and the
