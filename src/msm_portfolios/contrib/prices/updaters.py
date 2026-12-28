@@ -293,8 +293,8 @@ class UpsampleAndInterpolation:
         Each interval with bars gives one bar stamped at the interval's end, with
         ``open_time`` its start: the first bar's open, the last bar's close, the highest
         high and lowest low, the volume and trade count summed, and the VWAP weighted by
-        volume, or the last close when no volume traded. It is ``interpolated`` only when
-        every bar in it was filled forward.
+        volume, or the last close when no volume traded or a bar has no VWAP. It is
+        ``interpolated`` only when every bar in it was filled forward.
 
         Args:
             bars_df: Interpolated bars of one asset, indexed by their close.
@@ -317,7 +317,7 @@ class UpsampleAndInterpolation:
                 volume = float(np.nansum(group["volume"].to_numpy(dtype=float)))
                 close = group["close"].iloc[-1]
                 vwap = close
-                if volume > 0 and "vwap" in group.columns:
+                if volume > 0 and "vwap" in group.columns and group["vwap"].notna().all():
                     vwap = float(np.nansum((group["vwap"] * group["volume"]).to_numpy(dtype=float)) / volume)
                 bar: dict[str, Any] = {
                     "time": end,
@@ -425,6 +425,43 @@ class UpsampleAndInterpolation:
         return upsampled_df
 
 
+def _fill_missing_bars(bars: pd.DataFrame, last_observation: pd.DataFrame | None) -> pd.DataFrame:
+    """Fill the bars that have no close from the bar before them, and flag them.
+
+    A bar is missing when it has no close. An empty optional column, such as VWAP or trade
+    count, does not make a bar missing (#172). A missing bar is flat at the last close, with
+    the last VWAP and no volume. An observed bar without an open, high or low takes its own
+    close there, and without a VWAP keeps none; no trade is priced at any of the four.
+
+    ``last_observation`` is the row before the first bar: it fills the first bars and is not
+    returned. A stored row has every column of the output table, so only the columns the bars
+    have are taken from it. Without it, the bars before the first close take that close.
+    """
+
+    if last_observation is not None:
+        known = [column for column in last_observation.columns if column in bars.columns]
+        bars = pd.concat([last_observation[known], bars])
+
+    missing = bars["close"].isnull()
+    # Each row's bar: its own, or the one it is filled from.
+    filled_from = (~missing).cumsum().clip(lower=1)
+    vwap = bars["vwap"].groupby(filled_from).transform("first") if "vwap" in bars.columns else None
+    bars["close"] = bars["close"].ffill()
+    for column in ("open", "high", "low"):
+        if column in bars.columns:
+            bars[column] = bars[column].where(~missing).fillna(bars["close"])
+    bars["volume"] = bars["volume"].fillna(0)
+    if "trade_count" in bars.columns:
+        bars["trade_count"] = bars["trade_count"].fillna(0)
+    bars["interpolated"] = missing
+    if last_observation is None:
+        bars = bars.bfill()
+    if vwap is not None:
+        bars["vwap"] = vwap
+
+    return bars if last_observation is None else bars.iloc[1:]
+
+
 def interpolate_daily_bars(
     bars_df: pd.DataFrame,
     interpolation_rule: str,
@@ -438,48 +475,6 @@ def interpolate_daily_bars(
     source bar, filled forward from the latest source bar at or before it. No row
     is written after the last source bar.
     """
-
-    def rebase_with_forward_fill(bars_df, last_observation):
-        try:
-            if last_observation is not None:
-                if "interpolated" in last_observation.columns:
-                    last_observation = last_observation.drop(columns="interpolated")
-
-                bars_df = pd.concat([last_observation, bars_df], axis=0).sort_index()
-                if ASSET_IDENTIFIER_DIMENSION in bars_df.columns:
-                    bars_df.loc[:, [ASSET_IDENTIFIER_DIMENSION]] = (
-                        bars_df[[ASSET_IDENTIFIER_DIMENSION]].bfill().ffill()
-                    )
-
-            null_index = bars_df.isnull().any(axis=1)
-            bars_df["close"] = bars_df["close"].ffill()
-            bars_df["open"] = bars_df["open"].where(~null_index, bars_df["close"])
-            try:
-                bars_df.volume = bars_df.volume.fillna(0)
-            except Exception as e:
-                raise e
-            if "vwap" in bars_df.columns:
-                bars_df.vwap = bars_df.vwap.ffill()
-            if "trade_count" in bars_df.columns:
-                bars_df.trade_count = bars_df.trade_count.fillna(0)
-
-            if len(null_index) > 0:
-                if "high" in bars_df.columns:
-                    bars_df["high"] = bars_df["high"].where(~null_index, bars_df["close"])
-                    bars_df["low"] = bars_df["low"].where(~null_index, bars_df["close"])
-
-                bars_df["interpolated"] = False
-                bars_df.loc[null_index, "interpolated"] = True
-
-            else:
-                bars_df["interpolated"] = False
-
-            if last_observation is not None:
-                bars_df = bars_df.iloc[1:]
-        except Exception as e:
-            raise e
-
-        return bars_df
 
     restricted_schedule = _sessions_closing_between(
         schedule,
@@ -498,9 +493,11 @@ def interpolate_daily_bars(
     if interpolation_rule == "None":
         pass
     elif interpolation_rule == "ffill":
-        bars_df = rebase_with_forward_fill(bars_df, last_observation=last_observation)
-        if last_observation is None:
-            bars_df = bars_df.bfill()
+        bars_df = _fill_missing_bars(bars_df, last_observation)
+        if ASSET_IDENTIFIER_DIMENSION in bars_df.columns:
+            bars_df[ASSET_IDENTIFIER_DIMENSION] = (
+                bars_df[ASSET_IDENTIFIER_DIMENSION].bfill().ffill()
+            )
     else:
         raise Exception
 
@@ -571,41 +568,12 @@ def interpolate_intraday_bars(
         is_start_of_day = False
         if (x.shape[0] == 1) and x.index[0].hour == 0:
             is_start_of_day = True
-        x["interpolated"] = False
         if not is_start_of_day:
             date_range = build_daily_range_from_schedule(trade_starts, trade_ends)
             date_range = sanitize_today_update(x=x, date_range=date_range, day=trade_starts)
-            try:
-                x = x.reindex(date_range)
+            x = x.reindex(date_range)
 
-                if last_observation is not None:
-                    if "interpolated" in x.columns:
-                        last_observation = last_observation.drop(columns="interpolated")
-                    x = pd.concat([last_observation, x], axis=0)
-
-                null_index = x[x["close"].isnull()].index
-                x.close = x.close.ffill()
-                x.loc[null_index, "open"] = x.loc[null_index, "close"]
-                x.volume = x.volume.fillna(0)
-                x.vwap = x.vwap.ffill()
-                if "trade_count" in x.columns:
-                    x.trade_count = x.trade_count.fillna(0)
-                x["interpolated"] = False
-                if len(null_index) > 0:
-                    if "high" in x.columns:
-                        x.loc[null_index, "high"] = x.loc[null_index, "close"]
-                        x.loc[null_index, "low"] = x.loc[null_index, "close"]
-
-                    x.loc[null_index, "interpolated"] = True
-
-                if last_observation is not None:
-                    x = x.iloc[1:]
-            except Exception as e:
-                raise e
-
-        # interpolate any other columns with 0
-
-        return x
+        return _fill_missing_bars(x, last_observation)
 
     full_index = bars_df.index
 
@@ -642,7 +610,7 @@ def interpolate_intraday_bars(
         group_df = group_df[group_df.index >= trade_starts]
         group_df = group_df[group_df.index <= trade_ends]
 
-        if group_df.dropna().shape[0] == 0:
+        if group_df["close"].isnull().all():
             continue
 
         if trade_starts < day:
@@ -662,8 +630,6 @@ def interpolate_intraday_bars(
                 last_observation=last_observation,
                 trade_ends=trade_ends,
             )
-            if last_observation is None:
-                tmp_df = tmp_df.bfill()
         else:
             raise Exception
 

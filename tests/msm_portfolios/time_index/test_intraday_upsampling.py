@@ -96,6 +96,18 @@ def test_an_interval_aggregates_its_bars() -> None:
     assert first["vwap"] == pytest.approx((window["vwap"] * window["volume"]).sum() / window["volume"].sum())
 
 
+@pytest.mark.parametrize("vwap", ["absent", "empty"])
+def test_a_source_without_a_vwap_gives_each_interval_its_last_close(vwap) -> None:
+    source = bars(5).drop(columns="vwap")
+    if vwap == "empty":
+        source["vwap"] = np.nan
+
+    result = upsampled(5, 15, source)
+
+    assert len(result) == 26
+    assert result["vwap"].tolist() == result["close"].tolist()
+
+
 def test_an_interval_is_interpolated_only_when_all_its_bars_were() -> None:
     # 13:35-13:45 observed, 13:50-14:00 missing: the 14:00 bar is wholly filled forward.
     gap = ["2026-09-04T13:50Z", "2026-09-04T13:55Z", "2026-09-04T14:00Z", "2026-09-04T13:40Z"]

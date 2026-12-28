@@ -1322,6 +1322,10 @@ round-tripped through unit-ambiguous integers. This matters with pandas 3,
 where parsed datetimes commonly retain microsecond resolution and an integer
 cast therefore represents microseconds rather than nanoseconds.
 
+A bar is missing when it has no close. Its row is flat at the last close, with no volume,
+and is flagged `interpolated`. An empty optional column, such as `vwap` or `trade_count`,
+does not make a bar missing.
+
 Upgrading the library does not rewrite previously published interpolated rows.
 If inspection finds corrupt timestamp payloads, install the corrected package
 first, determine the earliest affected observation per asset, apply an
@@ -1329,6 +1333,11 @@ inclusive `asset_identifier`-scoped tail delete through
 `TimeIndexMetaTable.delete_after_date(...)`, and immediately replay the
 interpolation updater and affected downstream graph. Do not update persisted
 time coordinates in place.
+
+Rewriting a row that changes from `interpolated` to observed gives a rebalance a price to
+trade at. A portfolio whose last rebalance is before that row then records a trade in the
+past, which its ledger refuses. Let the portfolio rebalance once on the corrected package
+before the rewrite, or delete its rebalance state and ledger from the same time with it.
 
 ### The Table Of An Interpolation Configuration
 

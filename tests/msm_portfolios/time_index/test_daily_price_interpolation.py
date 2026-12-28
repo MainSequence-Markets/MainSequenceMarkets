@@ -1,13 +1,29 @@
 from __future__ import annotations
 
 import datetime as dt
+import uuid
+from types import SimpleNamespace
 
+import numpy as np
 import pandas as pd
+import pytest
 
+from msm_portfolios.contrib.prices import updaters
 from msm_portfolios.contrib.prices.updaters import (
     UpsampleAndInterpolation,
     interpolate_daily_bars,
     interpolate_intraday_bars,
+)
+from msm_portfolios.rebalance_strategy import ImmediateSignal
+from msm_portfolios.time_index.portfolios.storage import PortfolioRebalanceStateStorage
+from tests.support.pinned_identities import _bound
+from tests.support.rebalance import (
+    NYSE,
+    IncrementalRebalance,
+    PublishedTable,
+    calendar,
+    signal_frame,
+    utc,
 )
 
 
@@ -248,3 +264,272 @@ def test_intraday_interpolation_reads_sessions_from_the_schedule() -> None:
     )
     # 14:30 had no source bar: it is filled from 14:00 and flagged.
     assert bool(result.loc[pd.Timestamp("2026-09-03T14:30:00Z"), "interpolated"])
+
+
+# Consecutive runs (#172) ----------------------------------------------------------------
+
+
+BAR_VALUES = ["open", "high", "low", "close", "volume", "trade_count", "vwap", "interpolated"]
+
+
+def nyse_schedule() -> pd.DataFrame:
+    return schedule_frame(
+        [(day.isoformat(), opens.isoformat(), closes.isoformat()) for day, opens, closes in NYSE]
+    )
+
+
+def source_bars(times, length, *, asset="A", missing=(), without=(), empty=()) -> pd.DataFrame:
+    """One asset's bars stamped at ``times``, with no bar at ``missing``.
+
+    The source has no column of ``without``, and nothing in its columns of ``empty``.
+    """
+
+    times = pd.DatetimeIndex(times).as_unit("ns")
+    close = 100.0 + np.arange(len(times))
+    bars = pd.DataFrame(
+        {
+            "open_time": times - pd.Timedelta(length),
+            "open": close - 1.0,
+            "high": close + 2.0,
+            "low": close - 3.0,
+            "close": close,
+            "volume": 10.0,
+            "vwap": close - 0.5,
+            "trade_count": 7.0,
+        },
+        index=pd.MultiIndex.from_product([times, [asset]], names=["time_index", "asset_identifier"]),
+    )
+    bars[list(empty)] = np.nan
+    return bars.drop(columns=list(without)).drop(index=list(missing), level="time_index")
+
+
+class PriceRuns:
+    """The real ``update()`` run after run, with its reads and its table replaced."""
+
+    update = updaters.InterpolatedPrices.update
+    get_upsampled_data = updaters.InterpolatedPrices.get_upsampled_data
+    _transform_raw_data_to_upsampled_df = (
+        updaters.InterpolatedPrices._transform_raw_data_to_upsampled_df
+    )
+    _schedule_frames = updaters.InterpolatedPrices._schedule_frames
+    logger = SimpleNamespace(info=lambda *a, **k: None, warning=lambda *a, **k: None)
+
+    def __init__(
+        self, monkeypatch, source: pd.DataFrame, cadence: str, upsampled: str | None = None
+    ) -> None:
+        self.source = source
+        self.stored = pd.DataFrame()
+        self.assets = list(source.index.unique("asset_identifier"))
+        self.bars_ts = SimpleNamespace(get_df_between_dates=self._source_rows)
+        self.bar_frequency_id = cadence
+        self.interpolator = UpsampleAndInterpolation(cadence, upsampled or cadence, "ffill")
+        stored_calendar = SimpleNamespace(
+            calendar=SimpleNamespace(uid="XNYS"), schedule=lambda start, end: nyse_schedule()
+        )
+        monkeypatch.setattr(
+            updaters, "_asset_schedule_map", lambda assets: dict.fromkeys(assets, stored_calendar)
+        )
+
+    def run(self, until) -> pd.DataFrame:
+        """One run when the source holds its bars up to ``until``; everything stored so far."""
+
+        self.until = utc(until)
+        self.update_statistics = SimpleNamespace(
+            are_all_identities_on_fallback_date=self.stored.empty,
+            filter_df_by_latest_value=self._after_the_last_stored_row,
+        )
+        self.stored = pd.concat([self.stored, self.update()]).sort_index()
+        return self.stored
+
+    def get_update_asset_list(self):
+        return self.assets
+
+    def get_asset_dimension_range_map_great_or_equal(self):
+        return [
+            {
+                "coordinate": {"asset_identifier": asset},
+                "start_date_operand": ">=",
+                "start_date": self._last_stored(asset),
+            }
+            for asset in self.assets
+        ]
+
+    def get_df_between_dates(self, *, dimension_range_map):
+        return self._rows(self.stored, dimension_range_map)
+
+    def _source_rows(self, *, dimension_range_map, page_size):
+        visible = self.source[self.source.index.get_level_values("time_index") <= self.until]
+        return self._rows(visible, dimension_range_map)
+
+    def _last_stored(self, asset):
+        if self.stored.empty:
+            return updaters.InterpolatedPrices.OFFSET_START
+        return self.stored.xs(asset, level="asset_identifier").index.max().to_pydatetime()
+
+    def _after_the_last_stored_row(self, frame):
+        if self.stored.empty:
+            return frame
+        times = frame.index.get_level_values("time_index")
+        assets = frame.index.get_level_values("asset_identifier")
+        return frame[times > pd.DatetimeIndex([self._last_stored(asset) for asset in assets])]
+
+    @staticmethod
+    def _rows(frame, dimension_range_map):
+        if frame.empty:
+            return frame
+        times = frame.index.get_level_values("time_index")
+        assets = frame.index.get_level_values("asset_identifier")
+        return pd.concat(
+            [
+                frame[
+                    (assets == entry["coordinate"]["asset_identifier"])
+                    & (times >= entry["start_date"])
+                ]
+                for entry in dimension_range_map
+            ]
+        )
+
+
+OPTIONAL_COLUMNS = {
+    "every column": {},
+    "no vwap": {"without": ["vwap"]},
+    "no trade_count": {"without": ["trade_count"]},
+    "neither": {"without": ["vwap", "trade_count"]},
+    "both empty": {"empty": ["vwap", "trade_count"]},
+}
+
+
+@pytest.mark.parametrize("columns", OPTIONAL_COLUMNS.values(), ids=OPTIONAL_COLUMNS)
+def test_consecutive_daily_runs_match_one_run_over_the_same_bars(monkeypatch, columns) -> None:
+    """A stored row has every column of the table; the source's bars may not (#172)."""
+
+    times = [closes for _, _, closes in NYSE[:7]]
+    source = source_bars(times, "6h30min", missing=[times[4]], **columns)
+
+    one = PriceRuns(monkeypatch, source, "1d").run(times[-1])
+    runs = PriceRuns(monkeypatch, source, "1d")
+    for until in (times[2], times[3], times[-1]):
+        stored = runs.run(until)
+
+    pd.testing.assert_frame_equal(stored[BAR_VALUES], one[BAR_VALUES])
+    # Every source bar is published as it is, and only the session without one is filled.
+    prices = ["open", "high", "low", "close"]
+    pd.testing.assert_frame_equal(stored.loc[source.index, prices], source[prices])
+    filled = stored[stored["interpolated"]]
+    assert list(filled.index) == [(times[4], "A")]
+    assert filled[prices].iloc[0].tolist() == [source["close"].iloc[3]] * 4
+
+
+@pytest.mark.parametrize("columns", OPTIONAL_COLUMNS.values(), ids=OPTIONAL_COLUMNS)
+def test_consecutive_intraday_runs_match_one_run_over_the_same_bars(monkeypatch, columns) -> None:
+    """The intraday path decides in the same place, and no session is lost (#172)."""
+
+    half_hour = pd.Timedelta(minutes=30)
+    times = [
+        time
+        for _, opens, closes in NYSE[:4]
+        for time in pd.date_range(opens + half_hour, closes, freq=half_hour)
+    ]
+    second_hour = [NYSE[3][1] + 3 * half_hour, NYSE[3][1] + 4 * half_hour]
+    source = source_bars(times, half_hour, missing=second_hour, **columns)
+
+    one = PriceRuns(monkeypatch, source, "30m", "60m").run(times[-1])
+    runs = PriceRuns(monkeypatch, source, "30m", "60m")
+    for _, _, closes in NYSE[1:4]:
+        stored = runs.run(closes)
+
+    pd.testing.assert_frame_equal(stored[BAR_VALUES], one[BAR_VALUES])
+    # Seven bars a session: six whole hours and the half hour to the close.
+    assert len(stored) == 28
+    assert list(stored.index[stored["interpolated"]]) == [(second_hour[-1], "A")]
+
+
+def test_daily_runs_match_when_the_calendar_gives_the_open_time(monkeypatch) -> None:
+    times = [closes for _, _, closes in NYSE[:5]]
+    source = source_bars(times, "6h30min", without=["open_time"])
+
+    one = PriceRuns(monkeypatch, source, "1d").run(times[-1])
+    runs = PriceRuns(monkeypatch, source, "1d")
+    runs.run(times[2])
+    stored = runs.run(times[-1])
+
+    pd.testing.assert_frame_equal(stored, one)
+    assert not stored["interpolated"].any()
+    assert list(stored["open_time"]) == [opens for _, opens, _ in NYSE[:5]]
+
+
+def test_a_bar_with_only_a_close_is_observed(monkeypatch) -> None:
+    """Its open, high and low are its own close, and no trade is priced at them (ADR 0058)."""
+
+    times = [closes for _, _, closes in NYSE[:4]]
+    source = source_bars(times, "6h30min", empty=["open", "high", "low"])
+    runs = PriceRuns(monkeypatch, source, "1d")
+    runs.run(times[1])
+    stored = runs.run(times[-1])
+
+    assert not stored["interpolated"].any()
+    for column in ("open", "high", "low"):
+        assert stored[column].tolist() == source["close"].tolist()
+
+
+def test_a_vwap_is_carried_only_into_a_missing_bar(monkeypatch) -> None:
+    times = [closes for _, _, closes in NYSE[:6]]
+    source = source_bars(times, "6h30min", missing=[times[2]])
+    source.loc[[(times[1], "A"), (times[3], "A")], "vwap"] = np.nan
+
+    one = PriceRuns(monkeypatch, source, "1d").run(times[-1])
+    runs = PriceRuns(monkeypatch, source, "1d")
+    runs.run(times[1])
+    stored = runs.run(times[-1])
+
+    pd.testing.assert_frame_equal(stored[BAR_VALUES], one[BAR_VALUES])
+    # The second bar has no VWAP, so neither has the missing one filled from it.
+    assert list(stored["vwap"].isna()) == [False, True, True, True, False, False]
+
+
+def test_a_portfolio_over_daily_bars_rebalances_on_its_second_run(monkeypatch) -> None:
+    """Each run trades at its session's close, the first price observed after the signal."""
+
+    sessions = NYSE[:4]
+    times = [closes for _, _, closes in sessions]
+    source = source_bars(times, "6h30min", asset="AAPL", without=["vwap", "trade_count"])
+    prices = PriceRuns(monkeypatch, source, "1d")
+    valuations = PublishedTable.build(
+        "prices", prices.run(times[1]), index=["time_index", "asset_identifier"]
+    )
+    # One signal after the close of each of the first three sessions.
+    signals = PublishedTable.build(
+        "signals",
+        signal_frame(
+            [
+                (closes + pd.Timedelta(hours=1), {"AAPL": weight})
+                for closes, weight in zip(times[:3], (0.5, 0.2, 0.8), strict=True)
+            ]
+        ),
+        index=["time_index", "signal_uid", "asset_identifier"],
+    )
+    strategy = ImmediateSignal(calendar_events_instance=calendar(), calendar_identifier="XNYS")
+
+    fills = []
+    with _bound(PortfolioRebalanceStateStorage, str(uuid.uuid4())) as storage:
+        rebalance = IncrementalRebalance(
+            strategy=strategy,
+            signals=signals,
+            prices=valuations,
+            storage=storage,
+            assets=("AAPL",),
+        )
+        for closes in times[1:]:
+            valuations.rows = prices.run(closes).reset_index()
+            written = rebalance.run(closes + pd.Timedelta(minutes=30)).reset_index()
+            fills += [
+                (row.time_index, row.execution_price, row.target_weight)
+                for row in written.itertuples()
+            ]
+
+    observed = source["close"].tolist()
+    assert fills == [
+        (times[1], observed[1], 0.5),
+        (times[2], observed[2], 0.2),
+        (times[3], observed[3], 0.8),
+    ]

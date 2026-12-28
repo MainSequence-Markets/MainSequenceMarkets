@@ -7,6 +7,47 @@ and this project follows versioned releases.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`InterpolatedPrices` keeps every bar its source has, on every run** (#172). A bar is
+  missing when it has no close; an empty optional column no longer makes it missing.
+  - Over daily bars, a source without a `vwap`, `trade_count` or `open_time` column had
+    every new bar flagged `interpolated` from the second run on, with its open, high and
+    low replaced by its close. A source with such a column but nothing in it had this from
+    the first run. A trade needs an observed price, so a portfolio over those bars stopped
+    rebalancing.
+  - Over intraday bars, a source with an empty `vwap` or `trade_count` lost all its bars,
+    and one without a `vwap` column failed.
+  - A bar without an open, high or low takes its own close there and is observed.
+  - A VWAP is carried only into a missing bar. A bar of the source without one keeps none;
+    upsampled, its interval takes its last close.
+  - `trade_count` stays empty when the source has no such column. From the second run on
+    it was 0.
+
+  **After the upgrade a portfolio can trade again at the next new bar, and nothing has to be
+  rewritten for that.** Rows stored by 6.6.2 and earlier keep their wrong flag, open, high,
+  low and `trade_count`; their close and volume are right. To write them again:
+
+  1. Wait until every portfolio that reads the table has rebalanced once on this release. A
+     rebalance reads prices from its last row on. Rewriting the rows earlier makes it record
+     the missed trades in the past, and the portfolio's ledger then refuses every run
+     (`Corrected source/state revisions require portfolio-tail replay`).
+  2. For each asset, find the first row flagged `interpolated` at a time when the source has
+     a bar, and check that the source still holds its bars from there on.
+  3. Delete the asset's rows from that time, included, and run the updater. It starts again
+     at the asset's last remaining row, or at its own start when none is left:
+
+     ```python
+     table = MyInterpolatedPrices.get_time_index_meta_table()
+     table.delete_after_date(first_wrong_row, dimension_filters={"asset_identifier": [asset]})
+     ```
+
+  This leaves the portfolios' history as it is: their ledgers depend on the close, which does
+  not change. A portfolio that must also have the trades it missed needs its own rows deleted
+  from the same time in its rebalance state and its ledger (`delete_after_date` with
+  `portfolio_identifier`) and in its published weights and values (`delete_after`, which
+  keeps a row at the time it is given), all before its next run.
+
 ## [6.6.2] - 2026-12-28
 
 Patch release 6.6.2. Only the license changes: no code, model, table or migration changes.
