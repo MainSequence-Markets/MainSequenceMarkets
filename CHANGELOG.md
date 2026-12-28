@@ -116,6 +116,28 @@ and this project follows versioned releases.
 
   Stored rows keep a missing or wrong `open_time`. Their prices are right, and nothing in
   ms-markets reads the stored `open_time`.
+- **`InterpolatedPrices` keeps intraday bars that are not on a grid counted from the session's
+  open** (#177). Over a session that opens at 14:30, hourly bars at 15:00, 16:00 and so on were
+  all lost, and hourly bars at 15:30, 16:30 and so on lost the last one, at the 21:00 close.
+  - Every source bar inside its session keeps its own time. Missing bars are filled on the
+    grid the session's bars lie on. The bars before midnight UTC of a session that opens on
+    the UTC day before are still not read.
+  - Every session now has a row at its close, as it has one at its open. It is `interpolated`
+    when the source has no bar there.
+
+  Stored rows are not rewritten. Without its closing bar, an upsampled bar at a session's
+  close has the close of the bar before. Writing these rows again adds or changes prices a
+  portfolio was valued at, so it needs the same steps as for #176 above, from the first
+  session that lacks its closing bar.
+- **A mostly empty `open_time` column is read as it is** (#178). When most rows had none and the
+  column had microsecond resolution, the others became dates in 1970; a column of only `None`
+  failed.
+- **A bar its source marks `interpolated` stays `interpolated`** (#179). It was stored as
+  observed, so a portfolio could trade at it. It keeps the source's prices.
+
+  Stored rows keep the wrong flag. An operator can write them again as in steps 2 and 3
+  above, from the first row the source marks and the table does not. The portfolios keep
+  running, and a trade already made at such a row stays in their history.
 
 ## [6.6.2] - 2026-12-28
 

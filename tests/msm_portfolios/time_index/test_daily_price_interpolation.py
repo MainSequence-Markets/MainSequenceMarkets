@@ -558,6 +558,101 @@ def test_a_session_that_ended_early_is_filled_once_a_later_bar_comes(
     assert set(filled["close"]) == {source["close"].loc[(last, "A")]}
 
 
+HOUR = pd.Timedelta(hours=1)
+HOURLY = {
+    # 15:00, 16:00 ... 21:00: the first bar is half an hour long.
+    "on the clock hour": lambda opens, closes: pd.date_range(opens + HALF_HOUR, closes, freq=HOUR),
+    # 15:30, 16:30 ... 20:30 and 21:00: the last one is.
+    "from the open": lambda opens, closes: [
+        *pd.date_range(opens + HOUR, closes, freq=HOUR), closes,
+    ],
+}
+
+
+@pytest.mark.parametrize("bars_of", HOURLY.values(), ids=HOURLY)
+def test_every_bar_of_a_session_is_kept_whatever_grid_it_is_on(monkeypatch, bars_of) -> None:
+    """A session of six and a half hours is no whole number of hourly bars (#177)."""
+
+    sessions = [(opens, list(bars_of(opens, closes))) for _, opens, closes in NYSE[:3]]
+    times = [time for _, closes in sessions for time in closes]
+    gap = [times[2], times[6]]  # one bar inside the first session, and its last one
+    source = source_bars(times, HOUR, missing=gap, without=["open_time"])
+
+    one = PriceRuns(monkeypatch, source, "60m").run(times[-1])
+    runs = PriceRuns(monkeypatch, source, "60m")
+    for until in (times[4], times[8], times[-1]):
+        stored = runs.run(until)
+
+    pd.testing.assert_frame_equal(stored, one)
+    rows = one.xs("A", level="asset_identifier")
+    opens = [session_open for session_open, _ in sessions]
+    assert list(rows.index) == sorted(times + opens)
+    assert list(rows.index[rows["interpolated"]]) == sorted(gap + opens)
+    assert rows.loc[~rows["interpolated"], "close"].tolist() == source["close"].tolist()
+    # Each bar starts where the one before it ends, the short one too.
+    for session_open, closes in sessions:
+        assert list(rows.loc[closes, "open_time"]) == [session_open, *closes[:-1]]
+
+
+def test_the_last_upsampled_bar_of_a_session_has_its_closing_price(monkeypatch) -> None:
+    _, opens, closes = NYSE[0]
+    source = source_bars(HOURLY["from the open"](opens, closes), HOUR)
+
+    stored = PriceRuns(monkeypatch, source, "60m", "240m").run(closes)
+
+    assert list(stored.index) == [(opens + 4 * HOUR, "A"), (closes, "A")]
+    assert stored["close"].tolist() == source.loc[stored.index, "close"].tolist()
+    assert stored["volume"].sum() == source["volume"].sum()
+
+
+SPARSE_TIMES = {
+    "microseconds": lambda times: times.dt.as_unit("us"),
+    "epoch seconds": lambda times: times.map(lambda time: time.timestamp(), na_action="ignore"),
+    "objects": lambda times: times.astype(object).where(times.notna(), None),
+}
+
+
+@pytest.mark.parametrize("known", [0, 1, 3])
+@pytest.mark.parametrize("as_stored", SPARSE_TIMES.values(), ids=SPARSE_TIMES)
+def test_an_empty_open_time_changes_no_other(as_stored, known) -> None:
+    """The unit of a mostly empty column was read from its empty times (#178)."""
+
+    sessions = nyse_schedule().iloc[:4]
+    bars = source_bars(sessions["market_close"], "6h30min").reset_index("asset_identifier")
+    # A known open is the source's own, ten minutes after the session's.
+    late = bars["open_time"] + pd.Timedelta(minutes=10)
+    bars["open_time"] = as_stored(late.where(np.arange(4) < known))
+
+    result = UpsampleAndInterpolation("1d", "1d", "ffill").get_interpolated_upsampled_bars(
+        schedule=sessions, tmp_df=bars
+    )
+
+    assert list(result["open_time"]) == [*late[:known], *sessions["market_open"][known:]]
+
+
+@pytest.mark.parametrize("cadence", ["1d", "30m"])
+def test_a_bar_its_source_interpolated_is_not_observed(monkeypatch, cadence) -> None:
+    """It keeps the source's prices, and no trade is priced at it (#179)."""
+
+    daily = cadence == "1d"
+    times = [closes for _, _, closes in NYSE[:5]] if daily else half_hours(NYSE[:1])
+    source = source_bars(times, "6h30min" if daily else HALF_HOUR, missing=[times[1]])
+    source["interpolated"] = None
+    source.loc[[(times[0], "A")], "interpolated"] = False
+    source.loc[[(times[3], "A")], "interpolated"] = True
+
+    one = PriceRuns(monkeypatch, source, cadence).run(times[-1])
+    runs = PriceRuns(monkeypatch, source, cadence)
+    for until in (times[2], times[-1]):
+        stored = runs.run(until)
+
+    pd.testing.assert_frame_equal(stored, one)
+    rows = stored.xs("A", level="asset_identifier").loc[times]
+    assert list(rows.index[rows["interpolated"]]) == [times[1], times[3]]
+    prices = ["open", "high", "low", "close"]
+    pd.testing.assert_frame_equal(stored.loc[source.index, prices], source[prices])
+
+
 def test_a_bar_with_only_a_close_is_observed(monkeypatch) -> None:
     """Its open, high and low are its own close, and no trade is priced at them (ADR 0058)."""
 

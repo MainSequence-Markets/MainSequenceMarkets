@@ -1322,10 +1322,16 @@ round-tripped through unit-ambiguous integers. This matters with pandas 3,
 where parsed datetimes commonly retain microsecond resolution and an integer
 cast therefore represents microseconds rather than nanoseconds.
 
+Every intraday bar inside its session is kept at its own time, except the bars before
+midnight UTC of a session that opens on the UTC day before. A session has a row at its open
+and one at its close, and missing bars are filled on the grid the session's own bars lie on:
+counted from the open, or from the clock hour for example.
+
 A bar is missing when it has no close. Its row is flat at the last close, with no volume,
-and is flagged `interpolated`. An empty optional column, such as `vwap` or `trade_count`,
-does not make a bar missing. A row without an `open_time` takes it from the calendar: its
-session's open over daily bars, and the start of its own interval over intraday bars.
+and is flagged `interpolated`. A bar the source itself marks `interpolated` keeps its prices
+and the flag. An empty optional column, such as `vwap` or `trade_count`, does not make a bar
+missing. A row without an `open_time` takes it from the calendar: its session's open over
+daily bars, and the start of its own interval over intraday bars.
 
 No row is written after the last source bar, whatever day the run is made, so the bars that
 come later are stored. A session whose last bars never come is filled to its close once the
@@ -1366,8 +1372,8 @@ intervals start at the session's open, and the last one ends at its close and ca
 shorter. A source bar belongs to the interval its close falls in. The bar is stamped at
 the interval's end, with `open_time` its start: the first open, the last close, the
 highest high and lowest low, the summed volume and trade count, and the VWAP weighted by
-volume. It is `interpolated` only when every source bar in it was filled forward. It is
-written once the source reaches the interval's end. Daily sources are not upsampled.
+volume. It is `interpolated` only when every source bar in it is. It is written once the
+source reaches the interval's end. Daily sources are not upsampled.
 
 `interpolated_prices_instance_key` computes the key, for the migration and for the
 updater alike. Cadences are read stripped and lower-case. The table belongs to the
