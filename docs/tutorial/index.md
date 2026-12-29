@@ -76,7 +76,7 @@ boundaries.
 
 A backend of your own builds the same collections, discovery answers, bulk actions and
 errors with [`mainsequence-command-center`](https://github.com/mainsequence-sdk/command-center-sdk/tree/main/command-center-python),
-the Command Center's Python package. `msm.api.http` has only the
+the Command Center's Python package. `ms-markets-connectors` supplies the
 [account sync contract](../knowledge/msm/accounts/account_sync.md) that venue connectors share.
 
 ## The path

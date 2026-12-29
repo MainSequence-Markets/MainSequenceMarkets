@@ -9,14 +9,14 @@ and this project follows versioned releases.
 
 ### Changed
 
-- **`msm.api.http` has only the account sync contract** (#183). The other models and helpers are
-  not about markets. They ship in the Command Center's Python package,
-  [`mainsequence-command-center`](https://github.com/mainsequence-sdk/command-center-sdk/tree/main/command-center-python),
-  which `ms-markets` now requires. There are no re-exports: an application that imports one of
-  them from `msm.api.http` changes the import when it upgrades.
+- **Breaking change**. The `msm.api.http` package has been removed. Install
+  [ms-markets-connectors](https://github.com/MainSequence-Markets/ms-markets-connectors)
+  to use the account sync contract. Generic HTTP helpers ship with
+  `mainsequence-command-center` (#183). Update imports before upgrading.
 
   | Was in `msm.api.http` | Import it from |
   | --- | --- |
+  | Account sync models, action and path constants | `ms_markets_connectors.contracts.account_sync` |
   | The models, builders and constants of resource collections, discovery and bulk actions | `mainsequence_command_center` |
   | `ApiErrorDetail`, `ApiErrorDetailWithInputs`, `ApiErrorResponse`, `ApiErrorWithInputsResponse`, `ApiInputError`, `ErrorCode`, `ErrorResponse` | `mainsequence_command_center` |
   | `ObservableOperation`, `InMemoryOperationStore` and the other `Operation*` names | `mainsequence_command_center` |
@@ -38,7 +38,7 @@ and this project follows versioned releases.
 ### Fixed
 
 - **`AccountSyncOperation` accepts the answer of a sync that also allocated the holdings**
-  (#182). A connector that allocates the synced holdings to the account's virtual funds
+  (#182, now delivered by `ms-markets-connectors`). A connector that allocates the synced holdings to the account's virtual funds
   answers four more fields. `AccountSyncResult` refused them, so a caller got a validation
   error for a sync that had succeeded. They are now optional fields of the result:
   - `position_set_uid`, `allocation_applied` and `lines`, a list of

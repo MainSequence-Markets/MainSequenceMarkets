@@ -52,7 +52,6 @@ Main package areas:
   with computed dates and sessions
 - `msm.api`: user-facing Pydantic row objects and typed class methods for
   markets MetaTable records
-- `msm.api.http`: the account sync contract that venue connectors share
 - `msm.constants`: static built-in keys such as asset type constants used across
   applications and examples
 - `msm.client`: client for the Markets API (ADR 0047, decision 2). Its remote
@@ -241,7 +240,7 @@ exposed as `msm_pricing`.
 
 - Distribution name: `ms-markets`
 - Import packages: `msm`, `msm_portfolios`, and optional `msm_pricing`
-- Account sync contract: `msm.api.http`
+- [Account sync contract](https://github.com/MainSequence-Markets/ms-markets-connectors/blob/main/docs/account_sync.md) in `ms_markets_connectors.contracts.account_sync`
 - Python: `>=3.13,<3.14`
 - License: `LicenseRef-PolyForm-Shield-1.0.0`
 - Repository: <https://github.com/MainSequence-Markets/MainSequenceMarkets>

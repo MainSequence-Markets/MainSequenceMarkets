@@ -25,7 +25,7 @@ import msm
 ```
 
 A venue connector that syncs accounts shares the [account sync contract](knowledge/msm/accounts/account_sync.md)
-in `msm.api.http`. The Command Center collection, discovery, bulk-action, operation and error
+in `ms_markets_connectors.contracts.account_sync` from `ms-markets-connectors`. The Command Center collection, discovery, bulk-action, operation and error
 models come from [`mainsequence-command-center`](https://github.com/mainsequence-sdk/command-center-sdk/tree/main/command-center-python).
 
 Install ms-markets agent skills into a host CodeRepository only through the
