@@ -163,7 +163,25 @@ with `action = "account_sync"`.
 | `holdings_set_uid` | Required. The `AccountHoldingsSet` the sync published, or `null` when it published none. |
 | `time_index` | Required. The snapshot's time, normalized to UTC. |
 | `holdings_rows` | Required. How many holding rows the snapshot has. |
+| `position_set_uid` | Optional. The `PositionSet` the snapshot was allocated against, or `null` when it was allocated against none. |
+| `allocation_applied` | Optional, `false` by default. Whether this sync wrote the allocation. It is `false` too when the same allocation was already written. |
+| `lines` | Optional list of `AccountVirtualFundAllocationLine`: per owner and asset, the `target`, what was `assigned` and `delta = target - assigned`. |
+| `allocation_deferred` | Optional `AccountSyncAllocationDeferred`: why nothing was allocated yet. |
 | `extra` | Optional object. Anything one venue adds, such as `unresolved_symbols`. Callers never depend on it. |
+
+A connector that also allocates the snapshot to the account's virtual funds fills the four
+allocation fields; one that only captures the holdings leaves them out. An allocation that
+has to wait does not fail the sync: the operation is `succeeded`, the holdings are published,
+and `allocation_deferred` has:
+
+| `AccountSyncAllocationDeferred` field | |
+| --- | --- |
+| `code` | The reason. `portfolio_rebalance_pending`: portfolios of the account target wait for their first rebalance. |
+| `message` | The reason in words. |
+| `portfolios` | The portfolios it waits for, each an `AccountSyncPendingRebalance`: `portfolio_uid`, `first_rebalance_at` in UTC, and `recorded`, whether a portfolio run has recorded that rebalance. |
+
+`AccountSyncResult` ignores fields it does not know, so a connector on a newer release does
+not break its callers.
 
 The convention:
 

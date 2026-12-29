@@ -7,6 +7,21 @@ and this project follows versioned releases.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`AccountSyncOperation` accepts the answer of a sync that also allocated the holdings**
+  (#182). A connector that allocates the synced holdings to the account's virtual funds
+  answers four more fields. `AccountSyncResult` refused them, so a caller got a validation
+  error for a sync that had succeeded. They are now optional fields of the result:
+  - `position_set_uid`, `allocation_applied` and `lines`, a list of
+    `AccountVirtualFundAllocationLine`: what was allocated.
+  - `allocation_deferred`, the new `AccountSyncAllocationDeferred`: why nothing was allocated
+    yet. Its `portfolios` are `AccountSyncPendingRebalance`.
+
+  The result also ignores fields it does not know, as the account answer types do, so a
+  connector on a newer release does not break its callers. The snapshot fields stay required.
+  Connectors can use these types instead of their own.
+
 ## [6.6.3] - 2026-12-28
 
 Patch release 6.6.3. A portfolio's ledger goes on when an asset joins the portfolio, and
