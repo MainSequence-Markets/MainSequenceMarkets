@@ -8,8 +8,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from mainsequence.logconf import logger as _mainsequence_logger
+from metatables import MetaTableImpact, MetaTableImpactEdge, MetaTableImpactNode
 
-from msm.api.http import TableImpact, TableImpactEdge, TableImpactNode
 
 logger = _mainsequence_logger.bind(sub_application="markets", component="table_impact")
 
@@ -27,7 +27,7 @@ into it, not on the request: the Markets API reaches MetaTables as one workload 
 time; the database applies the current keys whenever rows are deleted (issue 91).
 """
 
-_impact_cache: dict[str, tuple[float, TableImpact]] = {}
+_impact_cache: dict[str, tuple[float, MetaTableImpact]] = {}
 _impact_cache_lock = threading.Lock()
 
 # What a foreign-key action does to the referencing rows, by MetaTables edge effect.
@@ -49,7 +49,7 @@ _ON_DELETE_EFFECTS = {
 class DeleteRowsImpact:
     """MetaTables' delete impact with the preflight warnings and blockers it implies."""
 
-    impact: TableImpact | None
+    impact: MetaTableImpact | None
     warnings: list[str] = field(default_factory=list)
     blockers: list[str] = field(default_factory=list)
 
@@ -101,7 +101,7 @@ def clear_delete_rows_impact_cache() -> None:
         _impact_cache.clear()
 
 
-def _table_impact(meta_table: Any) -> TableImpact:
+def _table_impact(meta_table: Any) -> MetaTableImpact:
     """MetaTables' delete impact for ``meta_table``, reused per table uid for a while."""
 
     table_uid = str(getattr(meta_table, "uid", None) or "")
@@ -111,16 +111,14 @@ def _table_impact(meta_table: Any) -> TableImpact:
             cached = _impact_cache.get(table_uid)
         if cached is not None and cached[0] > now:
             return cached[1]
-    impact = TableImpact.model_validate(
-        meta_table.get_impact(action="delete_rows").model_dump(mode="json")
-    )
+    impact = meta_table.get_impact(action="delete_rows")
     if table_uid:
         with _impact_cache_lock:
             _impact_cache[table_uid] = (now + IMPACT_CACHE_SECONDS, impact)
     return impact
 
 
-def _foreign_key_warning(edge: TableImpactEdge, nodes: dict[str, TableImpactNode]) -> str:
+def _foreign_key_warning(edge: MetaTableImpactEdge, nodes: dict[str, MetaTableImpactNode]) -> str:
     # Edges point from the referencing table (source) to the table it references.
     source = nodes.get(edge.source)
     target = nodes.get(edge.target)
@@ -138,19 +136,19 @@ def _foreign_key_warning(edge: TableImpactEdge, nodes: dict[str, TableImpactNode
     )
 
 
-def _rows(node: TableImpactNode | None, *, sentence_start: bool = False) -> str:
+def _rows(node: MetaTableImpactNode | None, *, sentence_start: bool = False) -> str:
     if node is None or node.type == "hidden":
         return f"{'R' if sentence_start else 'r'}ows in a table you cannot view"
     return f"{_label(node)} rows"
 
 
-def impact_node_label(node: TableImpactNode | None, *, sentence_start: bool = False) -> str:
+def impact_node_label(node: MetaTableImpactNode | None, *, sentence_start: bool = False) -> str:
     """How warnings and blockers name an impact node; hidden tables stay unnamed."""
 
     return _label(node, sentence_start=sentence_start)
 
 
-def _label(node: TableImpactNode | None, *, sentence_start: bool = False) -> str:
+def _label(node: MetaTableImpactNode | None, *, sentence_start: bool = False) -> str:
     # Hidden tables are opaque: MetaTables reports that they are affected, not which.
     if node is None or node.type == "hidden":
         return f"{'A' if sentence_start else 'a'} table you cannot view"

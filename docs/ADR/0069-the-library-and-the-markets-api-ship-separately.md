@@ -9,7 +9,10 @@ request on 2026-12-17; the owner accepted it the same day and named the API's re
 - Decisions 1 and 2 are the owner's (marked (owner)). The others follow from them.
 - Decision 6 was corrected during the implementation: `msm.api.http` is the provider
   adapter HTTP toolkit that connector applications import, not code only the Markets API
-  uses, so its FastAPI helpers stay in the library.
+  uses, so its FastAPI helpers stay in the library. Since 2026-12-29 they ship in the
+  Command Center's Python package instead, `msm.api.http` keeps only the
+  [account sync contract](../knowledge/msm/accounts/account_sync.md), and `fastapi` is no
+  longer required ([ADR 0041](0041-installable-provider-http-toolkit.md), superseded).
 - It amends [ADR 0047](0047-markets-api-application-boundary.md): discovery searches
   the API's own repository (decision 7), and a consumer's workflow grants `reader` on that
   repository's branch instead of `MainSequenceMarkets`.
@@ -39,7 +42,7 @@ The wheel does not contain the API, but everything else is shared:
 - **The library requires the API's server.** `uvicorn` is a required dependency, so every
   application that installs `ms-markets` installs it, and the `public_api` extra exists only
   for the API. `fastapi` is required too, for a different reason: `msm.api.http`, the
-  [provider adapter HTTP toolkit](../fast_api/v1/provider_adapter_toolkit.md) that
+  provider adapter HTTP toolkit that
   connector applications import, raises `HTTPException` and builds a `StreamingResponse`.
 - **The library carries API-only code.** `msm.services.get_public_api_settings` builds the
   API's settings response and nothing else calls it.

@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted (2026-12-13) and implemented for 6.5.0 in `msm.api.http.progress_stream`.
+Accepted (2026-12-13) and implemented for 6.5.0. Since 2026-12-29 the types and helpers
+ship in [`mainsequence-command-center`](https://github.com/mainsequence-sdk/command-center-sdk/tree/main/command-center-python)
+instead of `msm.api.http`. The decision is the same.
 
 This ADR was first proposed with a separate progress route read by a key. On 2026-12-13
 the owner chose the shape below instead: the action's own response is the stream. The
@@ -95,13 +97,14 @@ the outcome. It is not a failure, and it is not a reason to send the action agai
 it, the caller can read `GET /v1/operations/{operation_uid}` to learn how the action
 ended. It is optional. An action that records no operation leaves it null.
 
-### What ms-markets ships
+### What ships
 
-`msm.api.http` gains:
+`mainsequence_command_center` has:
 
 - `OperationProgress`, `ProgressStreamError` and `PROGRESS_STREAM_MEDIA_TYPE`;
-- for a connector: `accepts_progress_stream`, `progress_event`, `result_event`,
-  `error_event` and `progress_stream_response`;
+- for a connector: `accepts_progress_stream` and `progress_event`, and, in
+  `mainsequence_command_center.fastapi`, `result_event`, `error_event` and
+  `progress_stream_response`;
 - for a caller: `iter_progress_stream` and `ProgressStreamParser`, which raise
   `ProgressStreamEndedEarly` when the stream ends without its final event.
 
@@ -125,7 +128,7 @@ operation. That is the cost of having no key and no second route.
 
 ## Validation
 
-`tests/msm/api/test_progress_stream.py` covers:
+The package's own tests cover:
 
 1. `OperationProgress` refuses repeated step keys, two running steps, a `current_step`
    that is not the running step, and fields outside the contract.

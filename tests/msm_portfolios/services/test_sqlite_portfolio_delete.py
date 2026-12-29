@@ -16,7 +16,7 @@ import uuid
 
 import pytest
 import sqlalchemy as sa
-from metatables import TransferOutcomeUnknown
+from metatables import MetaTableImpact, TransferOutcomeUnknown
 from sqlalchemy.sql.util import find_tables
 
 from msm.models import PortfolioTable
@@ -174,16 +174,12 @@ def _serve_impact(monkeypatch, *sources: dict) -> None:
         "blockers": [],
     }
 
-    class _Impact:
-        def model_dump(self, mode="json"):
-            return payload
-
     class _PortfolioMetaTable:
         uid = PORTFOLIO_TABLE_UID
 
         def get_impact(self, *, action):
             assert action == "delete_rows"
-            return _Impact()
+            return MetaTableImpact.model_validate(payload)
 
     monkeypatch.setattr(PortfolioTable, "get_meta_table", classmethod(lambda cls: _PortfolioMetaTable()))
 

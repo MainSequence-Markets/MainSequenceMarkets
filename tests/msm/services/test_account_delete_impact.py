@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from msm.api.http import TableImpact
+from metatables import MetaTableImpact
+
 from msm.services import account_delete_impact
 from msm.services.table_impact import DeleteRowsImpact
 
@@ -17,8 +18,8 @@ def _node(node_id, *, namespaces=("mainsequence.markets",), node_type="meta_tabl
     }
 
 
-def _impact() -> TableImpact:
-    return TableImpact.model_validate(
+def _impact() -> MetaTableImpact:
+    return MetaTableImpact.model_validate(
         {
             "root_uid": "account",
             "action": "delete_rows",
@@ -65,7 +66,7 @@ def test_only_tables_outside_markets_are_reported(monkeypatch) -> None:
 
 
 def test_a_table_also_in_another_namespace_is_still_a_markets_table(monkeypatch) -> None:
-    impact = TableImpact.model_validate(
+    impact = MetaTableImpact.model_validate(
         {
             "root_uid": "account",
             "action": "delete_rows",

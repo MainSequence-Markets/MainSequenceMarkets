@@ -17,7 +17,7 @@ import uuid
 
 import pytest
 import sqlalchemy as sa
-from metatables import TransferOutcomeUnknown
+from metatables import MetaTableImpact, TransferOutcomeUnknown
 from sqlalchemy.sql.util import find_tables
 
 from msm.models import AccountTable
@@ -475,16 +475,12 @@ def test_the_impact_is_asked_once_per_table_and_reused(sqlite_markets, monkeypat
         "blockers": [],
     }
 
-    class _Impact:
-        def model_dump(self, mode="json"):
-            return payload
-
     class _AccountMetaTable:
         uid = ACCOUNT_TABLE_UID
 
         def get_impact(self, *, action):
             calls.append(action)
-            return _Impact()
+            return MetaTableImpact.model_validate(payload)
 
     monkeypatch.setattr(AccountTable, "get_meta_table", classmethod(lambda cls: _AccountMetaTable()))
     engine = sqlite_markets.engine

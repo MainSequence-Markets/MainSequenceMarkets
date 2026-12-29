@@ -15,7 +15,7 @@ for that in the same way:
 
 A sync that ran and failed is a ``failed`` operation carrying its ``error``.
 A refused request, such as an unknown account or an account that is not the
-caller's, is an HTTP error in the shared error contract (``ApiErrorResponse``),
+caller's, is an HTTP error (``mainsequence_command_center.ApiErrorResponse``),
 not an operation.
 
 A connector may also allocate the snapshot to the account's virtual funds in the same
@@ -27,12 +27,11 @@ from __future__ import annotations
 import datetime as dt
 from typing import Annotated, Any, Literal
 
+from mainsequence_command_center import HttpContractModel, ObservableOperation
 from pydantic import AfterValidator, ConfigDict, Field, ValidationInfo, model_validator
 
 from msm.api.accounts import AccountVirtualFundAllocationLine
 
-from ._base import HttpContractModel
-from .operations import ObservableOperation
 
 ACCOUNT_SYNC_ACTION = "account_sync"
 ACCOUNT_SYNC_PATH = "/v1/accounts/{account_uid}/actions/sync"

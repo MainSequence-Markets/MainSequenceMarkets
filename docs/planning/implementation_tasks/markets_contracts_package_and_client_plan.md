@@ -51,7 +51,7 @@ The split is complete when:
 | `msm.analytics.indices` contracts (`IndexFormulaDefinition`, `IndexFormulaInput`, `IndexFormulaSourceReference`) | contracts | Pure Pydantic plus the formula parser; no table access |
 | `msm.services.indices.contracts` (`IndexFormulaDetail`, `IndexDatasetState`, ...) | contracts | API response models; move under `msm.api.indices` or a new `msm.api.contracts.indices` |
 | `msm_portfolios.api.series` answers (`SeriesPublication`, `SeriesRows`, `SeriesBounds`, `SeriesDeletion`) | contracts | Answers of the published-series operations (ADR 0060) |
-| `msm.api.http` | contracts | Collection, discovery, bulk-action, tabular-frame, error and operation contracts; see "FastAPI in the contracts" |
+| `msm.api.http` | contracts | The account sync contract; needs `mainsequence-command-center`, which needs only Pydantic |
 | `msm.constants` | contracts | Static keys |
 | Storage layout contracts: column names, dtypes, index names of `PortfolioRebalanceStateTS`, `PortfolioCalendarEventsTS`, `PortfolioEventLedgerTS`, `IndexValuesTS` | contracts | As data (a frozen mapping per contract), not as SQLAlchemy tables; `contract_instances.py` keeps building tables from them |
 | `msm.models`, `msm.repositories`, `msm.bootstrap`, `msm_migrations`, `msm.time_index`, `msm_portfolios` (updaters, strategies, services), `msm_pricing`, `apps/v1`, `msm_cli` | `ms-markets` | Unchanged location |
@@ -147,13 +147,8 @@ Errors map from `msm.api.http.errors`: `404` to `None` on gets and
 
 ## FastAPI In The Contracts
 
-`msm.api.http.errors` and `msm.api.http.collections` import
-`fastapi.HTTPException`. A contracts package cannot require FastAPI, so the
-helpers that raise it (`api_http_error`, `bad_request`, `conflict`,
-`not_found`, `dependency_unavailable`, `resource_collection_response`'s
-error path) move to `msm.api.http.fastapi`, imported only by `apps/v1`, or
-take an `exception_cls` argument that defaults lazily. The Pydantic contracts
-themselves have no FastAPI dependency.
+Done (2026-12-29). The generic models and the helpers that raise `fastapi.HTTPException`
+ship in the Command Center's Python package, and nothing in `msm` imports FastAPI.
 
 ## Compatibility Promise
 
@@ -194,8 +189,8 @@ PyPI project and the ordering rule.
    with no behaviour change. Move `__table__` and `__required_tables__` into
    the registry that `msm.models` fills. Tests: every `msm.api` test passes
    with the registry bound; `_require_column` tests move to field names.
-2. Split FastAPI out of `msm.api.http` (`msm.api.http.fastapi`). Tests: the
-   contracts modules import without FastAPI installed.
+2. Done (2026-12-29): `msm.api.http` has only the account sync contract and does not
+   import FastAPI.
 3. Add the remaining create and update routes the remote backend needs, in
    the step 1 pattern (schema, service with `registry_write`, router,
    adapter registration, docs, tests).

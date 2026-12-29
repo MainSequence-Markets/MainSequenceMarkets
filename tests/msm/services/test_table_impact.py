@@ -5,7 +5,6 @@ from typing import Any
 import pytest
 from metatables import MetaTableImpact
 
-from msm.api.http import TableImpact
 from msm.services.table_impact import IMPACT_UNAVAILABLE_WARNING, delete_rows_impact
 
 GROUP = "6d3c1a52-0f0e-4f43-9c31-1f2a3b4c5d01"
@@ -90,7 +89,7 @@ def test_cascading_foreign_keys_become_preflight_warnings() -> None:
     result = delete_rows_impact(model)
 
     assert calls == ["delete_rows"]
-    assert result.impact == TableImpact.model_validate(impact)
+    assert result.impact == MetaTableImpact.model_validate(impact)
     # RESTRICT and update reads are in the impact graph but are not cascades.
     assert result.warnings == [
         "PortfolioGroupMembership rows that reference deleted PortfolioGroup rows "

@@ -2,7 +2,12 @@
 
 ## Status
 
-Accepted.
+Superseded (2026-12-29). The Command Center owns these contracts, and a backend that is not
+about markets had to install `ms-markets` to use them. They ship in the Command Center's own
+Python package, [`mainsequence-command-center`](https://github.com/mainsequence-sdk/command-center-sdk/tree/main/command-center-python).
+`msm.api.http` keeps only the account sync contract, which is about an `Account` and its
+`AccountHoldingsSet` ([Account Sync](../knowledge/msm/accounts/account_sync.md)). There are no
+re-exports.
 
 ## Context
 

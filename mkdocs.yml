@@ -41,6 +41,7 @@ nav:
           - Overview: knowledge/msm/accounts/index.md
           - Virtual Funds: knowledge/msm/accounts/virtual_funds.md
           - Sizing Targets And Allocating: knowledge/msm/accounts/sizing_and_allocation.md
+          - Account Sync: knowledge/msm/accounts/account_sync.md
       - Assets:
           - Overview: knowledge/msm/assets/index.md
           - Bond Assets: knowledge/msm/assets/bonds.md
@@ -80,7 +81,6 @@ nav:
           - Valuation Workflow: knowledge/msm_pricing/scenarios/valuation.md
       - Analytics: knowledge/msm_pricing/analytics.md
       - Runtime Resolution: knowledge/msm_pricing/runtime_resolution.md
-  - HTTP Toolkit: fast_api/v1/provider_adapter_toolkit.md
   - Architecture:
       - ADR: ADR/README.md
       - Pricing Package Refactor: ADR/0005-pricing-package-refactor.md

@@ -18,6 +18,8 @@ reference records.
 - [Sizing Targets And Allocating](sizing_and_allocation.md) is the step-by-step
   guide for a library or application that uses ms-markets: what your code sizes
   with its own prices and rules, and what ms-markets records and assigns.
+- [Account Sync](account_sync.md) is the contract a venue connector answers when an
+  application asks it to capture an account's holdings.
 
 ## What Is Stored Where
 

@@ -7,6 +7,34 @@ and this project follows versioned releases.
 
 ## [Unreleased]
 
+### Changed
+
+- **`msm.api.http` has only the account sync contract** (#183). The other models and helpers are
+  not about markets. They ship in the Command Center's Python package,
+  [`mainsequence-command-center`](https://github.com/mainsequence-sdk/command-center-sdk/tree/main/command-center-python),
+  which `ms-markets` now requires. There are no re-exports: an application that imports one of
+  them from `msm.api.http` changes the import when it upgrades.
+
+  | Was in `msm.api.http` | Import it from |
+  | --- | --- |
+  | The models, builders and constants of resource collections, discovery and bulk actions | `mainsequence_command_center` |
+  | `ApiErrorDetail`, `ApiErrorDetailWithInputs`, `ApiErrorResponse`, `ApiErrorWithInputsResponse`, `ApiInputError`, `ErrorCode`, `ErrorResponse` | `mainsequence_command_center` |
+  | `ObservableOperation`, `InMemoryOperationStore` and the other `Operation*` names | `mainsequence_command_center` |
+  | `accepts_progress_stream`, `progress_event`, `iter_progress_stream`, the `ProgressStream*` names and the event constants | `mainsequence_command_center` |
+  | `api_error`, `api_error_with_inputs`, `api_http_error`, `bad_request`, `not_found`, `conflict`, `dependency_unavailable` | `mainsequence_command_center.fastapi` |
+  | `resource_collection_response`, `result_event`, `error_event`, `progress_stream_response` | `mainsequence_command_center.fastapi` |
+  | `TableImpact`, `TableImpactNode`, `TableImpactEdge`, `TableImpactBlocker` | `metatables`, as `MetaTableImpact`, `MetaTableImpactNode`, `MetaTableImpactEdge`, `MetaTableImpactBlocker` |
+  | `CORE_TABULAR_FRAME_CONTRACT`, the `TabularFrame*` models, `build_tabular_field`, `build_tabular_frame` | Nowhere: the Command Center SDK no longer has `core.tabular_frame@v1`. An application that still answers it keeps its own models. |
+  | `BulkDeletePreflightResponse` | Nowhere: it was the Markets API's own answer, and the Markets API declares it. |
+
+  `api_http_error` answers `409` only for the exceptions passed in `conflict_types`. To keep the
+  answer for a platform conflict, pass
+  `conflict_types=(mainsequence.client.exceptions.ConflictError,)`.
+- The account and portfolio delete impacts are MetaTables' own `MetaTableImpact` (#183), with the
+  same fields.
+- `fastapi` is no longer a dependency of `ms-markets` (#183). An application that serves HTTP
+  declares it itself, or installs `mainsequence-command-center[fastapi]`.
+
 ### Fixed
 
 - **`AccountSyncOperation` accepts the answer of a sync that also allocated the holdings**

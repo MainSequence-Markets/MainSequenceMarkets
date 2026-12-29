@@ -22,12 +22,11 @@ Verify that the import package is available:
 
 ```python
 import msm
-from msm.api.http import ResourceCollection, build_resource_discovery_spec
 ```
 
-Provider FastAPI projects should use the installable
-[`msm.api.http`](fast_api/v1/provider_adapter_toolkit.md) boundary for shared
-collection, discovery, preflight, operation, and error behavior.
+A venue connector that syncs accounts shares the [account sync contract](knowledge/msm/accounts/account_sync.md)
+in `msm.api.http`. The Command Center collection, discovery, bulk-action, operation and error
+models come from [`mainsequence-command-center`](https://github.com/mainsequence-sdk/command-center-sdk/tree/main/command-center-python).
 
 Install ms-markets agent skills into a host CodeRepository only through the
 explicit CLI command:
