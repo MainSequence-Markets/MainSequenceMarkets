@@ -72,6 +72,7 @@ class _RequestedAsset:
 class _AccountState:
     row: dict[str, Any] | None
     holdings_set_uid: str | None
+    is_flat: bool
     holdings: dict[str, tuple[float | None, int, dt.datetime | None, Any]]
     holdings_complete: bool
 
@@ -82,7 +83,8 @@ def register_account(
 ) -> AccountRegistrationResult:
     """Register the account in ``request`` and write its holdings snapshot (ADR 0051).
 
-    ``request`` is an ``AccountRegistrationRequest`` or a mapping of one. Raises
+    ``request`` is an ``AccountRegistrationRequest`` or a mapping of one. An empty
+    ``positions`` list records that the account closed every position. Raises
     ``ValueError`` for an unknown or repeated position asset, ``AssetTypeConflictError``
     when an existing asset has another type and ``AccountHoldingsSnapshotExistsError``
     when different holdings exist at ``holdings_date`` and ``overwrite`` is false. Each
@@ -307,7 +309,9 @@ def _registration_state(
 
 def _account_state(rows: Sequence[Mapping[str, Any]], *, position_count: int) -> _AccountState:
     if not rows:
-        return _AccountState(row=None, holdings_set_uid=None, holdings={}, holdings_complete=True)
+        return _AccountState(
+            row=None, holdings_set_uid=None, is_flat=False, holdings={}, holdings_complete=True
+        )
     holdings = {
         str(row["holding_asset_identifier"]): (
             None if row.get("holding_quantity") is None else float(row["holding_quantity"]),
@@ -321,6 +325,7 @@ def _account_state(rows: Sequence[Mapping[str, Any]], *, position_count: int) ->
     return _AccountState(
         row=_account_row(rows[0]),
         holdings_set_uid=_string_or_none(rows[0].get("holdings_set_uid")),
+        is_flat=bool(rows[0].get("holdings_set_is_flat")),
         holdings=holdings,
         holdings_complete=len(holdings) <= position_count,
     )
@@ -424,8 +429,16 @@ def _same_holdings(
     positions: Sequence[HoldingPosition],
     holdings_date: dt.datetime,
 ) -> bool:
+    """Whether the stored snapshot is the requested one.
+
+    A set with no rows equals an empty request only when it is flat: otherwise its rows
+    were never written.
+    """
+
     if not state.holdings_complete or len(state.holdings) != len(positions):
         return False
+    if not positions:
+        return state.is_flat
     for position in positions:
         stored = state.holdings.get(position.asset_identifier)
         wanted = (position.quantity, position.direction, holdings_date, dict(position.extra_details))
@@ -535,7 +548,8 @@ def _result(
     written["asset_types"] = {"created": len(created_types)}
 
     chosen_assets = {item.uid: item for item in writes.assets}
-    created_assets = [row for row in answer if _uuid(row["asset_uid"]) in chosen_assets]
+    named_assets = [row for row in answer if row.get("asset_uid") is not None]
+    created_assets = [row for row in named_assets if _uuid(row["asset_uid"]) in chosen_assets]
     for row in created_assets:
         audit.append(
             AccountRegistrationWrite(
@@ -623,7 +637,7 @@ def _result(
     return AccountRegistrationResult(
         response=_response(
             account_row=account_row,
-            asset_uids={str(row["asset_identifier"]): row["asset_uid"] for row in answer},
+            asset_uids={str(row["asset_identifier"]): row["asset_uid"] for row in named_assets},
             holdings_set_uid=holdings_set_uid,
             holdings_date=writes.holdings_date,
             written=written,

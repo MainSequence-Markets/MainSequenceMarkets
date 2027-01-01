@@ -181,6 +181,7 @@ def test_history_keeps_initial_schema_and_appends_ledger_fix() -> None:
         "0038_every_portfolio_keeps_a_ledger.py",
         "0039_markets_index_values_per_cadence.py",
         "0040_virtual_fund_names_its_target_allocation.py",
+        "0041_holdings_set_records_a_close.py",
     ]
     revision = importlib.import_module(
         "msm_migrations.versions.mainsequence_markets.0018_initial_schema"
@@ -299,6 +300,11 @@ def test_history_keeps_initial_schema_and_appends_ledger_fix() -> None:
     )
     assert fund_allocation.revision == "0040"
     assert fund_allocation.down_revision == "0039"
+    flat_holdings = importlib.import_module(
+        "msm_migrations.versions.mainsequence_markets.0041_holdings_set_records_a_close"
+    )
+    assert flat_holdings.revision == "0041"
+    assert flat_holdings.down_revision == "0040"
 
 
 def test_migration_provider_filters_unrelated_tables() -> None:

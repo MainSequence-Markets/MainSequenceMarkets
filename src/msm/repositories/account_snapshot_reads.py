@@ -232,64 +232,51 @@ def read_account_with_stored_target_allocation(
     )
 
 
-def build_account_holdings_snapshot_operation(
-    context: MarketsRepositoryContext,
+def account_holdings_snapshots_select(
     *,
     account_uid: uuid.UUID | str,
     order: SnapshotOrder,
-    holdings_date: dt.datetime | None,
-    include_asset_detail: bool,
-    offset: int = 0,
-) -> MetaTableCompiledSQLOperation:
-    """One read: the account and its holdings at one time, with their asset references.
+    holdings_dates: Sequence[dt.datetime] | None = None,
+    snapshots: int | None = None,
+) -> Any:
+    """The holdings sets of an account that are snapshots: ``uid`` and ``time_index``.
 
-    The time is ``holdings_date``, else the account's latest (``order="desc"``) or
-    earliest holdings time. The statement answers no row when the account does not
-    exist, one row with null ``holding__`` columns when it holds nothing at that time,
-    and otherwise one row per holding.
+    This is the one definition of a holdings snapshot, and every read that picks or lists
+    sets starts from it. A set is a snapshot when it has rows, or when ``is_flat`` records
+    that the account holds nothing. Any other set is a write that has not finished. Its
+    rows decide first: a flat set that gets rows later is a snapshot of those rows.
+
+    They are those at ``holdings_dates``, or all of them, latest (``order="desc"``) or
+    earliest first, and at most ``snapshots``.
     """
 
-    if holdings_date is not None:
-        snapshot_time: Any = holdings_date
-    else:
-        times = aliased(AccountHoldingsStorage, name="holdings_times")
-        aggregate = func.max if order == "desc" else func.min
-        snapshot_time = (
-            select(aggregate(times.time_index))
-            .where(times.account_uid == account_uid)
-            .scalar_subquery()
+    direction = _direction(order)
+    rows = aliased(AccountHoldingsStorage, name="snapshot_rows")
+    # One row looked up per set. For an EXISTS under the OR, PostgreSQL may instead read
+    # every account's holdings into a hash table.
+    any_row = (
+        select(rows.time_index)
+        .where(
+            rows.account_uid == AccountHoldingsSetTable.account_uid,
+            rows.holdings_set_uid == AccountHoldingsSetTable.uid,
         )
-    columns = [AccountTable.uid.label("account_uid"), *_labelled(AccountHoldingsStorage, HOLDING)]
-    statement = (
-        select(*columns)
-        .select_from(AccountTable)
-        .outerjoin(
-            AccountHoldingsStorage,
-            and_(
-                AccountHoldingsStorage.account_uid == AccountTable.uid,
-                AccountHoldingsStorage.time_index == snapshot_time,
-            ),
-        )
-        .where(AccountTable.uid == account_uid)
+        .limit(1)
+        .scalar_subquery()
     )
-    key = (f"{HOLDING}asset_identifier",)
-    statement = page_select(statement, key=key, offset=offset)
-    if include_asset_detail:
-        statement = _with_asset_references(
-            statement,
-            AssetTable.unique_identifier == AccountHoldingsStorage.asset_identifier,
-            key=key,
-        )
-    return compile_page(statement, context=context)
-
-
-def read_account_holdings_snapshot(
-    context: MarketsRepositoryContext, **kwargs: Any
-) -> dict[str, Any]:
-    return read_every_row(
-        lambda offset: build_account_holdings_snapshot_operation(context, offset=offset, **kwargs),
-        context=context,
+    statement = select(
+        AccountHoldingsSetTable.uid.label("uid"),
+        AccountHoldingsSetTable.time_index.label("time_index"),
+    ).where(
+        AccountHoldingsSetTable.account_uid == account_uid,
+        or_(
+            AccountHoldingsSetTable.is_flat == true(),
+            any_row.is_not(None),
+        ),
     )
+    if holdings_dates is not None:
+        statement = statement.where(AccountHoldingsSetTable.time_index.in_(list(holdings_dates)))
+    # An account has one set at a time, so the time alone orders them.
+    return statement.order_by(direction(AccountHoldingsSetTable.time_index)).limit(snapshots)
 
 
 def build_account_holdings_set_operation(
@@ -301,30 +288,21 @@ def build_account_holdings_set_operation(
     include_asset_detail: bool,
     offset: int = 0,
 ) -> MetaTableCompiledSQLOperation:
-    """One read: the account, one of its holdings sets and that set's rows.
+    """One read: the account, one of its holdings snapshots and that snapshot's rows.
 
-    The set is the one at ``holdings_date``, else the latest (``order="desc"``) or the
-    earliest, ties broken by uid. The statement answers no row when the account does
-    not exist; one row with null ``holdings_set_uid`` when it has no such set; otherwise
-    one row per holding of the set (null ``holding__`` columns when it has none), with
-    its asset reference under ``include_asset_detail``.
+    The snapshot is the one at ``holdings_date``, else the latest (``order="desc"``) or the
+    earliest. The statement answers no row when the account does not exist; one row with
+    null ``holdings_set_uid`` when it has no such snapshot; otherwise one row per holding
+    (null ``holding__`` columns when the snapshot is flat), with its asset reference under
+    ``include_asset_detail``.
     """
 
-    direction = _direction(order)
-    candidates = select(
-        AccountHoldingsSetTable.uid.label("uid"),
-        AccountHoldingsSetTable.time_index.label("time_index"),
-    ).where(AccountHoldingsSetTable.account_uid == account_uid)
-    if holdings_date is not None:
-        candidates = candidates.where(AccountHoldingsSetTable.time_index == holdings_date)
-    holdings_set = (
-        candidates.order_by(
-            direction(AccountHoldingsSetTable.time_index),
-            direction(AccountHoldingsSetTable.uid),
-        )
-        .limit(1)
-        .subquery("holdings_set")
-    )
+    holdings_set = account_holdings_snapshots_select(
+        account_uid=account_uid,
+        order=order,
+        holdings_dates=None if holdings_date is None else [holdings_date],
+        snapshots=1,
+    ).subquery("holdings_set")
     columns = [
         AccountTable.uid.label("account_uid"),
         holdings_set.c.uid.label("holdings_set_uid"),
@@ -441,24 +419,32 @@ def build_account_holdings_snapshots_operation(
     """One read: the holdings rows of several of an account's snapshots, ordered by time.
 
     The snapshots are those at ``holdings_dates``, else the latest (``order="desc"``) or
-    earliest ``snapshots`` of them.
+    earliest ``snapshots`` of them. Each row has the columns of the holdings table; a flat
+    snapshot answers one row with its ``holdings_set_uid`` and ``time_index`` alone.
     """
 
-    direction = _direction(order)
-    if holdings_dates is not None:
-        wanted: Any = list(holdings_dates)
-    else:
-        times = aliased(AccountHoldingsStorage, name="holdings_times")
-        wanted = (
-            select(times.time_index)
-            .where(times.account_uid == account_uid)
-            .distinct()
-            .order_by(direction(times.time_index))
-            .limit(snapshots)
+    sets = account_holdings_snapshots_select(
+        account_uid=account_uid,
+        order=order,
+        holdings_dates=holdings_dates,
+        snapshots=None if holdings_dates is not None else snapshots,
+    ).subquery("holdings_sets")
+    of_the_set = {"holdings_set_uid": sets.c.uid, "time_index": sets.c.time_index}
+    statement = (
+        select(
+            *(
+                of_the_set[column.name].label(column.name) if column.name in of_the_set else column
+                for column in AccountHoldingsStorage.__table__.columns
+            )
         )
-    statement = select(*AccountHoldingsStorage.__table__.columns).where(
-        AccountHoldingsStorage.account_uid == account_uid,
-        AccountHoldingsStorage.time_index.in_(wanted),
+        .select_from(sets)
+        .outerjoin(
+            AccountHoldingsStorage,
+            and_(
+                AccountHoldingsStorage.account_uid == account_uid,
+                AccountHoldingsStorage.holdings_set_uid == sets.c.uid,
+            ),
+        )
     )
     key = ("-time_index" if order == "desc" else "time_index", "asset_identifier")
     return compile_page(page_select(statement, key=key, offset=offset), context=context)
@@ -627,10 +613,10 @@ __all__ = [
     "HOLDING",
     "PORTFOLIO",
     "TARGET",
+    "account_holdings_snapshots_select",
     "account_target_snapshot_select",
     "build_account_fund_holdings_operation",
     "build_account_holdings_set_operation",
-    "build_account_holdings_snapshot_operation",
     "build_account_holdings_snapshots_operation",
     "build_account_target_history_operation",
     "build_account_target_snapshot_operation",
@@ -638,7 +624,6 @@ __all__ = [
     "prefixed_columns",
     "read_account_fund_holdings",
     "read_account_holdings_set",
-    "read_account_holdings_snapshot",
     "read_account_holdings_snapshots",
     "read_account_target_history",
     "read_account_target_snapshot",

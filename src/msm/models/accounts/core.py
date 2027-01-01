@@ -3,7 +3,7 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 
-from sqlalchemy import DateTime, ForeignKey, Index, String
+from sqlalchemy import DateTime, ForeignKey, Index, String, false
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import JSON, Uuid
 
@@ -304,6 +304,19 @@ class AccountHoldingsSetTable(MarketsMetaTableMixin, MarketsBase):
             "description": (
                 "Optional TimeIndexMetaTable uid of the time-index table this holdings set "
                 "was produced from."
+            ),
+        },
+    )
+    is_flat: Mapped[bool] = mapped_column(
+        default=False,
+        server_default=false(),
+        nullable=False,
+        info={
+            "label": "Is Flat",
+            "description": (
+                "Whether a publication recorded that the account holds nothing at this time. "
+                "It tells a close from a set whose rows were never written, and says nothing "
+                "about a set that has rows."
             ),
         },
     )

@@ -8,7 +8,8 @@ that MetaTables runs in one transaction on PostgreSQL and SQLite (MetaTables ADR
 1. the missing asset types and assets, with ``ON CONFLICT DO NOTHING``;
 2. asset snapshot rows, with plain SQL at ``holdings_date``;
 3. the account, only when it is missing or differs;
-4. the holdings set, the removal of its rows on overwrite, and its new rows;
+4. the holdings set, flat when the request has no positions, the removal of its rows on
+   overwrite, and its new rows;
 5. a select that answers the account, every named asset and the holdings set.
 
 The holdings statements look the account uid up by ``unique_identifier`` inside each
@@ -121,7 +122,10 @@ class HoldingPosition:
 
 @dataclass(frozen=True)
 class HoldingsWrite:
-    """The holdings snapshot to write. ``holdings_set_uid`` is used only on insert."""
+    """The holdings snapshot to write, flat without positions.
+
+    ``holdings_set_uid`` is used only on insert.
+    """
 
     holdings_set_uid: uuid.UUID
     positions: tuple[HoldingPosition, ...]
@@ -220,6 +224,7 @@ def build_account_registration_state_operation(
         select(
             *AccountTable.__table__.columns,
             AccountHoldingsSetTable.uid.label("holdings_set_uid"),
+            AccountHoldingsSetTable.is_flat.label("holdings_set_is_flat"),
             AccountHoldingsStorage.asset_identifier.label("holding_asset_identifier"),
             AccountHoldingsStorage.quantity.label("holding_quantity"),
             AccountHoldingsStorage.direction.label("holding_direction"),
@@ -301,8 +306,6 @@ def account_registration_statements(
     by the ``holdings_set`` guard and the whole transaction rolls back.
     """
 
-    if not writes.asset_identifiers:
-        raise ValueError("An account registration names at least one asset.")
     params = _Params(
         account_identifier=writes.account_identifier,
         holdings_date=writes.holdings_date,
@@ -340,7 +343,7 @@ def build_register_account_operation(
     data_source_uid, dialect = resolve_markets_sql_target(context, dialect=dialect)
     return compile_markets_statements(
         account_registration_statements(writes, dialect=dialect),
-        context=with_max_rows(context, len(writes.asset_identifiers)),
+        context=with_max_rows(context, max(len(writes.asset_identifiers), 1)),
         operation="upsert",
         data_source_uid=data_source_uid,
         dialect=dialect,
@@ -420,20 +423,22 @@ def _holdings_statements(
     """Upsert the holdings set, remove its rows on overwrite, insert the new rows.
 
     As ``replace_account_holdings_snapshot``'s statement list, with the account uid looked
-    up by ``unique_identifier``. Without ``overwrite`` an existing set is not touched and
-    its guard refuses the transaction.
+    up by ``unique_identifier``. Without positions the set is flat and no row is inserted.
+    Without ``overwrite`` an existing set is not touched and its guard refuses the
+    transaction.
     """
 
     set_insert = dialect_insert(AccountHoldingsSetTable, dialect).values(
         uid=bindparam("holdings_set_uid", value=holdings.holdings_set_uid, type_=Uuid(as_uuid=True)),
         account_uid=params.account_uid(),
         time_index=params.date(),
+        is_flat=not holdings.positions,
     )
     conflict_keys = [AccountHoldingsSetTable.account_uid, AccountHoldingsSetTable.time_index]
     set_statement = (
         set_insert.on_conflict_do_update(
             index_elements=conflict_keys,
-            set_={"time_index": set_insert.excluded.time_index},
+            set_={"is_flat": set_insert.excluded.is_flat},
         )
         if holdings.overwrite
         else set_insert.on_conflict_do_nothing(index_elements=conflict_keys)
@@ -451,6 +456,8 @@ def _holdings_statements(
                 AccountHoldingsStorage.holdings_set_uid == params.holdings_set_uid()
             )
         )
+    if not holdings.positions:
+        return statements
 
     input_rows = _input_rows(holdings.positions, dialect=dialect)
     statements.append(
@@ -518,7 +525,10 @@ def _input_rows(
 
 
 def _answer(asset_identifiers: Sequence[str], *, params: _Params) -> Any:
-    """The account row and every named asset, one row per asset, with the holdings set."""
+    """The account row and every named asset, one row per asset, with the holdings set.
+
+    Without named assets it is one row, with null asset columns.
+    """
 
     asset_type_uid = (
         select(AssetTypeTable.uid)
@@ -541,9 +551,9 @@ def _answer(asset_identifiers: Sequence[str], *, params: _Params) -> Any:
             params.holdings_set_uid().label("holdings_set_uid"),
             holdings_row_count.label("holdings_row_count"),
         )
-        .select_from(AssetTable)
-        .join(AccountTable, AccountTable.unique_identifier == params.account_identifier())
-        .where(AssetTable.unique_identifier.in_(list(asset_identifiers)))
+        .select_from(AccountTable)
+        .outerjoin(AssetTable, AssetTable.unique_identifier.in_(list(asset_identifiers)))
+        .where(AccountTable.unique_identifier == params.account_identifier())
         .order_by(AssetTable.unique_identifier)
     )
 

@@ -213,7 +213,8 @@ class MarketsClient:
         the holdings, in one transaction (ADR 0051). A repeat with the same positions at
         the same ``holdings_date`` writes nothing and succeeds. Different holdings raise
         ``MarketsConflictError`` unless ``overwrite`` is true, as does an existing asset of
-        another type; nothing is written then.
+        another type; nothing is written then. An empty ``positions`` list records that the
+        account closed every position.
         """
 
         if request is not None and fields:

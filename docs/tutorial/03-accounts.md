@@ -90,6 +90,21 @@ Use this workflow when publishing and inspecting account positions:
    `error_on_last_update, holdings_frame = holdings_node.run(...)`.
 8. Pass only `holdings_frame` to `Account.pretty_print_positions(...)`.
 
+The holdings set is stored before its rows. Until the rows are written it is not a
+snapshot, and the snapshot reads skip it. To write a set and its rows in one call, use
+`AccountHoldingsSnapshots.publish(...)`. It is also how to record that the account closed
+every position, with an empty list:
+
+```python
+from msm.api.accounts import AccountHoldingsSnapshots
+
+AccountHoldingsSnapshots.publish(
+    account_uid=account.uid,
+    holdings_date="2026-05-26T00:00:00Z",
+    positions=[],
+)
+```
+
 ## Holdings and target positions
 
 ```python

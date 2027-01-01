@@ -214,6 +214,12 @@ published = AssetSnapshots.publish(
 current = AssetSnapshots.latest(tickers=["ACME"])
 ```
 
+An empty `positions` list records that the account closed every position. `get` and
+`get_many` answer that flat snapshot with its `holdings_set_uid`, its `holdings_date` and an
+empty `holdings` list. Without `overwrite=True`, a time that already has a holdings set is
+refused. `positions` is always required, and an account that still holds cash sends it as a
+position. `register_account` takes an empty list the same way.
+
 `AssetSnapshots.publish` writes only the rows that change their asset's
 snapshot at their `time_index` and returns an `AssetSnapshotPublication`
 (`written`, `skipped`). Republishing an unchanged asset writes nothing, and a

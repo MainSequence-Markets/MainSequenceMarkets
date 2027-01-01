@@ -21,7 +21,7 @@ from msm.repositories.account_snapshot_reads import (
     ASSET_REFERENCE,
     HOLDING,
     prefixed_columns,
-    read_account_holdings_snapshot,
+    read_account_holdings_set,
     read_account_holdings_snapshots,
 )
 
@@ -189,9 +189,10 @@ def get_account_holdings_snapshot_response(
 ) -> dict[str, Any] | None:
     """One holdings snapshot of an account; ``None`` when the account does not exist.
 
-    One read: the account with its holdings at ``holdings_date``, else at its latest
-    (or, with ``order="asc"``, earliest) holdings time, and with
-    ``include_asset_detail`` each holding's asset and latest snapshot.
+    One read: the account with its snapshot at ``holdings_date``, else its latest (or,
+    with ``order="asc"``, earliest) one, and with ``include_asset_detail`` each holding's
+    asset and latest snapshot. A flat snapshot has its set and time and no holdings; its
+    set and time are ``None`` when the account has no such snapshot.
     """
 
     normalized_order = str(order).lower()
@@ -201,7 +202,7 @@ def get_account_holdings_snapshot_response(
         raise ValueError("limit must be greater than or equal to 1.")
 
     rows = operation_result_rows(
-        read_account_holdings_snapshot(
+        read_account_holdings_set(
             context,
             account_uid=account_uid,
             order=normalized_order,
@@ -212,13 +213,9 @@ def get_account_holdings_snapshot_response(
     if not rows:
         return None
 
-    resolved_account_uid = str(rows[0]["account_uid"])
     snapshot_rows = [
         prefixed_columns(row, HOLDING) for row in rows if row.get(f"{HOLDING}time_index")
     ]
-    if not snapshot_rows:
-        return _empty_account_holdings_snapshot(account_uid=resolved_account_uid)
-
     asset_references = (
         _asset_snapshot_references(
             {
@@ -232,7 +229,8 @@ def get_account_holdings_snapshot_response(
         else {}
     )
     return _build_account_holdings_snapshot(
-        account_uid=resolved_account_uid,
+        holdings_set_uid=rows[0].get("holdings_set_uid"),
+        holdings_date=rows[0].get("holdings_set_time"),
         rows=snapshot_rows,
         asset_references=asset_references,
         include_asset_detail=include_asset_detail,
@@ -267,10 +265,13 @@ def add_account_holdings_snapshot_response(
 ) -> dict[str, Any] | None:
     """Write one holdings snapshot and answer with it; ``None`` when the account does not exist.
 
+    An empty ``positions`` list records that the account closed every position: a flat
+    snapshot, with a holdings set and no rows.
+
     Three MetaTables operations whatever the number of positions: read the
-    account, read every position's asset, and write. The write returns the rows
-    it inserted, so the answer is the snapshot that
-    ``get_account_holdings_snapshot_response`` reads at ``holdings_date``
+    account, read every position's asset, and write; a flat snapshot reads no asset. The
+    write returns the rows it inserted, or a flat snapshot's set, so the answer is the
+    snapshot that ``get_account_holdings_snapshot_response`` reads at ``holdings_date``
     without reading it back.
     """
 
@@ -286,13 +287,15 @@ def add_account_holdings_snapshot_response(
         holdings_date=normalized_holdings_date,
     )
     candidate_holdings_set_uid = str(uuid.uuid4())
-    holdings_frame = _build_account_holdings_frame(
-        holdings_date=normalized_holdings_date,
-        account_uid=resolved_account_uid,
-        holdings_set_uid=candidate_holdings_set_uid,
-        positions=normalized_positions,
-    )
-    write_positions = _account_holdings_frame_operation_rows(holdings_frame)
+    write_positions = []
+    if normalized_positions:
+        holdings_frame = _build_account_holdings_frame(
+            holdings_date=normalized_holdings_date,
+            account_uid=resolved_account_uid,
+            holdings_set_uid=candidate_holdings_set_uid,
+            positions=normalized_positions,
+        )
+        write_positions = _account_holdings_frame_operation_rows(holdings_frame)
     write_result = account_repository.replace_account_holdings_snapshot(
         context,
         holdings_set_uid=candidate_holdings_set_uid,
@@ -309,7 +312,7 @@ def add_account_holdings_snapshot_response(
                 f"account_uid={resolved_account_uid!r} and holdings_date="
                 f"{normalized_holdings_date.isoformat()}."
             )
-        raise RuntimeError("Account holdings replacement did not insert any rows.")
+        raise RuntimeError("Account holdings replacement did not write its holdings set.")
     if len(written_rows) < len(write_positions):
         # A write returns at most an operation's row cap of the rows it inserted.
         with answering_a_write():
@@ -322,8 +325,9 @@ def add_account_holdings_snapshot_response(
             )
 
     return _build_account_holdings_snapshot(
-        account_uid=resolved_account_uid,
-        rows=written_rows,
+        holdings_set_uid=written_rows[0].get("holdings_set_uid"),
+        holdings_date=written_rows[0].get("time_index"),
+        rows=_position_rows(written_rows),
         asset_references=(
             _asset_snapshot_references(asset_details, details_by_identifier=asset_details)
             if include_asset_detail
@@ -448,7 +452,7 @@ def get_account_holdings_snapshots_response(
 
     ``holdings_dates`` selects those snapshots, in that order, skipping dates
     without one; otherwise the latest (``order="desc"``) or earliest ``limit``
-    snapshots are returned.
+    snapshots are returned, flat ones included.
     """
 
     if limit < 1:
@@ -483,7 +487,7 @@ def get_account_holdings_snapshots_response(
         times = [value for value in dict.fromkeys(wanted) if value in rows_by_time]
     else:
         times = sorted(rows_by_time, reverse=str(order).lower() == "desc")[:limit]
-    selected = [row for value in times for row in rows_by_time[value]]
+    selected = [row for value in times for row in _position_rows(rows_by_time[value])]
     asset_references = (
         _asset_snapshot_references_by_unique_identifier(context, rows=selected)
         if include_asset_detail and selected
@@ -491,8 +495,9 @@ def get_account_holdings_snapshots_response(
     )
     return [
         _build_account_holdings_snapshot(
-            account_uid=resolved_account_uid,
-            rows=rows_by_time[value],
+            holdings_set_uid=rows_by_time[value][0].get("holdings_set_uid"),
+            holdings_date=value,
+            rows=_position_rows(rows_by_time[value]),
             asset_references=asset_references,
             include_asset_detail=include_asset_detail,
         )
@@ -652,15 +657,20 @@ def _account_holdings_frame_operation_rows(frame: Any) -> list[dict[str, Any]]:
     return rows
 
 
+def _position_rows(rows: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """The rows that are positions: a flat snapshot answers one row that names no asset."""
+
+    return [row for row in rows if row.get("asset_identifier") not in (None, "")]
+
+
 def _build_account_holdings_snapshot(
     *,
-    account_uid: str,
+    holdings_set_uid: Any,
+    holdings_date: Any,
     rows: Sequence[Mapping[str, Any]],
     asset_references: Mapping[str, dict[str, Any]],
     include_asset_detail: bool,
 ) -> dict[str, Any]:
-    first_row = rows[0]
-    holdings_date = _datetime_or_none(first_row.get("time_index"))
     holdings = [
         _build_account_holding_row(
             row=row,
@@ -670,8 +680,8 @@ def _build_account_holdings_snapshot(
         for row in sorted(rows, key=lambda row: str(row.get("asset_identifier", "")).lower())
     ]
     return {
-        "holdings_set_uid": _string_or_none(first_row.get("holdings_set_uid")),
-        "holdings_date": holdings_date,
+        "holdings_set_uid": _string_or_none(holdings_set_uid),
+        "holdings_date": _datetime_or_none(holdings_date),
         "holdings": holdings,
     }
 
@@ -695,14 +705,6 @@ def _build_account_holding_row(
         "missing_price": True,
         "target_trade_time": _datetime_or_none(row.get("target_trade_time")),
         "extra_details": _mapping_or_empty(row.get("extra_details")),
-    }
-
-
-def _empty_account_holdings_snapshot(*, account_uid: str | None) -> dict[str, Any]:
-    return {
-        "holdings_set_uid": None,
-        "holdings_date": None,
-        "holdings": [],
     }
 
 

@@ -62,6 +62,7 @@ from .base import (
     resolve_markets_sql_target,
     with_max_rows,
 )
+from .asset_registration import dialect_insert
 from .complete_reads import answering_a_write, page_context, whole_page
 from .write_inputs import input_rows as write_input_rows
 from .crud import (
@@ -754,18 +755,20 @@ def build_replace_account_holdings_snapshot_operation(
 ) -> MarketsCompiledWrite:
     """Write one account holdings snapshot atomically.
 
-    On PostgreSQL this is one statement. SQLite accepts only `SELECT` inside
-    `WITH`, so there the same steps run as a statement list in one transaction
+    With positions this is one statement on PostgreSQL. SQLite accepts only `SELECT`
+    inside `WITH`, so there the same steps run as a statement list in one transaction
     (MetaTables ADR 0026). Either way the write returns the inserted rows, and
-    nothing when the snapshot exists and `overwrite` is false.
-    """
+    nothing when a holdings set exists at that time and `overwrite` is false.
 
-    if not positions:
-        raise ValueError("Account holdings snapshot replacement requires positions.")
+    Without positions the snapshot is flat: the set's `is_flat` is true, it has no rows,
+    and the write returns its `holdings_set_uid` and `time_index`. That is a statement
+    list on PostgreSQL too. Its delete runs once the set is locked, so it also removes
+    the rows of an overwrite that committed while this one waited.
+    """
 
     normalized_holdings_date = _utc_timestamp(holdings_date, field_name="holdings_date")
     data_source_uid, dialect = resolve_markets_sql_target(context, dialect=dialect)
-    if dialect == "sqlite":
+    if dialect == "sqlite" or not positions:
         return compile_markets_statements(
             _holdings_snapshot_statement_list(
                 holdings_set_uid=holdings_set_uid,
@@ -773,6 +776,7 @@ def build_replace_account_holdings_snapshot_operation(
                 holdings_date=normalized_holdings_date,
                 positions=positions,
                 overwrite=overwrite,
+                dialect=dialect,
             ),
             context=context,
             operation="upsert",
@@ -802,22 +806,14 @@ def build_replace_account_holdings_snapshot_operation(
             uid=cast(holdings_set_uid_param, Uuid(as_uuid=True)),
             account_uid=cast(account_uid_param, Uuid(as_uuid=True)),
             time_index=cast(holdings_date_param, DateTime(timezone=True)),
+            is_flat=false(),
         )
         .on_conflict_do_update(
             index_elements=[
                 AccountHoldingsSetTable.account_uid,
                 AccountHoldingsSetTable.time_index,
             ],
-            set_={
-                "time_index": cast(
-                    bindparam(
-                        "holdings_date",
-                        value=normalized_holdings_date,
-                        type_=DateTime(timezone=True),
-                    ),
-                    DateTime(timezone=True),
-                )
-            },
+            set_={"is_flat": false()},
             where=overwrite_param,
         )
         .returning(AccountHoldingsSetTable.uid)
@@ -898,12 +894,14 @@ def _holdings_snapshot_statement_list(
     holdings_date: dt.datetime,
     positions: Sequence[Mapping[str, Any]],
     overwrite: bool,
+    dialect: MetaTableCompiledSQLDialect,
 ) -> list[GuardedStatement | Any]:
     """The holdings snapshot write as ordered statements for one transaction.
 
     Upsert the holdings set, refused by the `holdings_set` guard when it exists
     and `overwrite` is false; with `overwrite`, delete its rows; insert the new
-    rows. Later statements find the set by its key. Values bind without casts:
+    rows. Without positions it marks the set flat, and ends by answering the set
+    instead. Later statements find the set by its key. Values bind without casts:
     SQLite casts `DATETIME` and `JSON` to numbers.
     """
 
@@ -926,17 +924,18 @@ def _holdings_snapshot_statement_list(
             .scalar_subquery()
         )
 
-    holdings_set_insert = sqlite_insert(AccountHoldingsSetTable).values(
+    holdings_set_insert = dialect_insert(AccountHoldingsSetTable, dialect).values(
         uid=bindparam(
             "holdings_set_uid", value=uuid.UUID(str(holdings_set_uid)), type_=Uuid(as_uuid=True)
         ),
         account_uid=account_param(),
         time_index=holdings_date_param(),
+        is_flat=bindparam("is_flat", value=not positions, type_=Boolean()),
     )
     upsert_holdings_set = GuardedStatement(
         holdings_set_insert.on_conflict_do_update(
             index_elements=[AccountHoldingsSetTable.account_uid, AccountHoldingsSetTable.time_index],
-            set_={"time_index": holdings_set_insert.excluded.time_index},
+            set_={"is_flat": holdings_set_insert.excluded.is_flat},
             where=overwrite_param(),
         ).returning(AccountHoldingsSetTable.uid),
         expect_rows=1,
@@ -947,6 +946,16 @@ def _holdings_snapshot_statement_list(
         .where(overwrite_param())
         .where(AccountHoldingsStorage.holdings_set_uid == holdings_set_lookup())
     )
+    if not positions:
+        answer = (
+            select(
+                AccountHoldingsSetTable.uid.label("holdings_set_uid"),
+                AccountHoldingsSetTable.time_index,
+            )
+            .where(AccountHoldingsSetTable.account_uid == account_param())
+            .where(AccountHoldingsSetTable.time_index == holdings_date_param())
+        )
+        return [upsert_holdings_set, remove_rows, answer]
 
     input_rows = (
         values(

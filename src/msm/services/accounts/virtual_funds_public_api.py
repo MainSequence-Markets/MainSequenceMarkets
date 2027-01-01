@@ -249,8 +249,11 @@ def get_account_holdings_by_fund_response(
 ) -> dict[str, Any] | None:
     """An account's holdings set split by virtual fund; ``None`` when the account does not exist.
 
-    Two reads: the account with its holdings set at ``holdings_date`` (else its latest,
-    or earliest with ``order="asc"``) and that set's rows; then the account's virtual
+    The holdings set is the one ``get_account_holdings_snapshot_response`` answers, a flat
+    one included.
+
+    Two reads: the account with its snapshot at ``holdings_date`` (else its latest, or
+    earliest with ``order="asc"``) and that snapshot's rows; then the account's virtual
     funds with what each holds from that set. ``include_asset_detail`` adds each row's
     asset and latest snapshot to both.
     """

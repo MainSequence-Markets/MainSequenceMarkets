@@ -7,6 +7,19 @@ and this project follows versioned releases.
 
 ## [Unreleased]
 
+### Added
+
+- **An account that closed every position has a flat snapshot** (#185).
+  `AccountHoldingsSnapshots.publish` and account registration accept an empty `positions` list and
+  store the holdings set with the new `AccountHoldingsSet.is_flat`. `positions` stays required.
+  - `get`, `get_many` and the holdings by fund answer a flat snapshot with its set UID, its time and
+    no holdings, and agree on the latest snapshot. Flat snapshots count in `limit`.
+  - With `overwrite=True`, an empty list replaces the positions stored at that time, and positions
+    replace a flat snapshot. The set keeps its UID.
+  - Migration `0041` adds the column, false on every stored set. Apply it before running this
+    release. A close already stored as a set without rows counts as unfinished until it is published
+    again with an empty list and `overwrite=True`.
+
 ### Changed
 
 - **Breaking change**. The `msm.api.http` package has been removed. Install
@@ -41,6 +54,9 @@ and this project follows versioned releases.
 
 ### Fixed
 
+- **A holdings set whose rows were never written is no longer read as an empty account** (#185). The
+  holdings by fund answered such a set as the latest one, while the snapshot reads skipped it. Now
+  all of them skip it, and a virtual fund allocation at its time is refused as not found.
 - **`AccountSyncOperation` accepts the answer of a sync that also allocated the holdings**
   (#182, now delivered by `ms-markets-connectors`). A connector that allocates the synced holdings to the account's virtual funds
   answers four more fields. `AccountSyncResult` refused them, so a caller got a validation

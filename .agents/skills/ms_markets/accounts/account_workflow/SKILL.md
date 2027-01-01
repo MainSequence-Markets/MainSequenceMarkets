@@ -100,6 +100,12 @@ Rules:
 - `AccountHoldingsStorage.holdings_set_uid` must reference a real
   `AccountHoldingsSet` row. Do not invent anonymous holdings set UUIDs inside
   examples.
+- To record that an account closed every position, pass `positions=[]` to
+  `AccountHoldingsSnapshots.publish(...)` or to an account registration. That stores a flat
+  snapshot: a set with `is_flat` true and no rows, which the snapshot reads answer with its
+  UID, its time and no holdings. Never write zero-quantity positions. A set with no rows and
+  `is_flat` false is a write that has not finished, and no read reports it as a close.
+  An account that holds cash is not flat: send the cash as a position.
 - `VirtualFundTable`, `VirtualFundHoldingsSetTable`, and
   `VirtualFundHoldingsStorage` are core `msm` account-allocation state, not
   `msm_portfolios` state.

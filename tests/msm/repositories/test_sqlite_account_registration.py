@@ -12,6 +12,7 @@ import json
 import uuid
 
 import pytest
+from pydantic import ValidationError
 
 from metatables import MetaTable
 from msm.repositories.account_registration import (
@@ -229,6 +230,108 @@ def test_different_holdings_with_overwrite_replace_the_rows_of_the_same_set(sqli
     assert replaced.response["written"]["holdings_sets"] == {"created": 0, "changed": 1}
     assert replaced.response["written"]["holdings"] == {"created": 1, "changed": 0}
     assert [(write.resource, write.action) for write in replaced.writes] == [("account-holdings", "replace")]
+
+
+def _sets(engine):
+    return _rows(
+        engine,
+        "SELECT uid, time_index, is_flat FROM ms_markets__accountholdingsset ORDER BY time_index",
+    )
+
+
+def test_an_empty_list_records_a_close_and_its_repeat_writes_nothing(
+    sqlite_markets, monkeypatch
+) -> None:
+    engine = sqlite_markets.engine
+    register_account(sqlite_markets.context, _request())
+    operations = _record_operations(monkeypatch)
+    close = _request(holdings_date=DAY_2, positions=[])
+
+    closed = register_account(sqlite_markets.context, close)
+    repeat = register_account(sqlite_markets.context, close)
+
+    assert operations == ["read", "transaction", "read"]
+    assert closed.response["written"]["holdings_sets"] == {"created": 1, "changed": 0}
+    assert closed.response["written"]["holdings"] == {"created": 0, "changed": 0}
+    assert [(write.resource, write.action) for write in closed.writes] == [
+        ("account-holdings", "add")
+    ]
+    assert repeat.writes == ()
+    assert repeat.response["holdings_set_uid"] == closed.response["holdings_set_uid"]
+    assert [(row["time_index"], row["is_flat"]) for row in _sets(engine)] == [
+        (STORED_DAY_1, 0),
+        (STORED_DAY_2, 1),
+    ]
+    assert {row["time_index"] for row in _holdings(engine)} == {STORED_DAY_1}
+
+
+def test_a_first_registration_may_be_a_close_that_names_no_asset(sqlite_markets) -> None:
+    request = _request(assets=[], cash_currency=None, positions=[])
+
+    created = register_account(sqlite_markets.context, request)
+    repeat = register_account(sqlite_markets.context, request)
+
+    assert created.response["asset_uids"] == repeat.response["asset_uids"] == {}
+    assert created.response["written"]["accounts"] == {"created": 1, "changed": 0}
+    assert created.response["written"]["assets"] == {"created": 0, "changed": 0}
+    assert repeat.writes == ()
+    assert repeat.response["holdings_set_uid"] == created.response["holdings_set_uid"]
+    assert [row["is_flat"] for row in _sets(sqlite_markets.engine)] == [1]
+
+
+def test_an_empty_list_does_not_match_a_set_whose_rows_were_never_written(sqlite_markets) -> None:
+    engine = sqlite_markets.engine
+    account = register_account(sqlite_markets.context, _request()).response["account"]["uid"]
+    unfinished = _insert(
+        engine,
+        "ms_markets__accountholdingsset",
+        uid=uuid.uuid4().hex,
+        account_uid=uuid.UUID(str(account)).hex,
+        time_index=DAY_2,
+    )
+
+    with pytest.raises(AccountHoldingsSnapshotExistsError):
+        register_account(sqlite_markets.context, _request(holdings_date=DAY_2, positions=[]))
+    assert [row["is_flat"] for row in _sets(engine)] == [0, 0]
+
+    closed = register_account(
+        sqlite_markets.context, _request(holdings_date=DAY_2, positions=[], overwrite=True)
+    )
+
+    assert uuid.UUID(closed.response["holdings_set_uid"]).hex == unfinished["uid"]
+    assert closed.response["written"]["holdings_sets"] == {"created": 0, "changed": 1}
+    assert [row["is_flat"] for row in _sets(engine)] == [0, 1]
+
+
+def test_an_overwrite_closes_and_reopens_the_same_set(sqlite_markets) -> None:
+    engine = sqlite_markets.engine
+    opened = register_account(sqlite_markets.context, _request())
+
+    with pytest.raises(AccountHoldingsSnapshotExistsError):
+        register_account(sqlite_markets.context, _request(positions=[]))
+    closed = register_account(sqlite_markets.context, _request(positions=[], overwrite=True))
+
+    assert _holdings(engine) == []
+    assert [row["is_flat"] for row in _sets(engine)] == [1]
+
+    with pytest.raises(AccountHoldingsSnapshotExistsError):
+        register_account(sqlite_markets.context, _request())
+    reopened = register_account(sqlite_markets.context, _request(overwrite=True))
+
+    assert len(_holdings(engine)) == 3
+    assert [row["is_flat"] for row in _sets(engine)] == [0]
+    assert {answer.response["holdings_set_uid"] for answer in (opened, closed, reopened)} == {
+        opened.response["holdings_set_uid"]
+    }
+
+
+def test_a_registration_without_positions_is_refused(sqlite_markets) -> None:
+    request = _request()
+    del request["positions"]
+
+    with pytest.raises(ValidationError, match="positions\n  Field required"):
+        register_account(sqlite_markets.context, request)
+    assert _count(sqlite_markets.engine, "ms_markets__account") == 0
 
 
 def test_a_changed_account_field_updates_only_the_account(sqlite_markets) -> None:
