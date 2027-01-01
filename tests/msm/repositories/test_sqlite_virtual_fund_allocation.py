@@ -584,7 +584,7 @@ def test_the_postgresql_writes_compile_with_the_funds_and_the_lines(
         limits = None
 
     account, portfolio, allocation = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
-    target_sql = build_replace_account_target_positions_snapshot_operation(
+    target_write = build_replace_account_target_positions_snapshot_operation(
         FakeContext(),
         account_allocation_model_uid=uuid.uuid4(),
         account_target_allocation_uid=allocation,
@@ -610,11 +610,11 @@ def test_the_postgresql_writes_compile_with_the_funds_and_the_lines(
                 "target_portfolio_uid": str(portfolio),
             }
         ],
-    ).statement.sql
-    assert "created_virtual_funds AS" in target_sql
-    assert FUND_INSERT in target_sql
-    assert "ON CONFLICT (unique_identifier) DO NOTHING" in target_sql
-    assert "JOIN position_set ON true JOIN account_target_allocation ON true" in target_sql
+    )
+    (fund_sql,) = (item.sql for item in target_write.statements if FUND_INSERT in item.sql)
+    assert "ON CONFLICT (unique_identifier) DO NOTHING" in fund_sql
+    assert "JOIN ms_markets__accounttargetallocation ON" in fund_sql
+    assert "FOR SHARE" in target_write.statements[0].sql
 
     fund = {
         "unique_identifier": "account-virtual-fund-x",

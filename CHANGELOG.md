@@ -67,6 +67,10 @@ and this project follows versioned releases.
   trading calendar link are written together or not at all, for `Asset`, `CurrencySpot`, `Bond`
   and `Future`. Before, an unknown calendar or a failed write left an asset without its details or
   its calendar. A failed update now keeps the previous details and calendar.
+- **Two overwrites of one account snapshot at the same time no longer keep the rows of both** (#188).
+  On PostgreSQL, a holdings or target snapshot overwritten twice at once could store both sets of
+  rows, fail with a unique-key error, or keep the rows of a target that was cleared. The write that
+  finishes last now replaces the other.
 - **A holdings set whose rows were never written is no longer read as an empty account** (#185). The
   holdings by fund answered such a set as the latest one, while the snapshot reads skipped it. Now
   all of them skip it, and a virtual fund allocation at its time is refused as not found.

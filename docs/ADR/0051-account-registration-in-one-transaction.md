@@ -145,9 +145,9 @@ written. Each statement is included only when it has something to write:
    the request's fields. The account's other columns are not touched.
 5. **Holdings.** The holdings set, the removal of its rows when `overwrite` is true, and the
    new rows. The set is flat, and has no rows, when the request has no positions (decision 8).
-   These are the statements `replace_account_holdings_snapshot` sends on SQLite,
-   with the account uid looked up as in decision 5. They are left out when the stored
-   holdings at `holdings_date` equal the request (decision 8).
+   These are the statements `replace_account_holdings_snapshot` sends, with the account uid
+   looked up as in decision 5. They are left out when the stored holdings at `holdings_date`
+   equal the request (decision 8).
 6. **Answer.** A final select returns the account row, the uid of every asset the request
    names and the holdings set uid. It also counts the rows this transaction created, found by
    the uids the route chose. A statement list returns only its last statement's rows.

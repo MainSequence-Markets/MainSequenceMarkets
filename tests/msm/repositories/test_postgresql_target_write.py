@@ -1,8 +1,7 @@
-"""The target write's transaction on PostgreSQL: a guarded statement, then its read.
+"""The target write's transaction on PostgreSQL: its guards, its locks and its size.
 
 Set ``MS_MARKETS_REGISTRATION_TEST_POSTGRES_URL`` to run these tests; they are skipped
-otherwise. SQLite writes the target as a list of statements, so only PostgreSQL runs this
-guard, and only its locks say which tables MetaTables rebuilds statistics for.
+otherwise. Only PostgreSQL's locks say which tables MetaTables rebuilds statistics for.
 """
 
 from __future__ import annotations
@@ -144,12 +143,13 @@ def _admitted_by_metatables(monkeypatch) -> list[int]:
     import json
 
     from metatables.api.app.routes.table_sql import CompiledOperation, CompiledTransaction
+    from metatables.models.base import _payload_json
 
     sizes: list[int] = []
     operation, transaction = MetaTable.execute_operation, MetaTable.execute_transaction
 
     def admitted(model, value):
-        body = value.model_dump(mode="json", by_alias=True, exclude_none=True)
+        body = _payload_json(value)  # what the client sends
         model.model_validate(body)  # refuses a statement over 1,000,000 characters
         sizes.append(len(json.dumps(body, separators=(",", ":")).encode()))
         assert sizes[-1] <= 12_100_000

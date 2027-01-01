@@ -8,15 +8,23 @@ after it counts them per portfolio: SQL that SQLite compiles differently.
 
 from __future__ import annotations
 
+import contextvars
 import datetime as dt
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 import sqlalchemy as sa
 
+from metatables import MetaTable
 from msm.models import AccountTable
 from msm.repositories.accounts import replace_account_target_positions_snapshot
-from msm.services import bulk_retire_portfolio_records
+from msm.services import (
+    add_account_target_positions_snapshot_response,
+    bulk_retire_portfolio_records,
+)
+from msm.services.portfolio_lifecycle import PortfolioRetiredError
+from tests.support.postgresql_markets import _scalar_rows, left_open, wait_until_blocked
 from tests.support.postgresql_portfolios import _insert, _portfolio
 
 WHEN = dt.datetime(2026, 11, 10, 15, 30, tzinfo=dt.UTC)
@@ -69,3 +77,51 @@ def test_the_selection_is_retired_in_one_update_and_one_read(markets) -> None:
     assert "1 account's current target names it" in result["failed"][0]["detail"]
     assert _retired_at(engine, live) is not None
     assert _retired_at(engine, targeted) is None
+
+
+@pytest.mark.parametrize("first", ["retirement", "target"])
+def test_a_target_and_a_retirement_at_the_same_time(markets, monkeypatch, first) -> None:
+    """Whichever commits first decides; no current target names a retired portfolio."""
+
+    engine, context, _operations = markets
+    portfolio, _ = _portfolio(engine)
+    account = _insert(engine, "ms_markets__account", is_paper=True, account_is_active=True)
+
+    def target():
+        return add_account_target_positions_snapshot_response(
+            context,
+            account_uid=account["uid"],
+            target_positions_date=WHEN,
+            positions=[
+                {
+                    "target_type": "portfolio",
+                    "portfolio_uid": str(portfolio),
+                    "weight_notional_exposure": 0.4,
+                }
+            ],
+        )
+
+    def retire():
+        return bulk_retire_portfolio_records(context, uids=[portfolio])
+
+    second = contextvars.copy_context()
+    with engine.connect() as connection, ThreadPoolExecutor(1) as pool:
+        if first == "retirement":
+            connection.exec_driver_sql("UPDATE ms_markets__portfolio SET retired_at = now()")
+        else:
+            with monkeypatch.context() as patch:
+                patch.setattr(MetaTable, "execute_transaction", left_open(connection))
+                target()
+        waiting = pool.submit(second.run, target if first == "retirement" else retire)
+        wait_until_blocked(engine, waiting)
+        connection.commit()
+        if first == "retirement":
+            with pytest.raises(PortfolioRetiredError):
+                waiting.result(timeout=30)
+        else:
+            assert [item["uid"] for item in waiting.result(timeout=30)["failed"]] == [str(portfolio)]
+
+    written = 0 if first == "retirement" else 1
+    for table in ("accounttargetallocation", "positionset", "targetpositionsts"):
+        assert _scalar_rows(engine, f"SELECT count(*) FROM ms_markets__{table}") == [(written,)]
+    assert (_retired_at(engine, portfolio) is None) is (first == "target")

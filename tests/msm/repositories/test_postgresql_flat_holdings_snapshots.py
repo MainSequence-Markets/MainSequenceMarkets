@@ -1,4 +1,4 @@
-"""Flat holdings snapshots on PostgreSQL: its write statements, its locks and its plans.
+"""Flat holdings snapshots on PostgreSQL: its write statements and its plans.
 
 Set ``MS_MARKETS_REGISTRATION_TEST_POSTGRES_URL`` to run these tests; they are skipped
 otherwise. What a snapshot is, and what each read answers, is tested on SQLite
@@ -7,11 +7,8 @@ otherwise. What a snapshot is, and what each read answers, is tested on SQLite
 
 from __future__ import annotations
 
-import contextvars
 import datetime as dt
-import time
 import uuid
-from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -114,45 +111,6 @@ def test_a_registration_records_a_close_on_postgresql(postgresql_markets) -> Non
     register([], overwrite=True)
     assert _scalar_rows(engine, f"SELECT is_flat FROM {SETS.name}") == [(True,)]
     assert _scalar_rows(engine, f"SELECT count(*) FROM {HOLDINGS.name}") == [(0,)]
-
-
-def test_a_flat_overwrite_removes_the_rows_of_the_write_it_waited_for(
-    postgresql_markets, account
-) -> None:
-    engine, context, _operations = postgresql_markets
-    holdings_set = _insert(engine, SETS.name, account_uid=uuid.UUID(account), time_index=DAYS[0])
-    close = contextvars.copy_context()
-
-    with engine.connect() as other, ThreadPoolExecutor(1) as pool:
-        other.exec_driver_sql(f"UPDATE {SETS.name} SET is_flat = false")
-        other.execute(
-            HOLDINGS.insert(),
-            {
-                "time_index": DAYS[0],
-                "account_uid": uuid.UUID(account),
-                "asset_identifier": "AAPL",
-                "holdings_set_uid": holdings_set["uid"],
-                "quantity": 1.0,
-                "direction": 1,
-            },
-        )
-        closing = pool.submit(
-            close.run,
-            lambda: add_account_holdings_snapshot_response(
-                context, account_uid=account, holdings_date=DAYS[0], positions=[], overwrite=True
-            ),
-        )
-        for _attempt in range(200):
-            if _scalar_rows(engine, "SELECT 1 FROM pg_locks WHERE NOT granted"):
-                break
-            time.sleep(0.05)
-        else:
-            pytest.fail("The close never waited for the other write")
-        other.commit()
-        closed = closing.result(timeout=30)
-
-    assert _scalar_rows(engine, f"SELECT count(*) FROM {HOLDINGS.name}") == [(0,)]
-    assert get_account_holdings_snapshot_response(context, account_uid=account) == closed
 
 
 @pytest.mark.parametrize("analyzed", [False, True], ids=["no statistics", "analyzed"])

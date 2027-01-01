@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import datetime as dt
 import os
+import time
 import uuid
 
 import pytest
@@ -108,6 +109,38 @@ def postgresql_markets(monkeypatch):
     monkeypatch.setattr(MetaTable, "execute_transaction", classmethod(execute_transaction))
     yield engine, MarketsRepositoryContext(), operations
     engine.dispose()
+
+
+def left_open(connection):
+    """``MetaTable.execute_transaction`` on ``connection``, without the commit.
+
+    Patched in for one write, it holds that write open while a test starts another.
+    """
+
+    from metatables.api.backend.backends.restricted_sql import json_value, parameters_for
+
+    def execute_transaction(cls, transaction, *, timeout=None):
+        for statement in transaction.statements:
+            values = parameters_for(statement.parameters, statement.parameter_types, "postgresql")
+            result = connection.exec_driver_sql(statement.sql, values or None)
+            rows = result.mappings().all() if result.returns_rows else []
+        return {"ok": True, "rows": [json_value(dict(row)) for row in rows]}
+
+    return classmethod(execute_transaction)
+
+
+def wait_until_blocked(engine, write) -> None:
+    """Return once the future ``write`` waits for a lock in this database."""
+
+    waiting = (
+        "SELECT 1 FROM pg_locks WHERE NOT granted AND pid IN "
+        "(SELECT pid FROM pg_stat_activity WHERE datname = current_database())"
+    )
+    for _attempt in range(200):
+        if write.done() or _scalar_rows(engine, waiting):
+            break
+        time.sleep(0.05)
+    assert not write.done(), "The write did not wait for the one before it"
 
 
 def _scalar_rows(engine, sql):
