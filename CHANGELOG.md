@@ -58,6 +58,8 @@ and this project follows versioned releases.
   `protect_from_deletion` (#187). The next MetaTables release removes the argument from the functions
   it calls, and every call would have failed. Tables that migrations create stay protected from a
   normal delete.
+- `Future.filter` and `CurrencySpot.filter` send one MetaTables read for each page instead of two
+  (#186). Their arguments, rows, order and paging are the same.
 
 ### Fixed
 

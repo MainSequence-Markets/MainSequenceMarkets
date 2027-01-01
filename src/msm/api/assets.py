@@ -45,7 +45,7 @@ from msm.models import (
     OpenFigiAssetDetailsTable,
 )
 from msm.repositories.asset_writes import AssetKind
-from msm.repositories.crud import search_model
+from msm.repositories.assets import _search_asset_details
 
 if TYPE_CHECKING:
     from msm.api.calendars import Calendar
@@ -574,51 +574,18 @@ def _filter_composites(
         if values
     }
     in_filters.update({column: list(values) for column, values in (extra_in_filters or {}).items() if values})
-    context = cls._active_context()
-    details = operation_result_rows(
-        search_model(
-            context,
-            model=details_table,
-            in_filters=in_filters,
-            limit=limit,
-            offset=offset,
-            order_by=["asset_uid"],
-        )
+    result = _search_asset_details(
+        cls._active_context(),
+        details=details_table,
+        in_filters=in_filters,
+        limit=limit,
+        offset=offset,
     )
-    asset_uids = [detail["asset_uid"] for detail in details]
-    assets = operation_result_rows(
-        search_model(
-            context,
-            model=AssetTable,
-            in_filters={"uid": asset_uids},
-            limit=len(asset_uids),
-        )
-    ) if asset_uids else []
-    return _composite_rows(cls, details, {row["uid"]: row for row in assets})
-
-
-def _composite_rows(
-    cls: Any,
-    details: Sequence[Mapping[str, Any]],
-    assets_by_uid: Mapping[Any, Mapping[str, Any]],
-) -> list[Any]:
-    by_text = {str(uid): row for uid, row in assets_by_uid.items()}
-    rows = []
-    for detail in details:
-        asset = by_text.get(str(detail.get("asset_uid")))
-        if asset is None:
-            continue
-        rows.append(
-            cls.model_validate(
-                {
-                    **detail,
-                    "uid": detail.get("asset_uid"),
-                    "unique_identifier": asset["unique_identifier"],
-                    "asset_type": asset["asset_type"],
-                }
-            )
-        )
-    return rows
+    return [
+        cls.model_validate({**row, "uid": row["asset_uid"]})
+        for row in operation_result_rows(result)
+        if row["unique_identifier"] is not None
+    ]
 
 
 class CurrencySpotBulkUpsertResponse(BaseModel):

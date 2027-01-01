@@ -203,7 +203,8 @@ come back unchanged. See
 
 The typed asset composites are read in bulk too: `CurrencySpot.filter(asset_uids=, base_currency_uids=, quote_currency_uids=)`
 and `Future.filter(asset_uids=, underlying_index_uids=, kinds=)` read them with
-their details.
+their details, ordered by asset uid. Each page of `limit` and `offset` is one
+MetaTables read.
 
 ## Holdings And Asset Snapshots
 
