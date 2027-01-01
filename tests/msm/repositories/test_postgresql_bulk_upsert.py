@@ -15,7 +15,7 @@ from types import SimpleNamespace
 import pytest
 from metatables import MetaTable
 
-from msm.api.assets import Asset
+from msm.api.assets import AssetType
 from msm.api.calendars import Calendar, CalendarException
 from msm.models import AssetTable
 from msm.repositories import crud
@@ -125,14 +125,12 @@ def test_more_statements_than_one_transaction_holds(markets, monkeypatch) -> Non
     ]
 
 
-def test_the_row_api_upserts_more_assets_than_one_statement_holds(markets) -> None:
-    """About 5,500 asset rows fill one statement's SQL text (measured for issue 84)."""
+def test_the_row_api_upserts_more_rows_than_one_statement_holds(markets) -> None:
+    values = [{"asset_type": f"type_{index:05d}", "display_name": "Type"} for index in range(6000)]
 
-    values = _assets(6000)
+    rows = AssetType.upsert_many(values)
 
-    rows = Asset.upsert_many(values)
-
-    assert [row.unique_identifier for row in rows] == [row["unique_identifier"] for row in values]
+    assert [row.asset_type for row in rows] == [row["asset_type"] for row in values]
     assert len({row.uid for row in rows}) == 6000
     assert len(markets.statements) > 1
     _assert_inside_the_limits(markets)

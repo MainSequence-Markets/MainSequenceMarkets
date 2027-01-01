@@ -179,10 +179,10 @@ def test_the_row_api_returns_an_unchanged_row(sqlite_markets, monkeypatch) -> No
     pair = {"unique_identifier": "EURUSD", "base_currency_uid": eur.uid, "quote_currency_uid": usd.uid}
 
     assert Asset.upsert(unique_identifier="USD", asset_type="currency") == usd
-    assert [row.uid for row in Asset.upsert_many([{"unique_identifier": "USD", "asset_type": "currency"}])] == [usd.uid]
+    assert Asset.upsert_many([{"unique_identifier": "USD", "asset_type": "currency"}]).upserted == [usd]
     spot = CurrencySpot.upsert(pair)
     assert CurrencySpot.upsert(pair) == spot
-    assert CurrencySpot.upsert_many([pair]) == [spot]
+    assert CurrencySpot.upsert_many([pair]).upserted == [spot]
 
 
 def test_a_status_that_changed_after_it_was_read_is_read_again(sqlite_markets, monkeypatch) -> None:

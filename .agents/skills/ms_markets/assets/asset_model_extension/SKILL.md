@@ -290,13 +290,15 @@ from msm.api.calendars import Calendar
 Calendar.create_from_pandas_calendar("24/7", "CRYPTO_24_7", display_name="Crypto 24/7")
 Calendar.create_from_pandas_calendar("NYSE")
 
-Asset.upsert_many(
+registered = Asset.upsert_many(
     [
         {"unique_identifier": "example-asset-btc", "asset_type": "crypto", "calendar_identifier": "CRYPTO_24_7"},
         {"unique_identifier": "example-asset-acme", "asset_type": "equity", "calendar_identifier": "NYSE"},
         {"unique_identifier": "USD", "asset_type": "currency"},
     ]
 )
+registered.upserted  # the assets written, in the order given
+registered.failed    # unique_identifier and detail of each refused one
 ```
 
 Assets that already exist are linked in one call, by identifier:
@@ -320,9 +322,14 @@ Rules:
   account registration.
 - A payload that names a calendar moves an asset that is on another one. An
   account registration does not: it links only an asset that has no calendar.
-- The calendar must exist first. With an unknown calendar, `Asset.upsert_many`
-  fails after writing the assets; send the same call again once the calendar is
-  stored. An account registration is refused before it writes anything.
+- The calendar must exist first. An asset is written with its details and its link
+  or not at all: `upsert` raises `LookupError` for an unknown calendar.
+- `Asset.upsert_many`, `CurrencySpot.upsert_many` and `Future.upsert_many` write
+  every valid item and answer the refused ones in `failed`. Always read `failed`:
+  a refused item does not raise. Correct it and send the same list again. The
+  other `upsert_many` calls return a list of rows.
+- An account registration with an unknown calendar is refused before it writes
+  anything.
 - Link many existing assets with `AssetCalendar.link_many`, in one transaction.
   Do not loop over `AssetCalendar.upsert`. Read `result.unknown`: an identifier
   no asset has is reported, not refused.

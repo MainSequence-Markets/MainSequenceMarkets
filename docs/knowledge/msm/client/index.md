@@ -185,9 +185,23 @@ equality, `<field>_contains`, `<field>__in` and `<field>__gte`/`__gt`/`__lte`/
 `count` takes the same filters. Remote values are typed by the row model's
 field, so a date bound arrives as a date.
 
-The typed asset composites batch as well: `CurrencySpot.upsert_many` and
-`Future.upsert_many` upsert the assets, then their details, each as one list,
-and `CurrencySpot.filter(asset_uids=, base_currency_uids=, quote_currency_uids=)`
+`Asset.upsert_many`, `CurrencySpot.upsert_many` and `Future.upsert_many` answer
+differently. Each asset is written with its details and its trading calendar or
+not at all, and a refused item does not stop the others. The answer has
+`upserted`, the rows written in the order given, and `failed`, the
+`unique_identifier` and `detail` of each refused item:
+
+```python
+result = Future.upsert_many(futures)
+for failure in result.failed:
+    print(failure.unique_identifier, failure.detail)  # FUT-B Calendar 'X' was not found.
+```
+
+Correct the refused items and send the list again: the assets already written
+come back unchanged. See
+[ADR 0057](../../../ADR/0057-asset-calendar-links-in-bulk-and-at-registration.md).
+
+The typed asset composites are read in bulk too: `CurrencySpot.filter(asset_uids=, base_currency_uids=, quote_currency_uids=)`
 and `Future.filter(asset_uids=, underlying_index_uids=, kinds=)` read them with
 their details.
 

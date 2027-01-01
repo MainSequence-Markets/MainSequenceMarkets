@@ -44,10 +44,12 @@ from msm.models import (
     IssuerTable,
     OpenFigiAssetDetailsTable,
 )
-from msm.repositories.crud import bulk_upsert_model, get_model_by_uid, search_model, upsert_model
+from msm.repositories.asset_writes import AssetKind
+from msm.repositories.crud import search_model
 
 if TYPE_CHECKING:
     from msm.api.calendars import Calendar
+    from msm.services.assets.writes import AssetWriteResult
     from msm.services.indices import RelatedMetaTable
 
 _operation_result_rows = operation_result_rows
@@ -56,6 +58,19 @@ CURRENCY_SPOT_ASSET_TYPE = ASSET_TYPE_CURRENCY_SPOT
 BOND_ASSET_TYPE = ASSET_TYPE_BOND
 CRYPTO_ASSET_TYPE = ASSET_TYPE_CRYPTO
 EQUITY_ASSET_TYPE = ASSET_TYPE_EQUITY
+
+_CURRENCY_SPOT = AssetKind(
+    name="CurrencySpot",
+    asset_type=ASSET_TYPE_CURRENCY_SPOT_DEFINITION,
+    details=CurrencySpotAssetDetailsTable,
+    references={"base_currency_uid": AssetTable, "quote_currency_uid": AssetTable},
+)
+_BOND = AssetKind(
+    name="Bond",
+    asset_type=ASSET_TYPE_BOND_DEFINITION,
+    details=BondAssetDetailsTable,
+    references={"issuer_uid": IssuerTable, "currency_asset_uid": AssetTable},
+)
 
 
 def normalize_asset_type(asset_type: str | None) -> str | None:
@@ -115,29 +130,59 @@ def _asset_values(payload: BaseModel) -> dict[str, Any]:
     return payload.model_dump(exclude_unset=True, exclude=set(_CALENDAR_REFERENCE_FIELDS))
 
 
-def _link_trading_calendars(row_class: Any, items: Any) -> None:
-    """Link each written asset to the calendar its payload names, in one transaction.
+def _names_calendar(payload: TradingCalendarReference) -> bool:
+    return payload.calendar_uid is not None or payload.calendar_identifier is not None
 
-    ``items`` yields ``(asset_identifier, payload values)``. Nothing is read or
-    written when no payload names a calendar.
-    """
 
-    from msm.services.asset_calendars import calendar_reference, link_registered_assets
+def _registration_context(cls: Any, payloads: Sequence[TradingCalendarReference]) -> Any:
+    """The runtime context of a registration; the calendar tables only when it names one."""
 
-    links = [
-        (str(identifier), reference)
-        for identifier, values in items
-        if (reference := calendar_reference(values))
-    ]
-    if not links:
-        return
     from msm.bootstrap import resolve_runtime
 
-    context = resolve_runtime(
-        models=[AssetTable, CalendarTable, AssetCalendarTable],
-        row_model_name=row_class.__name__,
-    ).context
-    link_registered_assets(context, links)
+    models = list(cls.__required_tables__)
+    if any(_names_calendar(payload) for payload in payloads):
+        models += [CalendarTable, AssetCalendarTable]
+    return resolve_runtime(models=models, row_model_name=cls.__name__).context
+
+
+def _write_asset(
+    cls: Any,
+    payload: TradingCalendarReference,
+    *,
+    kind: AssetKind | None = None,
+    create: bool = False,
+) -> Any:
+    """Write one asset with its details and calendar link; a refused one raises."""
+
+    from msm.services.assets.writes import write_asset
+
+    return cls.model_validate(
+        write_asset(
+            _registration_context(cls, [payload]),
+            payload.model_dump(exclude_unset=kind is None),
+            kind=kind,
+            create=create,
+        )
+    )
+
+
+def _write_assets(
+    cls: Any,
+    payloads: Sequence[TradingCalendarReference],
+    *,
+    kind: AssetKind | None = None,
+) -> AssetWriteResult:
+    """Write many assets, each with its details and calendar link or not at all."""
+
+    from msm.services.assets.writes import AssetWriteResult, write_assets
+
+    if not payloads:
+        return AssetWriteResult()
+    return write_assets(
+        _registration_context(cls, payloads),
+        [payload.model_dump(exclude_unset=kind is None) for payload in payloads],
+        kind=kind,
+    )
 
 
 class Asset(MarketsMetaTableRow):
@@ -157,10 +202,12 @@ class Asset(MarketsMetaTableRow):
 
     @classmethod
     def create(cls, payload: AssetCreate | Mapping[str, Any] | None = None, **kwargs: Any) -> Asset:
+        """Create an asset, linked to its trading calendar when the payload names one."""
+
         validated = _validate_payload(AssetCreate, payload, kwargs)
-        asset = super().create(_asset_values(validated))
-        _link_trading_calendars(cls, [(asset.unique_identifier, validated.model_dump())])
-        return asset
+        if _names_calendar(validated):
+            return _write_asset(cls, validated, create=True)
+        return super().create(_asset_values(validated))
 
     @classmethod
     def upsert(
@@ -168,32 +215,34 @@ class Asset(MarketsMetaTableRow):
         payload: AssetUpsert | Mapping[str, Any] | None = None,
         **kwargs: Any,
     ) -> Asset:
-        """Upsert an asset, and link it to its trading calendar when the payload names one."""
+        """Upsert an asset, linked to its trading calendar when the payload names one."""
 
         validated = _validate_payload(AssetUpsert, payload, kwargs)
-        asset = super().upsert(_asset_values(validated))
-        _link_trading_calendars(cls, [(asset.unique_identifier, validated.model_dump())])
-        return asset
+        if _names_calendar(validated):
+            return _write_asset(cls, validated)
+        return super().upsert(_asset_values(validated))
 
     @classmethod
     def upsert_many(
         cls,
         payloads: Sequence[AssetUpsert | Mapping[str, Any]],
-    ) -> list[Asset]:
-        """Upsert many assets, then link each to the calendar its payload names.
+    ) -> AssetBulkUpsertResponse:
+        """Upsert many assets, each linked to the calendar its payload names (ADR 0057).
 
-        The assets are written first and the links after, in one transaction of
-        their own. A payload without ``calendar_uid`` or ``calendar_identifier``
-        leaves its asset's link as it is. When the links fail the call fails;
-        the same call again finishes it (ADR 0057).
+        An asset and its link are written together. A refused item, such as one that
+        names an unknown calendar, is answered in ``failed`` with the reason and does not
+        stop the others, which are answered in ``upserted`` in the order given. A payload
+        without ``calendar_uid`` or ``calendar_identifier`` leaves its asset's link as it
+        is, and the last payload of an identifier given twice is kept.
         """
 
-        validated = [_validate_payload(AssetUpsert, payload, {}) for payload in payloads]
-        assets = super().upsert_many([_asset_values(item) for item in validated])
-        _link_trading_calendars(
-            cls, ((item.unique_identifier, item.model_dump()) for item in validated)
+        result = _write_assets(
+            cls, [_validate_payload(AssetUpsert, payload, {}) for payload in payloads]
         )
-        return assets
+        return AssetBulkUpsertResponse(
+            upserted=[cls.model_validate(row) for row in result.rows.values()],
+            failed=result.failed(),
+        )
 
     @classmethod
     def update(
@@ -242,6 +291,24 @@ class Asset(MarketsMetaTableRow):
             numeric=numeric,
             timestamped=timestamped,
         )
+
+
+class AssetUpsertFailure(BaseModel):
+    """An item a bulk upsert refused, and why. Nothing of it was written."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    unique_identifier: str
+    detail: str
+
+
+class AssetBulkUpsertResponse(BaseModel):
+    """What ``Asset.upsert_many`` wrote, and each item it refused with the reason."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    upserted: list[Asset] = Field(default_factory=list)
+    failed: list[AssetUpsertFailure] = Field(default_factory=list)
 
 
 class AssetCreate(TradingCalendarReference):
@@ -431,90 +498,31 @@ class CurrencySpot(RemoteRowOperations, BaseModel):
         payload: CurrencySpotUpsert | Mapping[str, Any] | None = None,
         **kwargs: Any,
     ) -> CurrencySpot:
-        """Upsert a currency spot asset and its base/quote relationship."""
+        """Upsert a currency spot asset with its base/quote pair and calendar, or nothing."""
 
-        values = _validate_payload(CurrencySpotUpsert, payload, kwargs).model_dump()
-        context = cls._active_context()
-
-        upsert_model(
-            context,
-            model=AssetTypeTable,
-            values=ASSET_TYPE_CURRENCY_SPOT_DEFINITION.as_payload(),
-            conflict_columns=("asset_type",),
-        )
-        pair_asset = Asset._from_operation_result(
-            upsert_model(
-                context,
-                model=AssetTable,
-                values={
-                    "unique_identifier": values["unique_identifier"],
-                    "asset_type": CURRENCY_SPOT_ASSET_TYPE,
-                },
-                conflict_columns=("unique_identifier",),
-            )
-        )
-        detail_rows = operation_result_rows(
-            upsert_model(
-                context,
-                model=CurrencySpotAssetDetailsTable,
-                values={
-                    "asset_uid": pair_asset.uid,
-                    "base_currency_uid": values["base_currency_uid"],
-                    "quote_currency_uid": values["quote_currency_uid"],
-                },
-                conflict_columns=("asset_uid",),
-            )
-        )
-        if not detail_rows:
-            raise LookupError("CurrencySpot upsert did not return a row.")
-        _link_trading_calendars(cls, [(pair_asset.unique_identifier, values)])
-
-        return cls.model_validate(
-            {
-                **detail_rows[0],
-                "uid": detail_rows[0].get("asset_uid"),
-                "unique_identifier": pair_asset.unique_identifier,
-                "asset_type": pair_asset.asset_type,
-            }
-        )
+        validated = _validate_payload(CurrencySpotUpsert, payload, kwargs)
+        return _write_asset(cls, validated, kind=_CURRENCY_SPOT)
 
     @classmethod
     def upsert_many(
         cls,
         payloads: Sequence[CurrencySpotUpsert | Mapping[str, Any]],
-    ) -> list[CurrencySpot]:
-        """Upsert many currency spots: one bulk upsert of the assets, one of their details."""
+    ) -> CurrencySpotBulkUpsertResponse:
+        """Upsert many currency spots, each with its details and calendar or not at all.
 
-        values = _last_by_identifier(
-            _validate_payload(CurrencySpotUpsert, payload, {}).model_dump() for payload in payloads
+        Refused items are answered in ``failed`` and do not stop the others, as in
+        ``Asset.upsert_many``.
+        """
+
+        result = _write_assets(
+            cls,
+            [_validate_payload(CurrencySpotUpsert, payload, {}) for payload in payloads],
+            kind=_CURRENCY_SPOT,
         )
-        if not values:
-            return []
-        context = cls._active_context()
-        upsert_model(
-            context,
-            model=AssetTypeTable,
-            values=ASSET_TYPE_CURRENCY_SPOT_DEFINITION.as_payload(),
-            conflict_columns=("asset_type",),
+        return CurrencySpotBulkUpsertResponse(
+            upserted=[cls.model_validate(row) for row in result.rows.values()],
+            failed=result.failed(),
         )
-        assets = _bulk_upsert_composite_assets(context, values, asset_type=CURRENCY_SPOT_ASSET_TYPE)
-        details = operation_result_rows(
-            bulk_upsert_model(
-                context,
-                model=CurrencySpotAssetDetailsTable,
-                values=[
-                    {
-                        "asset_uid": assets[item["unique_identifier"]]["uid"],
-                        "base_currency_uid": item["base_currency_uid"],
-                        "quote_currency_uid": item["quote_currency_uid"],
-                    }
-                    for item in values
-                ],
-                conflict_columns=("asset_uid",),
-            )
-        )
-        _link_trading_calendars(cls, ((item["unique_identifier"], item) for item in values))
-        return _composite_rows(cls, details, {row["uid"]: row for row in assets.values()})
 
     @classmethod
     def filter(
@@ -549,32 +557,6 @@ class CurrencySpot(RemoteRowOperations, BaseModel):
             row_model_name=cls.__name__,
         )
         return runtime.context
-
-
-def _last_by_identifier(values: Any) -> list[dict[str, Any]]:
-    """Keep the last payload per ``unique_identifier``; a bulk upsert refuses a key given twice."""
-
-    return list({item["unique_identifier"]: item for item in values}.values())
-
-
-def _bulk_upsert_composite_assets(
-    context: Any,
-    values: Sequence[Mapping[str, Any]],
-    *,
-    asset_type: str,
-) -> dict[str, dict[str, Any]]:
-    rows = operation_result_rows(
-        bulk_upsert_model(
-            context,
-            model=AssetTable,
-            values=[
-                {"unique_identifier": item["unique_identifier"], "asset_type": asset_type}
-                for item in values
-            ],
-            conflict_columns=("unique_identifier",),
-        )
-    )
-    return {str(row["unique_identifier"]): row for row in rows}
 
 
 def _filter_composites(
@@ -637,6 +619,15 @@ def _composite_rows(
             )
         )
     return rows
+
+
+class CurrencySpotBulkUpsertResponse(BaseModel):
+    """What ``CurrencySpot.upsert_many`` wrote, and each item it refused with the reason."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    upserted: list[CurrencySpot] = Field(default_factory=list)
+    failed: list[AssetUpsertFailure] = Field(default_factory=list)
 
 
 class CurrencySpotCreate(TradingCalendarReference):
@@ -728,77 +719,9 @@ class Bond(RemoteRowOperations, BaseModel):
         payload: BondUpsert | Mapping[str, Any] | None = None,
         **kwargs: Any,
     ) -> Bond:
-        """Upsert a bond asset and its detail row."""
+        """Upsert a bond asset with its details and calendar, or nothing."""
 
-        values = _validate_payload(BondUpsert, payload, kwargs).model_dump()
-        context = cls._active_context()
-
-        _require_existing_reference(
-            context,
-            model=IssuerTable,
-            uid=values["issuer_uid"],
-            field_name="issuer_uid",
-        )
-        _require_existing_reference(
-            context,
-            model=AssetTable,
-            uid=values["currency_asset_uid"],
-            field_name="currency_asset_uid",
-        )
-        upsert_model(
-            context,
-            model=AssetTypeTable,
-            values=ASSET_TYPE_BOND_DEFINITION.as_payload(),
-            conflict_columns=("asset_type",),
-        )
-        bond_asset = Asset._from_operation_result(
-            upsert_model(
-                context,
-                model=AssetTable,
-                values={
-                    "unique_identifier": values["unique_identifier"],
-                    "asset_type": BOND_ASSET_TYPE,
-                },
-                conflict_columns=("unique_identifier",),
-            )
-        )
-        detail_rows = operation_result_rows(
-            upsert_model(
-                context,
-                model=BondAssetDetailsTable,
-                values={
-                    "asset_uid": bond_asset.uid,
-                    "issuer_uid": values["issuer_uid"],
-                    "currency_asset_uid": values["currency_asset_uid"],
-                    "issue_date": values["issue_date"],
-                    "maturity_date": values["maturity_date"],
-                    "status": values["status"],
-                },
-                conflict_columns=("asset_uid",),
-            )
-        )
-        if not detail_rows:
-            raise LookupError("Bond upsert did not return a row.")
-        _link_trading_calendars(cls, [(bond_asset.unique_identifier, values)])
-
-        return cls.model_validate(
-            {
-                **detail_rows[0],
-                "uid": detail_rows[0].get("asset_uid"),
-                "unique_identifier": bond_asset.unique_identifier,
-                "asset_type": bond_asset.asset_type,
-            }
-        )
-
-    @classmethod
-    def _active_context(cls):
-        from msm.bootstrap import resolve_runtime
-
-        runtime = resolve_runtime(
-            models=cls.__required_tables__,
-            row_model_name=cls.__name__,
-        )
-        return runtime.context
+        return _write_asset(cls, _validate_payload(BondUpsert, payload, kwargs), kind=_BOND)
 
 
 class BondCreate(TradingCalendarReference):
@@ -827,18 +750,6 @@ class BondCreate(TradingCalendarReference):
 
 class BondUpsert(BondCreate):
     """Payload for inserting or updating a bond by unique identifier."""
-
-
-def _require_existing_reference(
-    context: Any,
-    *,
-    model: type[Any],
-    uid: uuid.UUID | str,
-    field_name: str,
-) -> None:
-    if operation_result_rows(get_model_by_uid(context, model=model, uid=uid)):
-        return
-    raise LookupError(f"Bond {field_name}={uid!s} does not reference an existing row.")
 
 
 class AssetCategory(MarketsMetaTableRow):
@@ -1294,6 +1205,7 @@ __all__ = [
     "AssetSnapshotReference",
     "AssetSnapshots",
     "Asset",
+    "AssetBulkUpsertResponse",
     "AssetCalendar",
     "AssetCalendarCreate",
     "AssetCalendarLinkResult",
@@ -1313,6 +1225,7 @@ __all__ = [
     "AssetTypeUpsert",
     "AssetUpdate",
     "AssetUpsert",
+    "AssetUpsertFailure",
     "BOND_ASSET_TYPE",
     "Bond",
     "BondCreate",
@@ -1321,6 +1234,7 @@ __all__ = [
     "CRYPTO_ASSET_TYPE",
     "CURRENCY_ASSET_TYPE",
     "CurrencySpot",
+    "CurrencySpotBulkUpsertResponse",
     "CurrencySpotCreate",
     "CurrencySpotUpsert",
     "CURRENCY_SPOT_ASSET_TYPE",

@@ -47,6 +47,13 @@ and this project follows versioned releases.
   same fields.
 - `fastapi` is no longer a dependency of `ms-markets` (#183). An application that serves HTTP
   declares it itself, or installs `mainsequence-command-center[fastapi]`.
+- **Breaking change**. `Asset.upsert_many`, `CurrencySpot.upsert_many` and `Future.upsert_many`
+  return what they wrote and what they refused, not a list of rows (#184). A refused item, such as
+  one that names an unknown calendar, no longer stops the others. Read `upserted` where you read
+  the list, and check `failed`, which has the `unique_identifier` and `detail` of each refused
+  item. An identifier given twice is written once, with its last payload. Every other
+  `upsert_many` still returns a list. Upgrade the Markets API and its clients together: an older
+  client cannot read the new answer.
 - **Breaking change**. `build_markets_registration_requests` no longer takes
   `protect_from_deletion` (#187). The next MetaTables release removes the argument from the functions
   it calls, and every call would have failed. Tables that migrations create stay protected from a
@@ -54,6 +61,10 @@ and this project follows versioned releases.
 
 ### Fixed
 
+- **Registering an asset no longer leaves a partial asset** (#184). An asset, its details and its
+  trading calendar link are written together or not at all, for `Asset`, `CurrencySpot`, `Bond`
+  and `Future`. Before, an unknown calendar or a failed write left an asset without its details or
+  its calendar. A failed update now keeps the previous details and calendar.
 - **A holdings set whose rows were never written is no longer read as an empty account** (#185). The
   holdings by fund answered such a set as the latest one, while the snapshot reads skipped it. Now
   all of them skip it, and a virtual fund allocation at its time is refused as not found.

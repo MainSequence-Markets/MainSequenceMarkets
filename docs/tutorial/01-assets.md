@@ -198,6 +198,9 @@ result = AssetCalendar.link_many(["example-asset-eth"], calendar_uid=calendar.ui
 - Name the calendar in the payload that registers the asset, with
   `calendar_identifier` or `calendar_uid`. `Asset.upsert_many` takes one for each
   asset. A payload that names none leaves the asset's link as it is.
+- The asset and its link are written together. `Asset.upsert` raises `LookupError` for an
+  unknown calendar and writes nothing. `Asset.upsert_many` writes the other assets and
+  answers the refused ones in `failed`, with the reason; the rows written are in `upserted`.
 - `AssetCalendar.link_many` returns `linked`, `moved`, `unchanged`, `kept` and
   `unknown`; `AssetCalendar.unlinked_assets()` lists the assets that have no
   trading calendar. See

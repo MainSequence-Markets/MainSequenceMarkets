@@ -64,8 +64,16 @@ eur_usd = CurrencySpot.upsert(
 1. upsert `AssetType(asset_type="currency_spot")`;
 2. upsert `Asset(unique_identifier=<pair>, asset_type="currency_spot")`;
 3. upsert `CurrencySpotAssetDetailsTable(asset_uid=<pair uid>, base_currency_uid=..., quote_currency_uid=...)`;
-4. return a typed `CurrencySpot` object with the pair asset identity and
+4. link the pair to its trading calendar, when the payload names one;
+5. return a typed `CurrencySpot` object with the pair asset identity and
    base/quote currency references.
+
+The writes are one transaction: when one fails, for example because the payload's
+`calendar_identifier` names no stored calendar, a new pair is not left without its
+details, and an existing one keeps its details and its calendar.
+
+`CurrencySpot.upsert_many(...)` does the same for many pairs. It returns the pairs
+written in `upserted` and each refused pair, with the reason, in `failed`.
 
 The current API requires `base_currency_uid` and `quote_currency_uid`; it does
 not silently create those component assets from strings.

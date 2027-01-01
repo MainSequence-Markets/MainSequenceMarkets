@@ -11,7 +11,6 @@ from typing import Any
 import pytest
 
 from msm.api import assets as assets_api
-from msm.api import derivatives as derivatives_api
 from msm.api.assets import CurrencySpot
 from msm.api.derivatives import Future
 from tests.support.markets_runtime import serve_runtime
@@ -25,73 +24,41 @@ def runtime(monkeypatch):
 
 
 class _Tables:
-    """Answer composite statements from memory and record each one."""
+    """Answer composite reads from memory and record each one."""
 
-    def __init__(self) -> None:
+    def __init__(self, monkeypatch) -> None:
         self.statements: list[tuple[str, str]] = []
-        self.assets: dict[str, dict[str, Any]] = {}
-        self.details: dict[str, dict[str, Any]] = {}
+        self.assets: list[dict[str, Any]] = []
+        self.details: list[dict[str, Any]] = []
+        monkeypatch.setattr(assets_api, "search_model", self.search)
 
-    def upsert(self, context, *, model, values, conflict_columns):
-        self.statements.append(("upsert", model.__name__))
-        return {"rows": [dict(values)]}
-
-    def bulk_upsert(self, context, *, model, values, conflict_columns):
-        self.statements.append(("bulk_upsert", model.__name__))
-        rows = []
-        for value in values:
-            if model.__name__ == "AssetTable":
-                row = self.assets.setdefault(
-                    value["unique_identifier"], {"uid": str(uuid.uuid4()), **value}
-                )
-            else:
-                row = {**value, "asset_uid": str(value["asset_uid"])}
-                self.details[row["asset_uid"]] = row
-            rows.append(dict(row))
-        return {"rows": rows}
+    def add(self, unique_identifier: str, asset_type: str, **details: Any) -> None:
+        uid = str(uuid.uuid4())
+        self.assets.append(
+            {"uid": uid, "unique_identifier": unique_identifier, "asset_type": asset_type}
+        )
+        self.details.append({"asset_uid": uid, **details})
 
     def search(self, context, *, model, in_filters=None, limit=500, offset=0, order_by=None, **kwargs):
         self.statements.append(("search", model.__name__))
         filters = in_filters or {}
         if model.__name__ == "AssetTable":
             wanted = {str(uid) for uid in filters.get("uid", [])}
-            return {"rows": [row for row in self.assets.values() if row["uid"] in wanted]}
+            return {"rows": [row for row in self.assets if row["uid"] in wanted]}
         rows = [
             row
-            for row in self.details.values()
+            for row in self.details
             if all(str(row.get(column)) in {str(item) for item in items} for column, items in filters.items())
         ]
         return {"rows": sorted(rows, key=lambda row: row["asset_uid"])[offset : offset + limit]}
 
-    def install(self, monkeypatch, module) -> None:
-        monkeypatch.setattr(module, "upsert_model", self.upsert)
-        monkeypatch.setattr(module, "bulk_upsert_model", self.bulk_upsert)
-        monkeypatch.setattr(assets_api, "bulk_upsert_model", self.bulk_upsert)
-        monkeypatch.setattr(assets_api, "search_model", self.search)
 
-
-def test_currency_spot_upsert_many_and_filter_use_one_statement_per_table(monkeypatch, runtime) -> None:
-    tables = _Tables()
-    tables.install(monkeypatch, assets_api)
+def test_currency_spot_filter_reads_each_table_once(monkeypatch, runtime) -> None:
+    tables = _Tables(monkeypatch)
     usd, eur, gbp = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    tables.add("EUR/USD", "currency_spot", base_currency_uid=eur, quote_currency_uid=usd)
+    tables.add("GBP/USD", "currency_spot", base_currency_uid=gbp, quote_currency_uid=usd)
 
-    spots = CurrencySpot.upsert_many(
-        [
-            {"unique_identifier": "EUR/USD", "base_currency_uid": eur, "quote_currency_uid": usd},
-            {"unique_identifier": "GBP/USD", "base_currency_uid": gbp, "quote_currency_uid": usd},
-            {"unique_identifier": "GBP/USD", "base_currency_uid": gbp, "quote_currency_uid": usd},
-        ]
-    )
-
-    assert sorted(spot.unique_identifier for spot in spots) == ["EUR/USD", "GBP/USD"]
-    assert tables.statements == [
-        ("upsert", "AssetTypeTable"),
-        ("bulk_upsert", "AssetTable"),
-        ("bulk_upsert", "CurrencySpotAssetDetailsTable"),
-    ]
-    assert CurrencySpot.upsert_many([]) == []
-
-    tables.statements.clear()
     found = CurrencySpot.filter(base_currency_uids=[str(gbp)])
 
     assert [spot.unique_identifier for spot in found] == ["GBP/USD"]
@@ -102,33 +69,26 @@ def test_currency_spot_upsert_many_and_filter_use_one_statement_per_table(monkey
     ]
 
 
-def test_future_upsert_many_and_filter(monkeypatch, runtime) -> None:
-    tables = _Tables()
-    tables.install(monkeypatch, derivatives_api)
-    index_uid, usdt = uuid.uuid4(), uuid.uuid4()
-    terms = {
-        "kind": "perpetual",
-        "underlying_index_uid": index_uid,
-        "quote_unit": "usdt",
-        "settlement_asset": usdt,
-        "margin_asset": usdt,
-        "settlement_model": "linear",
-        "settlement_method": "cash",
-        "contract_size": "1",
-        "contract_unit": "btc",
-    }
+def test_future_filter_selects_by_kind_and_underlying_index(monkeypatch, runtime) -> None:
+    tables = _Tables(monkeypatch)
+    usdt = uuid.uuid4()
+    tables.add(
+        "BTCUSDT-PERP",
+        "future",
+        kind="PERPETUAL",
+        underlying_index_uid=uuid.uuid4(),
+        quote_unit="USDT",
+        settlement_asset=usdt,
+        margin_asset=usdt,
+        settlement_model="LINEAR",
+        settlement_method="CASH",
+        contract_size="1",
+        contract_unit="BTC",
+    )
 
-    futures = Future.upsert_many([{"unique_identifier": "BTCUSDT-PERP", **terms}])
+    (future,) = Future.filter(kinds=["perpetual"])
 
-    assert [future.unique_identifier for future in futures] == ["BTCUSDT-PERP"]
-    assert futures[0].kind == "PERPETUAL" and futures[0].contract_size == Decimal("1")
-    assert tables.statements == [
-        ("upsert", "AssetTypeTable"),
-        ("bulk_upsert", "AssetTable"),
-        ("bulk_upsert", "FutureAssetDetailsTable"),
-    ]
-
-    assert [future.unique_identifier for future in Future.filter(kinds=["perpetual"])] == ["BTCUSDT-PERP"]
+    assert (future.unique_identifier, future.contract_size) == ("BTCUSDT-PERP", Decimal("1"))
     assert Future.filter(underlying_index_uids=[uuid.uuid4()]) == []
 
 

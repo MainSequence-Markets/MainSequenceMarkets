@@ -30,32 +30,22 @@ def test_upsert_many_validates_each_payload_and_upserts_once(monkeypatch, runtim
 
     monkeypatch.setattr("msm.repositories.crud.bulk_upsert_model", bulk_upsert_model)
 
-    rows = Asset.upsert_many(
-        [{"unique_identifier": "A", "asset_type": "Equity"}, {"unique_identifier": "B"}]
+    rows = AssetType.upsert_many(
+        [{"asset_type": "Equity", "display_name": "Equity"}, {"asset_type": "Asset Future"}]
     )
 
-    assert [row.unique_identifier for row in rows] == ["A", "B"]
+    assert [row.asset_type for row in rows] == ["equity", "asset_future"]
     assert calls == [
         {
-            "model": "AssetTable",
-            "values": [{"unique_identifier": "A", "asset_type": "equity"}, {"unique_identifier": "B"}],
-            "keys": ("unique_identifier",),
+            "model": "AssetTypeTable",
+            "values": [
+                {"asset_type": "equity", "display_name": "Equity"},
+                {"asset_type": "asset_future"},
+            ],
+            "keys": ("asset_type",),
         }
     ]
-    assert Asset.upsert_many([]) == []
-
-
-def test_upsert_many_uses_the_types_upsert_payload(monkeypatch, runtime) -> None:
-    seen: list[Any] = []
-    monkeypatch.setattr(
-        "msm.repositories.crud.bulk_upsert_model",
-        lambda context, *, model, values, conflict_columns: seen.extend(values)
-        or {"rows": [{"uid": str(uuid.uuid4()), **value} for value in values]},
-    )
-
-    AssetType.upsert_many([{"asset_type": "Equity", "display_name": "Equity"}])
-
-    assert seen[0]["asset_type"] == "equity"
+    assert AssetType.upsert_many([]) == []
 
 
 def test_count_and_ordered_filters_compile_to_one_statement(monkeypatch, runtime) -> None:

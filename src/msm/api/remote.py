@@ -462,7 +462,7 @@ def decode_result(cls: type, operation: str, func: Callable[..., Any], data: Any
         return cls.model_validate(data)
     if operation == "get_many_by_unique_identifier":
         return {str(key): cls.model_validate(value) for key, value in dict(data).items()}
-    if operation in {"filter", "filter_by_uids", "upsert_many"}:
+    if operation in {"filter", "filter_by_uids", "upsert_many"} and isinstance(data, list):
         return [cls.model_validate(item) for item in data]
     if operation == "count":
         return int(data)

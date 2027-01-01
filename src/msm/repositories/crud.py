@@ -33,6 +33,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.sql.elements import ClauseElement
 
 from metatables import (
     MetaTableCompiledSQLDialect,
@@ -68,9 +69,7 @@ def build_create_model_operation(
 ) -> MetaTableCompiledSQLOperation:
     """Build an insert operation for a markets MetaTable SQLAlchemy model."""
 
-    statement = insert(model).values(
-        _model_value_mapping(model, _model_insert_payload(model, values))
-    )
+    statement = insert_statement(model, values)
     if returning:
         statement = statement.returning(model)
     return compile_markets_statement(
@@ -78,6 +77,12 @@ def build_create_model_operation(
         context=context,
         operation="insert",
     )
+
+
+def insert_statement(model: type[MarketsBase], values: Mapping[str, Any]) -> Any:
+    """The insert of one row, for a caller that runs it in a statement list."""
+
+    return insert(model).values(_model_value_mapping(model, _model_insert_payload(model, values)))
 
 
 UpsertStatus = Literal["inserted", "updated", "unchanged"]
@@ -288,6 +293,25 @@ def bulk_upsert_model(
     }
 
 
+def bulk_upsert_statement(
+    model: type[MarketsBase],
+    values: Sequence[Mapping[str, Any]],
+    conflict_columns: Sequence[str],
+    *,
+    dialect: MetaTableCompiledSQLDialect,
+) -> Any:
+    """The upsert of many rows as one statement that returns nothing, for a statement list.
+
+    Like :func:`bulk_upsert_model`, it updates only the conflicting rows that differ. A
+    value may be a scalar subquery, such as the uid of a row an earlier statement of the
+    same transaction wrote.
+    """
+
+    upsert = _bulk_upsert(model, values, conflict_columns)
+    insert_ = postgresql_insert if dialect == "postgresql" else sqlite_insert
+    return _on_conflict(insert_(model).values(upsert.values), upsert, dialect=dialect)
+
+
 def upsert_model(
     context: MarketsOperationContext,
     *,
@@ -363,7 +387,9 @@ def _upsert(
                 f"({', '.join(column.name for column in keys)}): a NULL never conflicts, so "
                 "the row would be inserted again on every call."
             )
-        token = tuple(str(value) for value in key)
+        token = tuple(
+            id(value) if isinstance(value, ClauseElement) else str(value) for value in key
+        )
         if token in seen:
             raise ValueError(
                 f"{model.__name__} upsert received the conflict key {token} more than once."
@@ -387,7 +413,9 @@ def _upsert(
 def _bound_rows(columns: Sequence[Mapping[Column, Any]], *, single: bool) -> list[dict[Column, Any]]:
     return [
         {
-            target: bindparam(
+            target: value
+            if isinstance(value, ClauseElement)
+            else bindparam(
                 target.key if single else f"{target.key}_m{index}", value, type_=target.type
             )
             for target, value in row.items()
@@ -1282,12 +1310,14 @@ __all__ = [
     "build_upsert_model_operation",
     "build_update_model_operation",
     "bulk_upsert_model",
+    "bulk_upsert_statement",
     "count_model",
     "create_model",
     "delete_model",
     "existing_model_uids",
     "get_model_by_uid",
     "get_model_by_unique_identifier",
+    "insert_statement",
     "search_model",
     "upsert_model",
     "update_model",

@@ -174,12 +174,15 @@ def register_assets(calendar: Calendar) -> list[Asset]:
     asset_types = AssetType.upsert_many(
         [EXAMPLE_CRYPTO_ASSET_TYPE, EXAMPLE_CURRENCY_ASSET_TYPE]
     )
-    *assets, currency = Asset.upsert_many(
+    registered = Asset.upsert_many(
         [
             *({**payload, "calendar_uid": calendar.uid} for payload in EXAMPLE_CRYPTO_ASSETS),
             {"unique_identifier": PORTFOLIO_CURRENCY, "asset_type": ASSET_TYPE_CURRENCY},
         ]
     )
+    if registered.failed:
+        raise RuntimeError(f"Some assets were not registered: {registered.failed}")
+    *assets, currency = registered.upserted
     print_detail("asset_types", ", ".join(asset_type.asset_type for asset_type in asset_types))
     print_detail("assets", ", ".join(asset.unique_identifier for asset in assets))
     print_detail("asset_calendar", f"{len(assets)} assets -> {calendar.unique_identifier}")

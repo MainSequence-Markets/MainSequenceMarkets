@@ -313,11 +313,14 @@ asset is linked to its trading calendar when it is registered, or in bulk
 ```python
 from msm.api.assets import Asset, AssetCalendar
 
-Asset.upsert_many(
+registered = Asset.upsert_many(
     [{"unique_identifier": "asset_us_equity_acme", "asset_type": "equity", "calendar_identifier": "NYSE"}]
 )
 result = AssetCalendar.link_many(["asset_us_equity_beta"], calendar_identifier="NYSE")
 ```
+
+An asset that names an unknown calendar is not written. `Asset.upsert_many` answers
+it in `registered.failed`, with the reason, and writes the others.
 
 `link_many` names assets by `unique_identifier`, writes one transaction, and
 returns `linked`, `moved`, `unchanged`, `kept` and `unknown`.

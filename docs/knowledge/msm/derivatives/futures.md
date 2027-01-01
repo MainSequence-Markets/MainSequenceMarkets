@@ -86,7 +86,15 @@ future = Future.upsert(
 1. upsert `AssetType(asset_type="future")`;
 2. upsert `Asset(unique_identifier=<future>, asset_type="future")`;
 3. upsert `FutureAssetDetailsTable(asset_uid=<future uid>, ...)`;
-4. return a typed `Future` object with the asset identity and contract terms.
+4. link the future to its trading calendar, when the payload names one;
+5. return a typed `Future` object with the asset identity and contract terms.
+
+The writes are one transaction: when one fails, for example because the payload's
+`calendar_identifier` names no stored calendar, a new future is not left without its
+details, and an existing one keeps its details and its calendar.
+
+`Future.upsert_many(...)` does the same for many futures. It returns the futures
+written in `upserted` and each refused future, with the reason, in `failed`.
 
 OpenFIGI-backed workflows can resolve both the underlying index FIGI and the
 future FIGI while keeping contract economics explicit:

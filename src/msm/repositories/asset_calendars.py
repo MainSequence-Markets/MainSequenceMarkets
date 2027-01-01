@@ -12,7 +12,7 @@ import uuid
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from sqlalchemy import Uuid, func, literal, select
+from sqlalchemy import Uuid, func, literal, or_, select
 
 from metatables import MetaTableCompiledSQLDialect, MetaTableCompiledSQLOperation
 from msm.models import AssetCalendarTable, AssetTable, CalendarTable
@@ -26,6 +26,7 @@ from msm.repositories.base import (
     execute_markets_write,
     resolve_markets_sql_target,
     values_parameter,
+    with_max_rows,
 )
 
 LINK_IDENTIFIERS_PER_STATEMENT = 2000
@@ -217,6 +218,28 @@ def read_asset_trading_calendars(
     return calendars
 
 
+def read_named_calendars(
+    context: MarketsRepositoryContext,
+    *,
+    uids: Sequence[uuid.UUID],
+    identifiers: Sequence[str],
+) -> list[dict[str, Any]]:
+    """The ``uid`` and ``unique_identifier`` of each stored calendar named either way; one read."""
+
+    statement = select(CalendarTable.uid, CalendarTable.unique_identifier).where(
+        or_(CalendarTable.uid.in_(uids), CalendarTable.unique_identifier.in_(identifiers))
+    )
+    result = execute_markets_operation(
+        compile_markets_statement(
+            statement,
+            context=with_max_rows(context, len(uids) + len(identifiers)),
+            operation="select",
+        ),
+        context=context,
+    )
+    return [dict(row) for row in result.get("rows") or []]
+
+
 def build_unlinked_assets_operation(
     context: MarketsRepositoryContext,
     *,
@@ -284,5 +307,6 @@ __all__ = [
     "link_assets_statements",
     "read_asset_link_state",
     "read_asset_trading_calendars",
+    "read_named_calendars",
     "read_unlinked_assets",
 ]

@@ -331,14 +331,14 @@ def test_a_failure_keeps_the_batches_before_it_and_a_repeat_finishes(
 
 def test_the_row_api_upserts_a_list_longer_than_one_statement(sqlite_markets, monkeypatch) -> None:
 
-    from msm.api.assets import Asset
+    from msm.api.assets import AssetType
 
     serve_row_operations(monkeypatch, sqlite_markets)
     monkeypatch.setattr(crud, "MAX_STATEMENT_PARAMETERS", 2000)
-    values = _assets(1500)
+    values = [{"asset_type": f"type_{index:05d}", "display_name": "Type"} for index in range(1500)]
 
-    rows = Asset.upsert_many(values)
+    rows = AssetType.upsert_many(values)
 
-    assert [row.unique_identifier for row in rows] == [row["unique_identifier"] for row in values]
+    assert [row.asset_type for row in rows] == [row["asset_type"] for row in values]
     assert len({row.uid for row in rows}) == 1500
     assert MAX_STATEMENT_PARAMETERS > 2000

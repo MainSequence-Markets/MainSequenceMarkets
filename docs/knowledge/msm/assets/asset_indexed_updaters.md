@@ -147,7 +147,8 @@ AssetCalendar.upsert(asset_uid=asset.uid, calendar_uid=nyse.uid)
 - Name the calendar when the asset is registered:
   `Asset.upsert_many([{..., "calendar_identifier": "NYSE"}])`. Every payload that
   writes an asset takes `calendar_identifier` or `calendar_uid`, and so does each
-  asset of an account registration.
+  asset of an account registration. An asset that names an unknown calendar is not
+  written; the bulk call answers it in `failed`.
 - Link assets that already exist in one call, by identifier:
   `AssetCalendar.link_many(["asset_us_equity_acme", ...], calendar_identifier="NYSE")`.
   It writes one transaction and returns `linked`, `moved`, `unchanged`, `kept`
