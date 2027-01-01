@@ -753,7 +753,7 @@ wheels = [
 
 [[package]]
 name = "mainsequence-metatable"
-version = "0.1.101"
+version = "0.1.102"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "alembic" },
@@ -784,9 +784,9 @@ dependencies = [
     { name = "urllib3" },
     { name = "uvicorn" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/62/f3/c17e8e35a8e7733e03eddfe49f76994d71124c2c8790cc1446ca29fc21d1/mainsequence_metatable-0.1.101.tar.gz", hash = "sha256:9fbe8a4e6d9c178854337a07d33c7eb087be4c45880d2eaa87f958401d4876f6", size = 1733718, upload-time = "2027-01-01T19:01:44.76Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ed/87/2f4342359701b26ff6216bf3b597a60780e712d8aba906046838e407ab7a/mainsequence_metatable-0.1.102.tar.gz", hash = "sha256:5f5112283147263355ffc452943e3cfbb21b775da6416d6da1887ecb410726c6", size = 1736890, upload-time = "2027-01-01T19:35:20.809Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f2/5b/b840c6cd06530ab0732a16b274e4dc9dd0151c14edea22df19a77330c988/mainsequence_metatable-0.1.101-py3-none-any.whl", hash = "sha256:f659d0ce44bc49ff21d89f43517d1462044bfb8fb23d9104623031a8634d1847", size = 842667, upload-time = "2027-01-01T19:01:43.466Z" },
+    { url = "https://files.pythonhosted.org/packages/ca/fc/ed80e3b552f12f780800a38aa2b016cdcacd82b7bea7ee2577866a0a30cf/mainsequence_metatable-0.1.102-py3-none-any.whl", hash = "sha256:e44fefef273eac14f191bf27fd667c4ed232b516eca56edff1a7b2d21c3606fb", size = 844629, upload-time = "2027-01-01T19:35:19.465Z" },
 ]
 
 [[package]]
@@ -1169,7 +1169,7 @@ requires-dist = [
     { name = "joblib", marker = "extra == 'portfolios'" },
     { name = "mainsequence", specifier = ">=9.0.58,<10" },
     { name = "mainsequence-command-center", specifier = ">=0.1.0,<0.2" },
-    { name = "mainsequence-metatable", specifier = ">=0.1.101,<0.2" },
+    { name = "mainsequence-metatable", specifier = ">=0.1.102,<0.2" },
     { name = "matplotlib", marker = "extra == 'pricing'" },
     { name = "mkdocs", marker = "extra == 'dev'", specifier = ">=1.6" },
     { name = "mkdocs", marker = "extra == 'docs'", specifier = ">=1.6" },

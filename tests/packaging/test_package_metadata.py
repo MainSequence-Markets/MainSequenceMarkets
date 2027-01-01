@@ -37,7 +37,7 @@ def test_package_metadata_enforces_sdk_9_floor_without_exact_patch_pin() -> None
     # whose `ResourceRelease.call` makes a call the client sends itself a span in the caller's
     # trace, 9.0.47 the first whose directory reads take `as_caller=True`, which replaces
     # the removed `reads_as_caller()`, 9.0.49 has `JobRun.abort_by_uid()`, which stops a
-    # cancelled run's node Job runs, and 9.0.58 is the first MetaTables 0.1.101 accepts.
+    # cancelled run's node Job runs, and 9.0.58 is the first MetaTables 0.1.102 accepts.
     assert Version("9.0.25") not in requirement.specifier
     assert Version("9.0.26") not in requirement.specifier
     assert Version("9.0.28") not in requirement.specifier
@@ -103,7 +103,8 @@ def test_package_metadata_requires_extracted_metatables_client() -> None:
     # access, 0.1.92 the first whose cancelled orchestrator stops its
     # node Job runs and whose waiting run ends a holder whose Job run is over, 0.1.94 the
     # first whose renamed table keeps its MetaTable, 0.1.97 the first that corrects a stale
-    # time-index profile (MetaTables#197), and 0.1.101 the first with concept names.
+    # time-index profile (MetaTables#197), 0.1.101 the first with concept names, and 0.1.102
+    # the first whose skills give every table one.
     assert Version("0.1.47") not in requirement.specifier
     assert Version("0.1.50") not in requirement.specifier
     assert Version("0.1.56") not in requirement.specifier
@@ -134,7 +135,8 @@ def test_package_metadata_requires_extracted_metatables_client() -> None:
     assert Version("0.1.92") not in requirement.specifier
     assert Version("0.1.97") not in requirement.specifier
     assert Version("0.1.100") not in requirement.specifier
-    assert Version("0.1.101") in requirement.specifier
+    assert Version("0.1.101") not in requirement.specifier
+    assert Version("0.1.102") in requirement.specifier
     assert Version("0.1.199") in requirement.specifier
     assert Version("0.2.0") not in requirement.specifier
     assert all(specifier.operator != "==" for specifier in requirement.specifier)

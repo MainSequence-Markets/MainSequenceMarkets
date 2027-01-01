@@ -58,9 +58,9 @@ and this project follows versioned releases.
   `protect_from_deletion` (#187). The next MetaTables release removes the argument from the functions
   it calls, and every call would have failed. Tables that migrations create stay protected from a
   normal delete.
-- **Requires `mainsequence` 9.0.58 and `mainsequence-metatable` 0.1.101**
-  (`mainsequence>=9.0.58,<10`, `mainsequence-metatable>=0.1.101,<0.2`), the first MetaTables release
-  where a table declares a concept name. No ms-markets table declares one yet.
+- **Requires `mainsequence` 9.0.58 and `mainsequence-metatable` 0.1.102**
+  (`mainsequence>=9.0.58,<10`, `mainsequence-metatable>=0.1.102,<0.2`). With it a table declares a
+  concept name, and its skills say that every table needs one. No ms-markets table declares one yet.
 - `Future.filter` and `CurrencySpot.filter` send one MetaTables read for each page instead of two
   (#186). Their arguments, rows, order and paging are the same.
 
