@@ -1,6 +1,6 @@
 ---
 name: mainsequence-command-center-fastapi
-description: Build, contract-test, release, and verify a FastAPI code repository resource serving the Command Center frontend, including applications with public OAuth callback or webhook routes. Use when implementing a Command Center wire contract, declaring exact public ingress, serving MCP tools or publishing MCP skills from the app (including setting the folder of skills it publishes), or validating the deployed API.
+description: Build, contract-test, release, and verify a FastAPI code repository resource serving the Command Center frontend, including applications with public OAuth callback or webhook routes. Use when implementing a Command Center wire contract, declaring exact public ingress, serving MCP tools or publishing MCP skills from the app (including setting the folder of skills it publishes), or verifying deployed API behavior and request trace propagation.
 ---
 
 # Command Center FastAPI Release Lifecycle
@@ -129,8 +129,10 @@ The same installation handles both HTTP execution modes:
   back to UID headers or the process's credentials.
 
 Route code must not select the mode, parse authentication headers, or implement
-another caller resolver. The launcher checks the application's installation
-declaration before serving; it does not install the middleware itself.
+another caller resolver. The application must make this call itself: do not
+rely on the platform to add it. Without it, an application has no caller
+verification, deployment health answer, platform CORS headers, WebSocket
+origin check, or request log.
 
 The identity contains canonical `uid` and optional `username`; signed HTTP
 proofs contain no username. `request.state.user` and `request.state.user_uid`
@@ -160,6 +162,48 @@ the HTTP Bearer/assertion flow; the getter is available while the authenticated
 connection is active. See the version-matched
 [FastAPI identity documentation](https://mainsequence-sdk.github.io/mainsequence-sdk/knowledge/fastapi/)
 for the lifecycle and trust contract.
+
+### Trace FastAPI requests
+
+Main Sequence SDK 9.0.54 and later needs only the existing
+`install_request_identity(app)` to correlate platform traces through
+structured runtime logs. The runtime layers it installs give each HTTP request
+its own span, a child of the incoming `traceparent` or the start of a new trace
+without one, and write the terminal request event, `http.request.completed`
+for a request that completes. The SDK makes that span current for the handler
+and attaches W3C baggage after verifying the caller. This works the same in
+local development and in a deployment. An active recording span from app-owned
+instrumentation takes precedence.
+
+Use the SDK's JSON logger when an application event needs correlation. Read
+`trace_id`, `span_id`, and `parent_span_id` from the top level. A log line
+written while handling a request carries the request's own ids, or, inside a
+span the application's instrumentation records, that span's. The request's
+`parent_span_id` is null when the request arrived without a valid
+`traceparent`, and the terminal request event then has no `parent_span_id`.
+The SDK leaves OpenTelemetry provider and OTLP exporter setup to applications
+that need their own export.
+
+For a read-only smoke check, call an existing route that makes an SDK
+platform request. Start the local process with
+`LOGGER_FILE_PATH=/dev/stdout` to collect SDK JSON logs next to the request
+event, which always goes to standard output. Send a valid W3C `traceparent`
+and capture the outbound header and JSON dependency event. Check that the
+trace id matches end to end, the outbound span id matches the dependency
+event, that event's parent matches the request event's `span_id`, and the
+request event's parent matches the `traceparent` you sent.
+
+After the tested revision is deployed, check its owner-scoped runtime logs
+for the same trace id and confirm the gateway, request, and dependency
+ancestry across the available owners. A deployment that the platform launcher
+still wraps logs each request twice; the dependency events are children of the
+span on the runtime layers' line. Report local propagation and hosted log
+ingestion separately. See the
+[runtime layers guide](https://mainsequence-sdk.github.io/mainsequence-sdk/knowledge/fastapi/#runtime-layers),
+the
+[caller context guide](https://mainsequence-sdk.github.io/mainsequence-sdk/knowledge/server/caller_context/#traces)
+and the [client-library calls guide](https://mainsequence-sdk.github.io/mainsequence-sdk/knowledge/server/caller_context/#calls-a-library-sends-itself)
+for HTTP clients that send their own calls to trusted platform targets.
 
 ### Team membership
 
@@ -355,6 +399,16 @@ Clients list the skills with `skills/list` and read them with `skills/get`
 and `resources/read` on the release's `/mcp`, behind the same authentication
 as tools. Do not register your own `skill://` resources. See
 [Skills](https://mainsequence-sdk.github.io/mainsequence-sdk/knowledge/fastapi/#skills).
+
+### Call another release from a handler
+
+Use the [release calls skill](../release_calls/SKILL.md) when a handler calls
+another Main Sequence service. Call an installed client such as MetaTables
+directly. For a service without a client, use `release.request()` or
+`await release.arequest()`. Use `stream=True` for large responses.
+The SDK handles cold starts and verified caller deadlines automatically.
+Skip health probes, wake loops, startup pings and per-call deadline wrappers.
+Run synchronous client calls in a sync route or with `asyncio.to_thread`.
 
 ### Bound a handler's work by its caller's time
 
@@ -553,6 +607,7 @@ use the provider URI without a Main Sequence Bearer token:
 3. validate returned JSON against the same repository-pinned schemas
 4. exercise the consuming Command Center frontend flow
 5. inspect platform logs for serialization, authorization, and runtime failures
+6. when verifying telemetry, confirm trace correlation on the serving revision
 
 When automatic deployment is enabled, also inspect the deployment run and prove
 that it selected the expected repository revision, resource path, and image.

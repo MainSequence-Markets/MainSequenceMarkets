@@ -20,27 +20,32 @@ For application development and mutation tests, use the
 verify local SQLite before writing, then return to the intended environment after
 verification within the requested scope.
 
-Read [Build an updater](https://potential-doodle-wn39mnm.pages.github.io/client/build-an-updater/),
-[Time-index tables and updates](https://potential-doodle-wn39mnm.pages.github.io/concepts/time-index-tables-and-updates/), and the tested
-`metatables/examples/updater.py`. Use [Read existing time-index tables](https://potential-doodle-wn39mnm.pages.github.io/client/read-existing-time-index-tables/) and
+Call the reader or updater directly. Follow [hosted requests](../metatables-hosted-requests/SKILL.md)
+for SDK deadlines and cold starts. Waiting for another producer to finish is
+separate from API readiness. Never poll MetaTables to wake it or restart a
+producer graph on a readiness timeout.
+
+Read [Build an updater](https://mainsequencecorp.github.io/MetaTables/client/build-an-updater/),
+[Time-index tables and updates](https://mainsequencecorp.github.io/MetaTables/concepts/time-index-tables-and-updates/), and the tested
+`metatables/examples/updater.py`. Use [Read existing time-index tables](https://mainsequencecorp.github.io/MetaTables/client/read-existing-time-index-tables/) and
 `metatables/examples/reader.py` for consumers that only need existing output.
 
 The storage contract is a `PlatformTimeIndexMetaTable` SQLAlchemy class. The
 producer is a `TimeIndexTableUpdater`; the API record is `TimeIndexTableUpdate`.
 Use the [table skill](../metatables-meta-tables/SKILL.md) for storage design and the
 [migrations skill](../metatables-migrations/SKILL.md) for table evolution. API
-route behavior is documented in [Time-index data and update operations](https://potential-doodle-wn39mnm.pages.github.io/api/time-index-and-updates/) and supported
-capabilities in [Supported capabilities](https://potential-doodle-wn39mnm.pages.github.io/reference/capabilities/).
+route behavior is documented in [Time-index data and update operations](https://mainsequencecorp.github.io/MetaTables/api/time-index-and-updates/) and supported
+capabilities in [Supported capabilities](https://mainsequencecorp.github.io/MetaTables/reference/capabilities/).
 
 ## Establish the contract
 
 Infer dataset meaning, time grain, identity dimensions, output columns, upstream
 choices, first-run/backfill bounds, and whether identity must be preserved from
 the task and existing code. Clarify only unresolved choices that change the
-published contract. Keep storage description, namespace, identifier, cadence,
+published contract. Keep storage description, concept name, namespace, cadence,
 columns, and FK/index metadata on the authoring model, not the updater config.
 Write table and column descriptions by the rules in the
-[table discovery skill](../metatables-table-discovery/SKILL.md); see
+[table skill](../metatables-meta-tables/SKILL.md#build-a-table-every-attribute); see
 `metatables/examples/tables.py`.
 
 Migrate and bind the output class before constructing the producer. Pass explicit
@@ -142,7 +147,7 @@ except UpdatersFailedError as failure:
 On a hosted runtime, `run(node_job="...")` and `run_updaters([...], node_job="...")`
 execute every producer in its own run of one Main Sequence Job, the repository's
 **node Job**. Independent producers run at the same time, each in its own container.
-Read [Run a graph in parallel](https://potential-doodle-wn39mnm.pages.github.io/client/run-updaters-in-parallel/)
+Read [Run a graph in parallel](https://mainsequencecorp.github.io/MetaTables/client/run-updaters-in-parallel/)
 and the tested scripts `metatables/examples/tutorial/jobs/run_updater_node.py` and
 `metatables/examples/tutorial/jobs/update_together.py`.
 
@@ -278,7 +283,7 @@ cutoff must fail. Do not replace this workflow with direct connections, SQL,
 truncation, or private endpoints.
 
 The API route is `/time-index-meta-tables/{uid}/delete-after-date/`; deployment
-prefixes belong in `METATABLES_API_URL`. See [Query and mutate](https://potential-doodle-wn39mnm.pages.github.io/client/query-and-mutate/).
+prefixes belong in `METATABLES_API_URL`. See [Query and mutate](https://mainsequencecorp.github.io/MetaTables/client/query-and-mutate/).
 
 ## Review and verification
 
@@ -332,17 +337,17 @@ Rules:
 - Do not give a person or a workload access to another repository's Job to read its
   logs. That is its owners' decision.
 
-See [Run logs](https://potential-doodle-wn39mnm.pages.github.io/operations/run-logs/#who-reads-a-hosted-runs-logs).
+See [Run logs](https://mainsequencecorp.github.io/MetaTables/operations/run-logs/#who-reads-a-hosted-runs-logs).
 
 To find what started a run, read its `trace_id`, the platform trace of the request, Job
 run or Agent turn that started it. Its `execution_uid` is the runner's id, shared by
 every node of one execution, and a node Job run receives it as `--execution-uid`.
 `GET /table-update-runs/?trace_id=...` lists the runs of one trace. See
-[The trace that started a run](https://potential-doodle-wn39mnm.pages.github.io/operations/run-history/#the-trace-that-started-a-run).
+[The trace that started a run](https://mainsequencecorp.github.io/MetaTables/operations/run-history/#the-trace-that-started-a-run).
 
 ## Bounded transfers and recovery
 
-Read [Bounded reads, uploads, and recovery](https://potential-doodle-wn39mnm.pages.github.io/client/bounded-transfers/) for transfer contract v1. Prefer
+Read [Bounded reads, uploads, and recovery](https://mainsequencecorp.github.io/MetaTables/client/bounded-transfers/) for transfer contract v1. Prefer
 `MetaTable.iter_rows()` for structured relation batches and
 `TimeIndexTableRef.iter_batches()` for typed time-index frames. Existing complete
 DataFrame readers have row, serialized-byte, and elapsed-time budgets; increase
@@ -356,6 +361,7 @@ resubmitting; do not assign a fresh key to bypass uncertainty. Administrator
 reconciliation requires verified physical evidence. This workflow uses the Main
 Sequence API and has no Artifact or temporary-URL dependency.
 
-A 429 `transfer_capacity_exceeded` or 503 `database_connections_busy` means the
-API was at capacity and nothing ran. Retry after `Retry-After`, an upload with the
-same operation UUID; it is not an uncertain outcome.
+For an explicit capacity refusal (`transfer_capacity_exceeded` or
+`database_connections_busy`), respect `Retry-After` and the remaining budget.
+Keep the same upload UUID. A bare HTTP 503 or `TransferOutcomeUnknown` gives
+no guarantee that the chunk was rejected.
