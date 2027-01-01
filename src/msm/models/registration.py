@@ -340,7 +340,6 @@ def build_markets_registration_requests(
     management_mode: MarketsManagementMode = "platform_managed",
     labels: Sequence[str] | None = None,
     open_for_everyone: bool = False,
-    protect_from_deletion: bool = False,
     introspect: bool | None = None,
     models: Sequence[MarketsModelSelector] | None = None,
 ) -> list[MetaTableRegistrationRequest]:
@@ -358,10 +357,7 @@ def build_markets_registration_requests(
     requests: list[MetaTableRegistrationRequest] = []
 
     for model in resolved_models:
-        platform_kwargs = {
-            "labels": labels,
-            "protect_from_deletion": protect_from_deletion,
-        }
+        platform_kwargs = {"labels": labels}
         external_kwargs = {
             **platform_kwargs,
             "data_source_uid": data_source_uid,

@@ -34,6 +34,10 @@ and this project follows versioned releases.
   same fields.
 - `fastapi` is no longer a dependency of `ms-markets` (#183). An application that serves HTTP
   declares it itself, or installs `mainsequence-command-center[fastapi]`.
+- **Breaking change**. `build_markets_registration_requests` no longer takes
+  `protect_from_deletion` (#187). The next MetaTables release removes the argument from the functions
+  it calls, and every call would have failed. Tables that migrations create stay protected from a
+  normal delete.
 
 ### Fixed
 
