@@ -14,9 +14,9 @@ from msm.time_index.assets.storage import AssetSnapshotsStorage
 from .base import (
     MarketsCompiledWrite,
     MarketsOperationContext,
-    compile_markets_statement,
     execute_markets_operation,
 )
+from .complete_reads import read_limited
 from .crud import (
     UpsertStatus,
     _filtered_model_select,
@@ -216,7 +216,7 @@ def _search_asset_details(
     limit: int,
     offset: int,
 ) -> dict[str, Any]:
-    """One page of ``details`` ordered by asset uid, each row with its asset's identity; one read.
+    """One page of ``details`` ordered by asset uid, each row with its asset's identity.
 
     A details row has at most one asset, so ``limit`` and ``offset`` count details rows. One
     whose asset does not exist has no ``unique_identifier``.
@@ -226,14 +226,8 @@ def _search_asset_details(
         _filtered_model_select(details, in_filters=in_filters)
         .add_columns(AssetTable.unique_identifier, AssetTable.asset_type)
         .outerjoin(AssetTable, AssetTable.uid == details.asset_uid)
-        .order_by(details.asset_uid)
-        .limit(limit)
-        .offset(offset)
     )
-    return execute_markets_operation(
-        compile_markets_statement(statement, context=context, operation="select"),
-        context=context,
-    )
+    return read_limited(context, statement, key=("asset_uid",), limit=limit, offset=offset)
 
 
 def asset_reference_select(identifiers: Sequence[str], *, latest_snapshot: bool) -> Any:

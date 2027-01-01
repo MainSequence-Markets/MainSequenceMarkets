@@ -67,6 +67,14 @@ and this project follows versioned releases.
   trading calendar link are written together or not at all, for `Asset`, `CurrencySpot`, `Bond`
   and `Future`. Before, an unknown calendar or a failed write left an asset without its details or
   its calendar. A failed update now keeps the previous details and calendar.
+- **`filter` returns every row asked for** (#189). `filter`, `filter_by_uids` and
+  `get_many_by_unique_identifier` returned at most 1,000 rows, whatever the limit or the number of
+  identifiers, without an error. They now return every matching row up to the limit, also above
+  10,000 rows. If the table keeps changing while several answers are read, they raise
+  `IncompleteReadError`. With more than 1,000 index formulas stored, a cycle between them is now
+  refused too.
+  - Other reads with a limit, such as `AssetCalendar.unlinked_assets`, return up to 10,000 rows and
+    raise `ValueError` for a larger limit.
 - **Two overwrites of one account snapshot at the same time no longer keep the rows of both** (#188).
   On PostgreSQL, a holdings or target snapshot overwritten twice at once could store both sets of
   rows, fail with a unique-key error, or keep the rows of a target that was cleared. The write that

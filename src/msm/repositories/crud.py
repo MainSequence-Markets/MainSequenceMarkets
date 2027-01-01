@@ -46,8 +46,10 @@ from metatables.compiled_sql.v1 import GuardedStatement
 from msm.base import MarketsBase
 
 from .base import (
+    MAX_STATEMENT_ROWS,
     MarketsCompiledWrite,
     MarketsOperationContext,
+    answer_rows,
     compile_markets_statement,
     compile_markets_statements,
     execute_markets_operation,
@@ -99,9 +101,6 @@ MAX_STATEMENT_SQL_CHARACTERS = 1_000_000
 
 MAX_STATEMENT_PARAMETERS = 32_766
 """Values one statement binds: SQLite's default limit. PostgreSQL binds at most 65,535."""
-
-MAX_STATEMENT_ROWS = 10_000
-"""Rows MetaTables returns from one statement, so the most one upsert statement writes."""
 
 MAX_STATEMENT_ROW_BYTES = 2_500_000
 """Estimated bytes of the rows one upsert statement sends and gets back.
@@ -902,13 +901,9 @@ def build_search_model_operation(
         contains_filters=contains_filters,
         range_filters=range_filters,
     )
-    for column_name in order_by or ():
-        descending = str(column_name).startswith("-")
-        name = str(column_name).removeprefix("-")
-        if name not in model.__table__.c:
-            raise ValueError(f"{model.__name__} cannot order by unknown column {name!r}.")
-        column = model.__table__.c[name]
-        statement = statement.order_by(column.desc() if descending else column.asc())
+    for name in _order_names(model, order_by):
+        column = model.__table__.c[name.removeprefix("-")]
+        statement = statement.order_by(column.desc() if name.startswith("-") else column.asc())
     statement = statement.limit(limit)
     if offset:
         statement = statement.offset(offset)
@@ -917,6 +912,18 @@ def build_search_model_operation(
         context=context,
         operation="select",
     )
+
+
+def _order_names(model: type[MarketsBase], order_by: Sequence[str] | None) -> list[str]:
+    """``order_by`` as names of columns of ``model``; ``-`` before one orders it descending."""
+
+    names = [str(name) for name in order_by or ()]
+    for name in names:
+        if name.removeprefix("-") not in model.__table__.c:
+            raise ValueError(
+                f"{model.__name__} cannot order by unknown column {name.removeprefix('-')!r}."
+            )
+    return names
 
 
 def search_model(
@@ -931,6 +938,34 @@ def search_model(
     offset: int = 0,
     order_by: Sequence[str] | None = None,
 ) -> dict[str, Any]:
+    """The rows of ``model`` the filters match, every one from ``offset`` up to ``limit``.
+
+    A ``limit`` over `answer_rows` may take several answers: it is then a complete read,
+    which breaks the ties of ``order_by`` by primary key (#189).
+    """
+
+    if limit > answer_rows(context):
+        # Imported here: that module imports this one.
+        from .complete_reads import read_limited
+
+        order = _order_names(model, order_by)
+        ordered = {name.removeprefix("-") for name in order}
+        return read_limited(
+            context,
+            _filtered_model_select(
+                model,
+                filters=filters,
+                in_filters=in_filters,
+                contains_filters=contains_filters,
+                range_filters=range_filters,
+            ),
+            key=[
+                *order,
+                *(key.name for key in model.__table__.primary_key if key.name not in ordered),
+            ],
+            limit=limit,
+            offset=offset,
+        )
     return execute_markets_operation(
         build_search_model_operation(
             context,

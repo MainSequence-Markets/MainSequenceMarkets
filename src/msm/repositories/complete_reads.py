@@ -22,6 +22,7 @@ from msm.base import MarketsBase
 
 from .base import (
     MarketsOperationContext,
+    answer_rows,
     compile_markets_statement,
     execute_markets_operation,
     with_max_rows,
@@ -143,6 +144,35 @@ def read_every_row(
     raise IncompleteReadError()
 
 
+def read_limited(
+    context: MarketsOperationContext,
+    statement: Any,
+    *,
+    key: Sequence[str],
+    limit: int,
+    offset: int = 0,
+) -> dict[str, Any]:
+    """Every row of ``statement`` from ``offset`` up to ``limit``, ordered by ``key``.
+
+    ``key`` is `page_select`'s. A limit that one default answer holds is a plain select; a
+    larger one is read with `read_every_row`.
+    """
+
+    limited = (
+        statement.order_by(*key_order(statement.selected_columns, key)).limit(limit).offset(offset)
+    )
+    if limit <= answer_rows(context):
+        return execute_markets_operation(
+            compile_markets_statement(limited, context=context, operation="select"),
+            context=context,
+        )
+    rows = select(limited.subquery())
+    return read_every_row(
+        lambda start: compile_page(page_select(rows, key=key, offset=start), context=context),
+        context=context,
+    )
+
+
 def read_every_model_row(
     context: MarketsOperationContext,
     *,
@@ -218,5 +248,6 @@ __all__ = [
     "page_select",
     "read_every_model_row",
     "read_every_row",
+    "read_limited",
     "whole_page",
 ]

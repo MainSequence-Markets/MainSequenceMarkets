@@ -6,6 +6,8 @@ from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from typing import Any
 
+from sqlalchemy import BindParameter
+
 from metatables import (
     DataSourceResolutionError,
     MetaTable,
@@ -120,11 +122,20 @@ MarketsOperationContext = MarketsRepositoryContext | MarketsMetaTableHandle
 
 MarketsCompiledWrite = MetaTableCompiledSQLOperation | MetaTableCompiledSQLTransaction
 
+MAX_STATEMENT_ROWS = 10_000
+"""The most rows MetaTables returns from one statement, whatever a request asks for."""
+
 DELETE_DEADLINE_MS = 60_000
 """MetaTables' longest deadline, in milliseconds, for a delete's read and transaction.
 
 Its 15 s default covers a whole statement list; deleting a portfolio's datasets can take
 longer (issue 91)."""
+
+
+def answer_rows(context: MarketsOperationContext) -> int:
+    """The most rows one MetaTables answer to ``context`` holds, 1,000 by default."""
+
+    return MetaTableOperationLimits.model_validate(getattr(context, "limits", None) or {}).max_rows
 
 
 def with_max_rows[ContextT: (MarketsRepositoryContext, MarketsMetaTableHandle)](
@@ -246,6 +257,21 @@ def values_parameter(value: Any, type_: Any, *, dialect: MetaTableCompiledSQLDia
     return cast(parameter, type_) if dialect == "postgresql" else parameter
 
 
+def _with_own_limit(context: MarketsOperationContext, statement: Any) -> MarketsOperationContext:
+    """``context`` whose answer holds as many rows as ``statement``'s own ``LIMIT``."""
+
+    clause = getattr(statement, "_limit_clause", None)
+    limit = clause.value if isinstance(clause, BindParameter) else None
+    if limit is None:
+        return context
+    if limit > MAX_STATEMENT_ROWS:
+        raise ValueError(
+            f"The read asks for {limit:,} rows, but MetaTables answers at most "
+            f"{MAX_STATEMENT_ROWS:,} rows in one statement. Read them in pages."
+        )
+    return with_max_rows(context, limit)
+
+
 def compile_markets_statement(
     statement: Any,
     *,
@@ -264,8 +290,14 @@ def compile_markets_statement(
     offline without the runtime, and so does every statement after the first in a
     `one_runtime_lookup` block. `operation="select"` selects read execution;
     the other operation labels select write execution.
+
+    A select with a ``LIMIT`` asks MetaTables for that many rows, which otherwise cuts the
+    answer at the context's ``max_rows`` (#189). One over `MAX_STATEMENT_ROWS` raises
+    `ValueError`.
     """
 
+    if operation == "select":
+        context = _with_own_limit(context, statement)
     if data_source_uid is None:
         data_source_uid = context.data_source_uid
     if _lookup.get() is not None and (data_source_uid is None or dialect is None):
@@ -360,11 +392,13 @@ def execute_markets_write(
 
 __all__ = [
     "DELETE_DEADLINE_MS",
+    "MAX_STATEMENT_ROWS",
     "MarketsCompiledWrite",
     "MarketsMetaTableHandle",
     "MarketsOperationContext",
     "MarketsRepositoryContext",
     "UnansweredReadError",
+    "answer_rows",
     "compile_markets_statement",
     "compile_markets_statements",
     "execute_markets_operation",

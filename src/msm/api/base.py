@@ -177,6 +177,9 @@ class MarketsMetaTableRow(BaseModel):
         filters, arguments ending in `__in` to `IN` filters, arguments ending
         in `__gte`, `__gt`, `__lte` or `__lt` to range filters, and the others
         to equality filters. `order_by` names columns, `-column` for descending.
+        Every matching row from `offset` up to `limit` is returned. A limit over
+        1,000 raises `IncompleteReadError` when the table keeps changing while
+        several answers are read.
         """
 
         from msm.repositories.crud import search_model

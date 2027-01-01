@@ -6,8 +6,8 @@ database on localhost; tests that use it are skipped otherwise. For each test it
 the database to head and sends every compiled statement the way MetaTables' PostgreSQL
 backend does: values bound by its ``parameters_for``, each statement executed with
 ``prepare=True``, a statement list in one transaction with its row guards, and the rows
-answered in their wire form. Portfolio dataset rows and plans are in
-`tests/support/postgresql_portfolios.py`.
+answered in their wire form, at most the operation's ``max_rows`` of them. Portfolio
+dataset rows and plans are in `tests/support/postgresql_portfolios.py`.
 """
 
 from __future__ import annotations
@@ -98,7 +98,9 @@ def postgresql_markets(monkeypatch):
     def execute_operation(cls, operation, *, timeout=None):
         operations.append("read" if operation.operation == "select" else operation.operation)
         wire = MetaTableCompiledSQLOperation.model_validate_json(operation.model_dump_json())
-        return run([wire.statement], guarded=False)
+        assert wire.limits.max_rows <= 10_000, "MetaTables refuses to answer more rows"
+        answer = run([wire.statement], guarded=False)
+        return {**answer, "rows": answer["rows"][: wire.limits.max_rows]}
 
     def execute_transaction(cls, transaction, *, timeout=None):
         operations.append("transaction")

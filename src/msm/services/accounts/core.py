@@ -7,13 +7,16 @@ from collections.abc import Iterable, Mapping, Sequence
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from metatables import MetaTableOperationLimits
 from sqlalchemy import String, cast, func, or_, select
 
 from msm.api.base import operation_result_rows
 from msm.models import AccountTable
 from msm.repositories import MarketsRepositoryContext
-from msm.repositories.base import compile_markets_statement, execute_markets_operation
+from msm.repositories.base import (
+    answer_rows,
+    compile_markets_statement,
+    execute_markets_operation,
+)
 from msm.repositories.complete_reads import answering_a_write
 from msm.repositories import account_allocation_models as allocation_model_repository
 from msm.repositories import accounts as account_repository
@@ -505,12 +508,6 @@ def get_account_holdings_snapshots_response(
     ]
 
 
-def _operation_row_cap(context: MarketsRepositoryContext) -> int:
-    """The most rows one MetaTables operation of ``context`` returns."""
-
-    return MetaTableOperationLimits.model_validate(getattr(context, "limits", None) or {}).max_rows
-
-
 def _normalize_add_holdings_positions(
     context: MarketsRepositoryContext,
     *,
@@ -618,7 +615,7 @@ def _asset_reference_details_by_identifier(
     from msm.services.assets import asset_reference_details
 
     unique = list(dict.fromkeys(identifiers))
-    batch = _operation_row_cap(context)
+    batch = answer_rows(context)
     details: dict[str, dict[str, Any]] = {}
     for start in range(0, len(unique), batch):
         for row in asset_reference_details(

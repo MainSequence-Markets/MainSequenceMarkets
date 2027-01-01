@@ -183,7 +183,9 @@ same list to finish; the rows already written come back unchanged.
 equality, `<field>_contains`, `<field>__in` and `<field>__gte`/`__gt`/`__lte`/
 `__lt` filters, `order_by` (`-column` for descending), `limit` and `offset`;
 `count` takes the same filters. Remote values are typed by the row model's
-field, so a date bound arrives as a date.
+field, so a date bound arrives as a date. Every matching row up to `limit` comes
+back, 500 by default; see
+[Reads with a limit](../repositories/index.md#reads-with-a-limit).
 
 `Asset.upsert_many`, `CurrencySpot.upsert_many` and `Future.upsert_many` answer
 differently. Each asset is written with its details and its trading calendar or
@@ -204,7 +206,7 @@ come back unchanged. See
 The typed asset composites are read in bulk too: `CurrencySpot.filter(asset_uids=, base_currency_uids=, quote_currency_uids=)`
 and `Future.filter(asset_uids=, underlying_index_uids=, kinds=)` read them with
 their details, ordered by asset uid. Each page of `limit` and `offset` is one
-MetaTables read.
+MetaTables read when one answer holds its rows: at most 10,000 rows and 8 MiB.
 
 ## Holdings And Asset Snapshots
 
