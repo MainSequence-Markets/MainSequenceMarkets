@@ -7,6 +7,16 @@ and this project follows versioned releases.
 
 ## [Unreleased]
 
+## [6.7.0] - 2027-01-02
+
+Minor release 6.7.0. Every Markets table has a new name in its own database schema, with a business
+concept, and the migration history starts again.
+
+**Do not deploy it on a database that holds Markets tables of 6.6 or earlier.** They are not upgraded:
+they are dropped, created again and loaded again, one Environment at a time.
+[Upgrading To 6.7](https://mainsequence-markets.github.io/MainSequenceMarkets/upgrading-to-6-7/) has the
+order and what a project changes in its code.
+
 ### Added
 
 - **An account that closed every position has a flat snapshot** (#185).
@@ -20,8 +30,6 @@ and this project follows versioned releases.
 
 ### Changed
 
-- **Upgrading.** [Upgrading To 6.7](https://mainsequence-markets.github.io/MainSequenceMarkets/upgrading-to-6-7/)
-  lists what a project changes and the order to do it in each Environment.
 - **Breaking change**. Every Markets table has a new name, in the schema `mainsequence_markets`, and
   the migration history starts again
   ([ADR 0070](https://mainsequence-markets.github.io/MainSequenceMarkets/ADR/0070-markets-tables-are-named-by-hand-in-their-own-schema/)).
