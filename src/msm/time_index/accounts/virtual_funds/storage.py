@@ -30,6 +30,30 @@ class VirtualFundHoldingsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     )
     __metatable_concept_name__ = "Virtual Fund Holding"
     __metatable_labels__ = ["accounts", "portfolios", "positions"]
+    __metatable_example_queries__ = [
+        {
+            "name": (
+                "What did each virtual fund hold when it was last given part of its account?"
+            ),
+            "description": (
+                "The positions of each fund's last snapshot, negative when short."
+            ),
+            "sql": (
+                "WITH latest AS (\n"
+                "  SELECT DISTINCT ON (virtual_fund_uid) uid, virtual_fund_uid, time_index\n"
+                "  FROM mainsequence_markets.virtual_fund_holdings_set\n"
+                "  ORDER BY virtual_fund_uid, time_index DESC\n"
+                ")\n"
+                "SELECT f.unique_identifier AS virtual_fund, l.time_index, h.asset_identifier,\n"
+                "  h.allocated_quantity * h.direction AS signed_quantity\n"
+                "FROM latest AS l\n"
+                "JOIN mainsequence_markets.virtual_fund AS f ON f.uid = l.virtual_fund_uid\n"
+                "JOIN mainsequence_markets.virtual_fund_holdings AS h\n"
+                "  ON h.virtual_fund_uid = l.virtual_fund_uid AND h.virtual_fund_holdings_set_uid = l.uid\n"
+                "ORDER BY f.unique_identifier, h.asset_identifier"
+            ),
+        },
+    ]
     __table_args__ = (
         CheckConstraint("direction IN (1, -1)", name="ck_virtual_fund_holdings_direction"),
         # The unique index leads with time_index; these serve one fund's rows from one
@@ -174,6 +198,36 @@ class AccountAllocationLinesStorage(MarketsTimeIndexMetaTableMixin, MarketsBase)
     )
     __metatable_concept_name__ = "Account Holding Allocation"
     __metatable_labels__ = ["accounts", "allocation", "positions"]
+    __metatable_example_queries__ = [
+        {
+            "name": (
+                "What does each investment account still have to buy or sell to reach its targets?"
+            ),
+            "description": (
+                "Target minus assigned units in the last allocation, per asset and owner: positive "
+                "is to buy, negative is to sell. An owner without a fund is the account itself."
+            ),
+            "sql": (
+                "WITH latest AS (\n"
+                "  SELECT DISTINCT ON (account_uid) account_uid, holdings_set_uid, time_index\n"
+                "  FROM mainsequence_markets.account_allocation_lines\n"
+                "  ORDER BY account_uid, time_index DESC\n"
+                ")\n"
+                "SELECT a.unique_identifier AS account, f.unique_identifier AS virtual_fund, n.asset_identifier,\n"
+                "  n.target_quantity * n.target_direction\n"
+                "    - n.assigned_quantity * n.assigned_direction AS quantity_to_trade\n"
+                "FROM latest AS l\n"
+                "JOIN mainsequence_markets.account_allocation_lines AS n\n"
+                "  ON n.account_uid = l.account_uid\n"
+                "  AND n.holdings_set_uid = l.holdings_set_uid\n"
+                "  AND n.time_index = l.time_index\n"
+                "JOIN mainsequence_markets.account AS a ON a.uid = n.account_uid\n"
+                "LEFT JOIN mainsequence_markets.virtual_fund AS f ON f.uid = n.virtual_fund_uid\n"
+                "WHERE n.target_quantity * n.target_direction <> n.assigned_quantity * n.assigned_direction\n"
+                "ORDER BY a.unique_identifier, f.unique_identifier, n.asset_identifier"
+            ),
+        },
+    ]
     __table_args__ = (
         CheckConstraint(
             f"owner_type IN ('{OWNER_TYPE_FUND}', '{OWNER_TYPE_DIRECT}')",

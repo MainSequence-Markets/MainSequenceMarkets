@@ -26,6 +26,25 @@ class CalendarExceptionTable(MarketsMetaTableMixin, MarketsBase):
     )
     __metatable_concept_name__ = "Trading Calendar Exception"
     __metatable_labels__ = ["calendars", "reference-data"]
+    __metatable_example_queries__ = [
+        {
+            "name": "Which market holidays come in the next thirty days?",
+            "description": (
+                "Dates on which a market is closed all day. An empty session label means the whole "
+                "day."
+            ),
+            "sql": (
+                "SELECT c.unique_identifier, c.display_name, x.local_date, x.name\n"
+                "FROM mainsequence_markets.calendar_exception AS x\n"
+                "JOIN mainsequence_markets.calendar AS c ON c.uid = x.calendar_uid\n"
+                "WHERE x.exception_type = 'CLOSED'\n"
+                "  AND x.session_label = ''\n"
+                "  AND x.local_date >= CURRENT_DATE\n"
+                "  AND x.local_date < CURRENT_DATE + 30\n"
+                "ORDER BY x.local_date, c.unique_identifier"
+            ),
+        },
+    ]
     __table_args__ = (
         Index(
             None,

@@ -45,6 +45,34 @@ class AccountHoldingsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     )
     __metatable_concept_name__ = "Account Holding"
     __metatable_labels__ = ["accounts", "positions"]
+    __metatable_example_queries__ = [
+        {
+            "name": "What does each investment account hold now?",
+            "description": (
+                "The positions of each account's last snapshot, negative when short. The last "
+                "snapshot can say that the account holds nothing, so the last position alone can "
+                "be one it no longer has."
+            ),
+            "sql": (
+                "WITH latest AS (\n"
+                "  SELECT DISTINCT ON (s.account_uid) s.uid, s.account_uid, s.time_index\n"
+                "  FROM mainsequence_markets.account_holdings_set AS s\n"
+                "  WHERE s.is_flat OR EXISTS (\n"
+                "    SELECT 1 FROM mainsequence_markets.account_holdings AS h\n"
+                "    WHERE h.account_uid = s.account_uid AND h.holdings_set_uid = s.uid\n"
+                "  )\n"
+                "  ORDER BY s.account_uid, s.time_index DESC\n"
+                ")\n"
+                "SELECT a.unique_identifier AS account, l.time_index, h.asset_identifier,\n"
+                "  h.quantity * h.direction AS signed_quantity\n"
+                "FROM latest AS l\n"
+                "JOIN mainsequence_markets.account AS a ON a.uid = l.account_uid\n"
+                "JOIN mainsequence_markets.account_holdings AS h\n"
+                "  ON h.account_uid = l.account_uid AND h.holdings_set_uid = l.uid\n"
+                "ORDER BY a.unique_identifier, h.asset_identifier"
+            ),
+        },
+    ]
     __table_args__ = (
         CheckConstraint("direction IN (1, -1)", name="ck_account_holdings_direction"),
         # The unique index leads with time_index; these serve one account's or one
@@ -168,6 +196,36 @@ class TargetPositionsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     )
     __metatable_concept_name__ = "Account Target Position"
     __metatable_labels__ = ["accounts", "allocation", "positions"]
+    __metatable_example_queries__ = [
+        {
+            "name": (
+                "What should each investment account hold, according to its latest targets?"
+            ),
+            "description": (
+                "One row per asset or portfolio, as a share of the account's value or as a number "
+                "of units. Only the allocation the account follows now counts."
+            ),
+            "sql": (
+                "WITH latest AS (\n"
+                "  SELECT DISTINCT ON (t.account_uid) t.account_uid, s.uid, s.position_set_time\n"
+                "  FROM mainsequence_markets.position_set AS s\n"
+                "  JOIN mainsequence_markets.account_target_allocation AS t\n"
+                "    ON t.uid = s.account_target_allocation_uid\n"
+                "  WHERE t.is_active\n"
+                "  ORDER BY t.account_uid, s.position_set_time DESC, s.uid DESC\n"
+                ")\n"
+                "SELECT a.unique_identifier AS account, l.position_set_time, p.target_type,\n"
+                "  COALESCE(x.unique_identifier, f.unique_identifier) AS target,\n"
+                "  p.weight_notional_exposure, p.single_asset_quantity\n"
+                "FROM latest AS l\n"
+                "JOIN mainsequence_markets.account AS a ON a.uid = l.account_uid\n"
+                "JOIN mainsequence_markets.target_positions AS p ON p.position_set_uid = l.uid\n"
+                "LEFT JOIN mainsequence_markets.asset AS x ON x.uid = p.asset_uid\n"
+                "LEFT JOIN mainsequence_markets.portfolio AS f ON f.uid = p.portfolio_uid\n"
+                "ORDER BY a.unique_identifier, p.target_type, target"
+            ),
+        },
+    ]
     __table_args__ = (
         CheckConstraint(
             f"target_type IN ({TARGET_POSITION_TARGET_TYPE_SQL})",

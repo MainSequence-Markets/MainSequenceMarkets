@@ -21,6 +21,22 @@ class IndexDatasetAvailabilityTable(MarketsMetaTableMixin, MarketsBase):
     )
     __metatable_concept_name__ = "Index Data Availability"
     __metatable_labels__ = ["indices", "data-quality"]
+    __metatable_example_queries__ = [
+        {
+            "name": (
+                "Which market indices have values, at which interval and until when?"
+            ),
+            "description": "Only the tables where values were found, as of the last check.",
+            "sql": (
+                "SELECT i.unique_identifier, i.display_name, a.cadence, a.row_count,\n"
+                "  a.earliest_time_index, a.latest_time_index, a.reconciled_at\n"
+                "FROM mainsequence_markets.index_dataset_availability AS a\n"
+                "JOIN mainsequence_markets.index AS i ON i.uid = a.index_uid\n"
+                "WHERE a.population_state = 'populated'\n"
+                "ORDER BY i.unique_identifier, a.cadence"
+            ),
+        },
+    ]
     __table_args__ = (
         CheckConstraint(
             "(population_state = 'populated' AND row_count > 0 "

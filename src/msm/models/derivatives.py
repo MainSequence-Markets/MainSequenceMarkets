@@ -27,6 +27,23 @@ class FutureAssetDetailsTable(MarketsMetaTableMixin, MarketsBase):
     )
     __metatable_concept_name__ = "Futures Contract"
     __metatable_labels__ = ["derivatives", "assets", "reference-data"]
+    __metatable_example_queries__ = [
+        {
+            "name": "Which futures contracts expire in the next thirty days?",
+            "description": "Perpetual futures never expire, so they are left out.",
+            "sql": (
+                "SELECT a.unique_identifier AS future, i.unique_identifier AS underlying_index,\n"
+                "  f.contract_size, f.contract_unit, f.expires_at\n"
+                "FROM mainsequence_markets.future_asset_details AS f\n"
+                "JOIN mainsequence_markets.asset AS a ON a.uid = f.asset_uid\n"
+                "JOIN mainsequence_markets.index AS i ON i.uid = f.underlying_index_uid\n"
+                "WHERE f.kind = 'EXPIRING'\n"
+                "  AND f.expires_at >= now()\n"
+                "  AND f.expires_at < now() + INTERVAL '30 days'\n"
+                "ORDER BY f.expires_at, a.unique_identifier"
+            ),
+        },
+    ]
     __table_args__ = (
         Index(
             None,

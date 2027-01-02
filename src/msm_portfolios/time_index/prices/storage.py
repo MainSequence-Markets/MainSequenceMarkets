@@ -191,6 +191,19 @@ class ExternalPricesStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     )
     __metatable_concept_name__ = "Daily Asset Price"
     __metatable_labels__ = ["prices", "market-data"]
+    __metatable_example_queries__ = [
+        {
+            "name": "What is the last closing price of each asset?",
+            "description": "Days that the provider filled in without a trade are left out.",
+            "sql": (
+                "SELECT DISTINCT ON (asset_identifier) asset_identifier, time_index, close\n"
+                "FROM mainsequence_markets.external_prices\n"
+                "WHERE close IS NOT NULL\n"
+                "  AND interpolated IS NOT TRUE\n"
+                "ORDER BY asset_identifier, time_index DESC"
+            ),
+        },
+    ]
     __time_index_name__: ClassVar[str] = "time_index"
     __cadence__: ClassVar[str] = "1d"
     __index_names__: ClassVar[list[str]] = ["time_index", ASSET_IDENTIFIER_DIMENSION]

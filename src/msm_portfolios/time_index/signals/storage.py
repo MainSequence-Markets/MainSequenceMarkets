@@ -25,6 +25,23 @@ class SignalWeightsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     )
     __metatable_concept_name__ = "Portfolio Signal Weight"
     __metatable_labels__ = ["portfolios", "signals"]
+    __metatable_example_queries__ = [
+        {
+            "name": "Which weights does each portfolio signal want now?",
+            "description": "All the weights of each signal's last time.",
+            "sql": (
+                "SELECT m.signal_description, w.signal_uid, w.time_index, w.asset_identifier, w.signal_weight\n"
+                "FROM mainsequence_markets.signal_weights AS w\n"
+                "JOIN (\n"
+                "  SELECT signal_uid, MAX(time_index) AS time_index\n"
+                "  FROM mainsequence_markets.signal_weights\n"
+                "  GROUP BY signal_uid\n"
+                ") AS latest ON latest.signal_uid = w.signal_uid AND latest.time_index = w.time_index\n"
+                "JOIN mainsequence_markets.signal_metadata AS m ON m.signal_uid = w.signal_uid\n"
+                "ORDER BY w.signal_uid, w.signal_weight DESC"
+            ),
+        },
+    ]
     # The unique index leads with time, so it cannot find one signal's rows or its
     # last time without walking other signals' rows. This one can (issue 77).
     __table_args__ = (Index(None, "signal_uid", "time_index"),)

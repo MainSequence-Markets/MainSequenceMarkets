@@ -46,7 +46,8 @@ class AccountGroupTable(MarketsMetaTableMixin, MarketsBase):
         info={
             "label": "Group name",
             "description": (
-                "Name of the group, such as a risk bucket or an operating desk; unique."
+                "Name of the group, such as a risk bucket or an operating desk; unique. Null when "
+                "it has none."
             ),
         },
     )

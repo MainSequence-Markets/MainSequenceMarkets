@@ -26,6 +26,32 @@ class CalendarSessionRuleTable(MarketsMetaTableMixin, MarketsBase):
     )
     __metatable_concept_name__ = "Regular Trading Hours"
     __metatable_labels__ = ["calendars", "reference-data"]
+    __metatable_example_queries__ = [
+        {
+            "name": "On which weekdays and at what local times is each market open?",
+            "description": (
+                "The hours of the main session that apply today. The weekdays are seven "
+                "characters, Monday first, where 1 means open."
+            ),
+            "sql": (
+                "SELECT c.unique_identifier, c.timezone,\n"
+                "  substr(r.weekdays, 1, 1) = '1' AS monday,\n"
+                "  substr(r.weekdays, 2, 1) = '1' AS tuesday,\n"
+                "  substr(r.weekdays, 3, 1) = '1' AS wednesday,\n"
+                "  substr(r.weekdays, 4, 1) = '1' AS thursday,\n"
+                "  substr(r.weekdays, 5, 1) = '1' AS friday,\n"
+                "  substr(r.weekdays, 6, 1) = '1' AS saturday,\n"
+                "  substr(r.weekdays, 7, 1) = '1' AS sunday,\n"
+                "  r.opens_at_local, r.closes_at_local\n"
+                "FROM mainsequence_markets.calendar_session_rule AS r\n"
+                "JOIN mainsequence_markets.calendar AS c ON c.uid = r.calendar_uid\n"
+                "WHERE r.is_primary\n"
+                "  AND r.effective_from <= (now() AT TIME ZONE c.timezone)::date\n"
+                "  AND (r.effective_to IS NULL OR r.effective_to >= (now() AT TIME ZONE c.timezone)::date)\n"
+                "ORDER BY c.unique_identifier"
+            ),
+        },
+    ]
     __table_args__ = (Index(None, "calendar_uid", "session_label", "effective_from", unique=True),)
 
     uid: Mapped[uuid.UUID] = mapped_column(

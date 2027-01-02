@@ -265,6 +265,10 @@ metadata holds the project's tables and no Markets table:
   starts with "One row per", and two to six labels
   (`.agents/skills/metatables/metatables-concept-names/SKILL.md`). Two projects cannot
   use the same concept name, so a table never takes Markets' name.
+- Where the columns do not show how to answer a common question, such as what an account
+  holds now, add `__metatable_example_queries__`: the question, a description and the
+  PostgreSQL query, run before it is written. Markets' tables have theirs, and an instance
+  of a Markets contract does not take them, because two projects cannot use the same one.
 - A key to a Markets table passes Markets' column object, as above, or
   `ForeignKey(AssetTable.__table__.c.uid)` for a key to `uid`. SQLAlchemy resolves a
   key given as text only inside one `MetaData`, so

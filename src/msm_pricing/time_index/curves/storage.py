@@ -36,6 +36,23 @@ class DiscountCurvesStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     )
     __metatable_concept_name__ = "Discount Curve"
     __metatable_labels__ = ["fixed-income", "curves", "market-data"]
+    __metatable_example_queries__ = [
+        {
+            "name": "When was each discount curve last updated?",
+            "description": (
+                "The points of a curve are compressed, so SQL cannot read the rates; it can tell "
+                "how recent they are."
+            ),
+            "sql": (
+                "SELECT c.unique_identifier, c.display_name, c.curve_type, c.currency_code,\n"
+                "  MAX(d.time_index) AS last_observation\n"
+                "FROM mainsequence_markets.curve AS c\n"
+                "LEFT JOIN mainsequence_markets.discount_curves AS d ON d.curve_identifier = c.unique_identifier\n"
+                "GROUP BY c.unique_identifier, c.display_name, c.curve_type, c.currency_code\n"
+                "ORDER BY c.unique_identifier"
+            ),
+        },
+    ]
     __time_index_name__: ClassVar[str] = "time_index"
     __cadence__: ClassVar[str] = "1d"
     __index_names__: ClassVar[list[str]] = ["time_index", CURVE_IDENTIFIER_DIMENSION]

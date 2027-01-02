@@ -198,6 +198,26 @@ class PricingMarketDataSetCurveBindingTable(MarketsMetaTableMixin, MarketsBase):
     )
     __metatable_concept_name__ = "Pricing Curve Selection"
     __metatable_labels__ = ["pricing", "market-data", "curves"]
+    __metatable_example_queries__ = [
+        {
+            "name": "Which curve discounts cash flows in each set of market data?",
+            "description": (
+                "The choices in use, with the currency, index, asset or issuer that each applies "
+                "to."
+            ),
+            "sql": (
+                "SELECT s.set_key, b.selector_type, b.selector_key, b.quote_side,\n"
+                "  c.unique_identifier AS curve\n"
+                "FROM mainsequence_markets.pricing_market_data_set_curve_binding AS b\n"
+                "JOIN mainsequence_markets.pricing_market_data_set AS s ON s.uid = b.market_data_set_uid\n"
+                "JOIN mainsequence_markets.curve AS c ON c.uid = b.curve_uid\n"
+                "WHERE b.role_key = 'discount'\n"
+                "  AND b.status = 'ACTIVE'\n"
+                "  AND s.status = 'ACTIVE'\n"
+                "ORDER BY s.set_key, b.selector_type, b.selector_key, b.quote_side"
+            ),
+        },
+    ]
     __table_args__ = (
         Index(
             None,

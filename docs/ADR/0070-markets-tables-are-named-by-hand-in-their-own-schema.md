@@ -33,6 +33,8 @@ are outside their schema, and has no operation that moves them.
    row per", and two to six labels. Tables share a concept only when they hold the same thing: the
    Index values of each cadence, and the current and past pricing terms of an asset. The 66 tables
    have 62 concepts.
+   32 tables also state example queries: questions that their columns do not show how to answer,
+   with the SQL that does.
 3. **Every relationship is a foreign key, and its description says what it means.** Three were
    missing: `asset.asset_type`, `index.index_type` and `portfolio_metadata.unique_identifier`. A
    type must be registered before an asset or an index has it, and cannot be deleted while one

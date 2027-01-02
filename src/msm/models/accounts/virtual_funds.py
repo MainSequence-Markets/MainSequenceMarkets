@@ -31,6 +31,27 @@ class VirtualFundTable(MarketsMetaTableMixin, MarketsBase):
     )
     __metatable_concept_name__ = "Virtual Fund"
     __metatable_labels__ = ["accounts", "portfolios", "reference-data"]
+    __metatable_example_queries__ = [
+        {
+            "name": (
+                "Which portfolio does each part of an investment account follow now?"
+            ),
+            "description": (
+                "The virtual funds of the target allocations that the accounts follow now."
+            ),
+            "sql": (
+                "SELECT a.unique_identifier AS account, f.unique_identifier AS virtual_fund,\n"
+                "  p.unique_identifier AS portfolio\n"
+                "FROM mainsequence_markets.virtual_fund AS f\n"
+                "JOIN mainsequence_markets.account AS a ON a.uid = f.account_uid\n"
+                "JOIN mainsequence_markets.account_target_allocation AS t\n"
+                "  ON t.uid = f.account_target_allocation_uid\n"
+                "JOIN mainsequence_markets.portfolio AS p ON p.uid = f.target_portfolio_uid\n"
+                "WHERE t.is_active\n"
+                "ORDER BY a.unique_identifier, f.unique_identifier"
+            ),
+        },
+    ]
     __table_args__ = (
         Index(
             None,

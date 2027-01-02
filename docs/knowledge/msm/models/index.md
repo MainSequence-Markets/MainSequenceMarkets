@@ -99,6 +99,13 @@ MetaTables builds the business concepts of a deployment, and the links between t
 from these five. Nothing warns about a missing one, so
 `tests/msm_migrations/test_metatable_models.py` checks them on every table.
 
+A table whose columns do not show how to answer a common question also states
+`__metatable_example_queries__`: the question, a description and the PostgreSQL query, with
+`mainsequence_markets` before every table name. What an account holds now is the example: its
+last snapshot can say that it holds nothing, so the last position is not the answer. Leave the
+examples out where the question is obvious. `tests/msm_migrations/test_example_queries.py`
+checks them, and runs each one when it has a PostgreSQL database.
+
 Project-local extension models keep the markets mixins and state their own
 `__metatable_namespace__`, in the model class or in an abstract project-local mixin.
 Declare the model on the project's own declarative

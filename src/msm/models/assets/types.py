@@ -24,6 +24,23 @@ class AssetTypeTable(MarketsMetaTableMixin, MarketsBase):
     )
     __metatable_concept_name__ = "Financial Asset Type"
     __metatable_labels__ = ["assets", "reference-data"]
+    __metatable_example_queries__ = [
+        {
+            "name": "Which events can each type of financial asset have?",
+            "description": (
+                "One row per asset type and event, such as bond and coupon. The events are a JSON "
+                "list, unpacked here."
+            ),
+            "sql": (
+                "SELECT t.asset_type, e.event_type\n"
+                "FROM mainsequence_markets.asset_type AS t\n"
+                "CROSS JOIN LATERAL json_array_elements_text(\n"
+                "  CASE WHEN json_typeof(t.event_types) = 'array' THEN t.event_types ELSE '[]'::json END\n"
+                ") AS e(event_type)\n"
+                "ORDER BY t.asset_type, e.event_type"
+            ),
+        },
+    ]
     __table_args__ = (
         Index(
             None,
@@ -86,7 +103,7 @@ class AssetTypeTable(MarketsMetaTableMixin, MarketsBase):
             "description": (
                 "Events that assets of this type can have, such as dividend, split, coupon, "
                 "redemption or expiry, as a JSON list. With unadjusted prices, a portfolio must "
-                "book each of them in its ledger, or it does not run."
+                "book each of them in its ledger, or it does not run. Null when not stated."
             ),
         },
     )

@@ -258,6 +258,34 @@ class AccountHoldingsSetTable(MarketsMetaTableMixin, MarketsBase):
     )
     __metatable_concept_name__ = "Account Holdings Snapshot"
     __metatable_labels__ = ["accounts", "positions"]
+    __metatable_example_queries__ = [
+        {
+            "name": "Which investment accounts hold nothing now?",
+            "description": (
+                "The accounts whose last snapshot records that they held nothing. A snapshot that "
+                "has no positions and does not say so was never finished, and is skipped."
+            ),
+            "sql": (
+                "WITH latest AS (\n"
+                "  SELECT DISTINCT ON (s.account_uid) s.uid, s.account_uid, s.time_index\n"
+                "  FROM mainsequence_markets.account_holdings_set AS s\n"
+                "  WHERE s.is_flat OR EXISTS (\n"
+                "    SELECT 1 FROM mainsequence_markets.account_holdings AS h\n"
+                "    WHERE h.account_uid = s.account_uid AND h.holdings_set_uid = s.uid\n"
+                "  )\n"
+                "  ORDER BY s.account_uid, s.time_index DESC\n"
+                ")\n"
+                "SELECT a.unique_identifier, a.account_name, l.time_index\n"
+                "FROM latest AS l\n"
+                "JOIN mainsequence_markets.account AS a ON a.uid = l.account_uid\n"
+                "WHERE NOT EXISTS (\n"
+                "  SELECT 1 FROM mainsequence_markets.account_holdings AS h\n"
+                "  WHERE h.account_uid = l.account_uid AND h.holdings_set_uid = l.uid\n"
+                ")\n"
+                "ORDER BY a.unique_identifier"
+            ),
+        },
+    ]
     __table_args__ = (
         Index(
             None,

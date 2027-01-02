@@ -25,6 +25,21 @@ class AssetPricingDetailsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     )
     __metatable_concept_name__ = "Asset Pricing Terms"
     __metatable_labels__ = ["fixed-income", "pricing"]
+    __metatable_example_queries__ = [
+        {
+            "name": (
+                "Which terms was each asset priced with at the start of this year?"
+            ),
+            "description": "The last terms recorded for each asset up to that time.",
+            "sql": (
+                "SELECT DISTINCT ON (asset_identifier) asset_identifier, time_index, instrument_type,\n"
+                "  instrument_dump\n"
+                "FROM mainsequence_markets.asset_pricing_details\n"
+                "WHERE time_index <= date_trunc('year', now(), 'UTC')\n"
+                "ORDER BY asset_identifier, time_index DESC"
+            ),
+        },
+    ]
     __time_index_name__: ClassVar[str] = "time_index"
     __index_names__: ClassVar[list[str]] = ["time_index", ASSET_IDENTIFIER_DIMENSION]
 

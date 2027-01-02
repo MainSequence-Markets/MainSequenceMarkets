@@ -26,6 +26,26 @@ class BondAssetDetailsTable(MarketsMetaTableMixin, MarketsBase):
     )
     __metatable_concept_name__ = "Bond"
     __metatable_labels__ = ["fixed-income", "assets", "reference-data"]
+    __metatable_example_queries__ = [
+        {
+            "name": (
+                "Which bonds mature in the next twelve months, and who issued them?"
+            ),
+            "description": "Active bonds only. Bonds without a maturity date are left out.",
+            "sql": (
+                "SELECT a.unique_identifier AS bond, i.display_name AS issuer,\n"
+                "  c.unique_identifier AS currency, b.maturity_date\n"
+                "FROM mainsequence_markets.bond_asset_details AS b\n"
+                "JOIN mainsequence_markets.asset AS a ON a.uid = b.asset_uid\n"
+                "JOIN mainsequence_markets.issuer AS i ON i.uid = b.issuer_uid\n"
+                "JOIN mainsequence_markets.asset AS c ON c.uid = b.currency_asset_uid\n"
+                "WHERE b.status = 'ACTIVE'\n"
+                "  AND b.maturity_date >= CURRENT_DATE\n"
+                "  AND b.maturity_date < CURRENT_DATE + INTERVAL '12 months'\n"
+                "ORDER BY b.maturity_date, a.unique_identifier"
+            ),
+        },
+    ]
     __table_args__ = (
         Index(
             None,

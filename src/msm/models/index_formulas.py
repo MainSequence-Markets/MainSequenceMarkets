@@ -25,6 +25,21 @@ class IndexFormulaDefinitionTable(MarketsMetaTableMixin, MarketsBase):
     )
     __metatable_concept_name__ = "Index Formula"
     __metatable_labels__ = ["indices", "formulas"]
+    __metatable_example_queries__ = [
+        {
+            "name": "Which formula calculates each market index today?",
+            "description": "The active version whose period includes this moment.",
+            "sql": (
+                "SELECT i.unique_identifier, i.display_name, d.version, d.formula, d.valid_from\n"
+                "FROM mainsequence_markets.index_formula_definition AS d\n"
+                "JOIN mainsequence_markets.index AS i ON i.uid = d.index_uid\n"
+                "WHERE d.status = 'active'\n"
+                "  AND d.valid_from <= now()\n"
+                "  AND (d.valid_to IS NULL OR d.valid_to > now())\n"
+                "ORDER BY i.unique_identifier"
+            ),
+        },
+    ]
     __table_args__ = (
         CheckConstraint("version > 0", name="formula_version_positive"),
         CheckConstraint(
@@ -189,6 +204,28 @@ class IndexFormulaInputTable(MarketsMetaTableMixin, MarketsBase):
     )
     __metatable_concept_name__ = "Index Formula Input"
     __metatable_labels__ = ["indices", "formulas"]
+    __metatable_example_queries__ = [
+        {
+            "name": (
+                "Which assets and indices does the formula of each market index read?"
+            ),
+            "description": (
+                "The inputs of the active version. Each input is an asset or another index, never "
+                "both."
+            ),
+            "sql": (
+                "SELECT i.unique_identifier AS index_identifier, d.version,\n"
+                "  a.unique_identifier AS input_asset, c.unique_identifier AS input_index, n.observable\n"
+                "FROM mainsequence_markets.index_formula_input AS n\n"
+                "JOIN mainsequence_markets.index_formula_definition AS d ON d.uid = n.definition_uid\n"
+                "JOIN mainsequence_markets.index AS i ON i.uid = d.index_uid\n"
+                "LEFT JOIN mainsequence_markets.asset AS a ON a.uid = n.asset_uid\n"
+                "LEFT JOIN mainsequence_markets.index AS c ON c.uid = n.component_index_uid\n"
+                "WHERE d.status = 'active'\n"
+                "ORDER BY i.unique_identifier, input_asset, input_index"
+            ),
+        },
+    ]
     __table_args__ = (
         CheckConstraint(
             "(CASE WHEN asset_uid IS NOT NULL THEN 1 ELSE 0 END + "

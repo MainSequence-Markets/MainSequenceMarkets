@@ -24,6 +24,21 @@ class AssetCurrentPricingDetailsTable(MarketsMetaTableMixin, MarketsBase):
     )
     __metatable_concept_name__ = "Asset Pricing Terms"
     __metatable_labels__ = ["fixed-income", "pricing"]
+    __metatable_example_queries__ = [
+        {
+            "name": "Which active bonds have no terms to price them with?",
+            "description": "Bonds without current terms cannot be valued.",
+            "sql": (
+                "SELECT a.unique_identifier AS bond, b.issue_date, b.maturity_date\n"
+                "FROM mainsequence_markets.bond_asset_details AS b\n"
+                "JOIN mainsequence_markets.asset AS a ON a.uid = b.asset_uid\n"
+                "LEFT JOIN mainsequence_markets.asset_current_pricing_details AS p ON p.asset_uid = b.asset_uid\n"
+                "WHERE b.status = 'ACTIVE'\n"
+                "  AND p.asset_uid IS NULL\n"
+                "ORDER BY a.unique_identifier"
+            ),
+        },
+    ]
     __table_args__ = (
         Index(
             None,

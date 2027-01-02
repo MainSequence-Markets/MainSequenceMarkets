@@ -40,6 +40,28 @@ class PortfolioWeightsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     )
     __metatable_concept_name__ = "Portfolio Weight"
     __metatable_labels__ = ["portfolios", "positions"]
+    __metatable_example_queries__ = [
+        {
+            "name": (
+                "What weight did each asset of a portfolio have after its last change?"
+            ),
+            "description": (
+                "An asset has a row only at the times its weight changed, so the last row is taken "
+                "per asset and not per portfolio. Assets that were sold are left out."
+            ),
+            "sql": (
+                "SELECT portfolio_identifier, asset_identifier, time_index, weight\n"
+                "FROM (\n"
+                "  SELECT DISTINCT ON (portfolio_identifier, asset_identifier)\n"
+                "    portfolio_identifier, asset_identifier, time_index, weight\n"
+                "  FROM mainsequence_markets.portfolio_weights\n"
+                "  ORDER BY portfolio_identifier, asset_identifier, time_index DESC\n"
+                ") AS last_change\n"
+                "WHERE weight <> 0\n"
+                "ORDER BY portfolio_identifier, weight DESC"
+            ),
+        },
+    ]
     # The unique index leads with time, so it cannot find one portfolio's rows or
     # its last time without walking other portfolios' rows. This one can (issue 77).
     __table_args__ = (Index(None, PORTFOLIO_IDENTIFIER_DIMENSION, "time_index"),)
@@ -151,6 +173,23 @@ class PortfolioCalendarEventsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase
     )
     __metatable_concept_name__ = "Trading Session Event"
     __metatable_labels__ = ["portfolios", "calendars"]
+    __metatable_example_queries__ = [
+        {
+            "name": "When did each market last open and close?",
+            "description": (
+                "The last opening and closing up to now of each calendar and session, in UTC."
+            ),
+            "sql": (
+                "SELECT calendar_identifier, session_label,\n"
+                "  MAX(time_index) FILTER (WHERE event_type = 'market_open') AS last_open,\n"
+                "  MAX(time_index) FILTER (WHERE event_type = 'market_close') AS last_close\n"
+                "FROM mainsequence_markets.portfolio_calendar_events\n"
+                "WHERE time_index <= now()\n"
+                "GROUP BY calendar_identifier, session_label\n"
+                "ORDER BY calendar_identifier, session_label"
+            ),
+        },
+    ]
     __time_index_name__: ClassVar[str] = "time_index"
     __index_names__: ClassVar[list[str]] = [
         "time_index",
@@ -216,6 +255,28 @@ class PortfolioRebalanceStateStorage(MarketsTimeIndexMetaTableMixin, MarketsBase
     )
     __metatable_concept_name__ = "Portfolio Rebalance Progress"
     __metatable_labels__ = ["portfolios", "execution"]
+    __metatable_example_queries__ = [
+        {
+            "name": (
+                "Which assets does each portfolio still have to trade to finish its rebalance?"
+            ),
+            "description": (
+                "The last step of each asset, when it is not finished. Two rebalances can have a "
+                "step at the same time; the one with the newer signal counts."
+            ),
+            "sql": (
+                "SELECT portfolio_identifier, asset_identifier, time_index, execution_status,\n"
+                "  target_weight, weight_after, remaining_weight_delta\n"
+                "FROM (\n"
+                "  SELECT DISTINCT ON (portfolio_identifier, asset_identifier) *\n"
+                "  FROM mainsequence_markets.portfolio_rebalance_state\n"
+                "  ORDER BY portfolio_identifier, asset_identifier, time_index DESC, target_signal_time_index DESC\n"
+                ") AS last_step\n"
+                "WHERE execution_status IN ('pending', 'partial')\n"
+                "ORDER BY portfolio_identifier, asset_identifier"
+            ),
+        },
+    ]
     # The unique index leads with time, so it cannot find one portfolio's rows without
     # walking other portfolios' rows. This one can: counts, reads and deletes of one
     # portfolio, and the RESTRICT check of a portfolio row's delete (issue 96).
@@ -405,6 +466,44 @@ class PortfoliosStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     )
     __metatable_concept_name__ = "Portfolio Value"
     __metatable_labels__ = ["portfolios", "performance"]
+    __metatable_example_queries__ = [
+        {
+            "name": "What is the last value of each investment portfolio?",
+            "description": (
+                "The value starts at 1 when the portfolio starts. It says whether an asset was "
+                "valued at a price that is too old."
+            ),
+            "sql": (
+                "SELECT DISTINCT ON (portfolio_identifier)\n"
+                "  portfolio_identifier, time_index, close, valuation_stale\n"
+                "FROM mainsequence_markets.portfolio_values\n"
+                "WHERE close IS NOT NULL\n"
+                "ORDER BY portfolio_identifier, time_index DESC"
+            ),
+        },
+        {
+            "name": "What did each investment portfolio return in each month?",
+            "description": (
+                "The last value of each month divided by the last value of the month before. The "
+                "first month has no return."
+            ),
+            "sql": (
+                "WITH month_end AS (\n"
+                "  SELECT DISTINCT ON (portfolio_identifier, date_trunc('month', time_index, 'UTC'))\n"
+                "    portfolio_identifier, date_trunc('month', time_index, 'UTC') AS month, close\n"
+                "  FROM mainsequence_markets.portfolio_values\n"
+                "  WHERE close IS NOT NULL\n"
+                "  ORDER BY portfolio_identifier, date_trunc('month', time_index, 'UTC'),\n"
+                "    time_index DESC\n"
+                ")\n"
+                "SELECT portfolio_identifier, month, close,\n"
+                "  close / NULLIF(LAG(close) OVER (PARTITION BY portfolio_identifier ORDER BY month), 0) - 1\n"
+                "    AS monthly_return\n"
+                "FROM month_end\n"
+                "ORDER BY portfolio_identifier, month"
+            ),
+        },
+    ]
     # The unique index leads with time, so it cannot find one portfolio's rows without
     # walking other portfolios' rows. This one can: counts, reads and deletes of one
     # portfolio, and the RESTRICT check of a portfolio row's delete (issue 96).
@@ -446,7 +545,10 @@ class PortfoliosStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Return",
-            "description": "Return since the row before, as a decimal; null on the first row.",
+            "description": (
+                "Return since the row before, as a decimal; zero on the first row. Null when not "
+                "known."
+            ),
         },
     )
     calculated_close: Mapped[float | None] = mapped_column(
@@ -548,7 +650,8 @@ class PortfolioAnalyticsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         info={
             "label": "Return",
             "description": (
-                "Return since the period before, as a decimal; null for the first period."
+                "Return since the period before, as a decimal; zero for the first period. Null "
+                "when not known."
             ),
         },
     )
@@ -597,6 +700,42 @@ class PortfolioEventLedgerStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     )
     __metatable_concept_name__ = "Portfolio Ledger Entry"
     __metatable_labels__ = ["portfolios", "accounting", "transactions"]
+    __metatable_example_queries__ = [
+        {
+            "name": "What does each investment portfolio hold now, cash included?",
+            "description": (
+                "The sum of every change of position and cash since the portfolio started. Costs "
+                "are paid from its cash, so they count too."
+            ),
+            "sql": (
+                "SELECT portfolio_identifier, asset_identifier, balance_role, quantity_unit,\n"
+                "  SUM(quantity_delta) AS quantity\n"
+                "FROM mainsequence_markets.portfolio_event_ledger\n"
+                "WHERE event_status = 'active'\n"
+                "  AND record_kind IN ('position_delta', 'cash_delta', 'cost')\n"
+                "GROUP BY portfolio_identifier, asset_identifier, balance_role, quantity_unit\n"
+                "HAVING ABS(SUM(quantity_delta)) > 1e-9\n"
+                "ORDER BY portfolio_identifier, balance_role, asset_identifier"
+            ),
+        },
+        {
+            "name": (
+                "How much did each investment portfolio pay in costs each month?"
+            ),
+            "description": (
+                "Costs are booked as negative amounts of a currency; here they are positive."
+            ),
+            "sql": (
+                "SELECT portfolio_identifier, date_trunc('month', time_index, 'UTC') AS month,\n"
+                "  asset_identifier AS currency, -SUM(quantity_delta) AS costs\n"
+                "FROM mainsequence_markets.portfolio_event_ledger\n"
+                "WHERE event_status = 'active'\n"
+                "  AND record_kind = 'cost'\n"
+                "GROUP BY portfolio_identifier, month, asset_identifier\n"
+                "ORDER BY portfolio_identifier, month, asset_identifier"
+            ),
+        },
+    ]
     # The unique index leads with time, so it cannot find one portfolio's rows without
     # walking other portfolios' rows. This one can: counts, reads and deletes of one
     # portfolio, and the RESTRICT check of a portfolio row's delete (issue 96).
@@ -1020,7 +1159,8 @@ class PortfolioStateStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     __metatable_description__ = (
         "One row per portfolio, time and balance, such as a position, cash or a receivable. What "
         "an investment portfolio holds and what it is worth, calculated from its accounting "
-        "ledger."
+        "ledger and stored only by applications that need it: a portfolio's own run adds no rows "
+        "here."
     )
     __metatable_concept_name__ = "Portfolio Balance"
     __metatable_labels__ = ["portfolios", "positions", "accounting"]
@@ -1170,7 +1310,8 @@ class PortfolioCashFlowsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     __tablename__ = "portfolio_cash_flows"
     __metatable_description__ = (
         "One row per completed cash movement of a portfolio, such as cash from trades, dividends "
-        "and coupons, or costs paid. Added when the portfolio is calculated."
+        "and coupons, or costs paid. Calculated from its accounting ledger and stored only by "
+        "applications that need it: a portfolio's own run adds no rows here."
     )
     __metatable_concept_name__ = "Portfolio Cash Flow"
     __metatable_labels__ = ["portfolios", "accounting", "transactions"]

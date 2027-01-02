@@ -40,7 +40,7 @@ A table has two names, both written by hand, and the identifier goes away:
 | `ForeignKey` on a column | How two concepts are related. The column's description says what the relationship means | `Organization that issued the bond.` |
 | `__metatable_description__` | What one row is, then the subject, the source and the timing | `One row per bond. Who issued a bond, its currency, its issue and maturity dates, and its status.` |
 | `__metatable_labels__` | Two to six labels to find it by | `assets`, `reference-data` |
-| `__metatable_example_queries__` | Optional questions with the SQL that answers them, with the schema in it | |
+| `__metatable_example_queries__` | Questions that the columns do not show how to answer, with the SQL that answers them. 32 tables have them | `What does each investment account hold now?` |
 
 At each deployment, where Auto Ontology runs beside the MetaTables API, MetaTables builds the
 concepts from this code. Tables with the same concept name form one concept. Foreign keys

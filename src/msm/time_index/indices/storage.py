@@ -284,6 +284,22 @@ class IndexValues1d(_MarketsIndexValues):
     """Markets' ``index_values__t_1d``: Index values at a daily cadence."""
 
     __cadence__ = "1d"
+    __metatable_example_queries__ = [
+        {
+            "name": "What is the last daily value of each market index?",
+            "description": (
+                "The values are in the unit of the index; the format says whether to show them as "
+                "a decimal or a percentage."
+            ),
+            "sql": (
+                "SELECT DISTINCT ON (v.index_identifier) v.index_identifier, i.display_name, v.time_index,\n"
+                "  v.value, i.value_format, i.value_suffix\n"
+                "FROM mainsequence_markets.index_values__t_1d AS v\n"
+                "JOIN mainsequence_markets.index AS i ON i.unique_identifier = v.index_identifier\n"
+                "ORDER BY v.index_identifier, v.time_index DESC"
+            ),
+        },
+    ]
 
 
 __all__ = [

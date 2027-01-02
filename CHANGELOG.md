@@ -33,6 +33,8 @@ and this project follows versioned releases.
     migrates it, and then loaded again. Nothing does that by itself.
   - **Concepts.** Every table has a business concept name, labels, and a description that says what
     one row is. The descriptions of the foreign keys say what each relationship means.
+  - **Example queries.** 32 tables state questions with the SQL that answers them, such as what an
+    account holds now or what each portfolio returned in each month.
   - **Three new foreign keys.** Register an `AssetType` before an asset has it, and an `IndexType`
     before an index has it: a type that is not registered is refused, and a type in use cannot be
     deleted. A portfolio's description is deleted with the portfolio.

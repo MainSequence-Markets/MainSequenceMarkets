@@ -24,6 +24,24 @@ class CurrencySpotAssetDetailsTable(MarketsMetaTableMixin, MarketsBase):
     )
     __metatable_concept_name__ = "Currency Pair"
     __metatable_labels__ = ["fx", "assets", "reference-data"]
+    __metatable_example_queries__ = [
+        {
+            "name": "Which currency is each currency pair priced in?",
+            "description": (
+                "The price of a pair is the amount of the quote currency paid for one unit of the "
+                "base currency."
+            ),
+            "sql": (
+                "SELECT p.unique_identifier AS currency_pair, b.unique_identifier AS base_currency,\n"
+                "  q.unique_identifier AS quote_currency\n"
+                "FROM mainsequence_markets.currency_spot_asset_details AS s\n"
+                "JOIN mainsequence_markets.asset AS p ON p.uid = s.asset_uid\n"
+                "JOIN mainsequence_markets.asset AS b ON b.uid = s.base_currency_uid\n"
+                "JOIN mainsequence_markets.asset AS q ON q.uid = s.quote_currency_uid\n"
+                "ORDER BY p.unique_identifier"
+            ),
+        },
+    ]
     __table_args__ = (
         Index(
             None,

@@ -23,6 +23,17 @@ class AssetSnapshotsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     )
     __metatable_concept_name__ = "Asset Listing"
     __metatable_labels__ = ["assets", "reference-data"]
+    __metatable_example_queries__ = [
+        {
+            "name": "What are the current name, ticker and exchange of each asset?",
+            "description": "The last listing recorded for each asset.",
+            "sql": (
+                "SELECT DISTINCT ON (asset_identifier) asset_identifier, name, ticker, exchange_code, time_index\n"
+                "FROM mainsequence_markets.asset_snapshots\n"
+                "ORDER BY asset_identifier, time_index DESC"
+            ),
+        },
+    ]
     __time_index_name__: ClassVar[str] = "time_index"
     __index_names__: ClassVar[list[str]] = ["time_index", ASSET_IDENTIFIER_DIMENSION]
 

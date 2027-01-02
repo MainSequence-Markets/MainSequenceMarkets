@@ -32,6 +32,23 @@ class OrdersStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     )
     __metatable_concept_name__ = "Trading Order Status"
     __metatable_labels__ = ["execution", "transactions"]
+    __metatable_example_queries__ = [
+        {
+            "name": "What was the last reported status of each trading order?",
+            "description": (
+                "The terms of the order with its last report. An order that was never reported on "
+                "has no status."
+            ),
+            "sql": (
+                "SELECT DISTINCT ON (o.uid) o.uid AS order_uid, o.account_identifier, o.asset_identifier,\n"
+                "  CASE o.order_side WHEN 1 THEN 'buy' WHEN -1 THEN 'sell' END AS side,\n"
+                "  o.quantity, s.order_time, s.status, s.filled_quantity, s.filled_price\n"
+                "FROM mainsequence_markets.\"order\" AS o\n"
+                "LEFT JOIN mainsequence_markets.order_state AS s ON s.order_uid = o.uid\n"
+                "ORDER BY o.uid, s.order_time DESC NULLS LAST"
+            ),
+        },
+    ]
     # The unique index leads with order_time; this one serves one order's rows and the
     # foreign key into the order (ADR 0064).
     __table_args__ = (Index(None, "order_uid", "order_time"),)
@@ -182,6 +199,48 @@ class TradesStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     )
     __metatable_concept_name__ = "Executed Trade"
     __metatable_labels__ = ["execution", "transactions"]
+    __metatable_example_queries__ = [
+        {
+            "name": (
+                "How much of each asset did each account buy and sell this year, and at what "
+                "average price?"
+            ),
+            "description": (
+                "The average price is weighted by quantity. Trades without a side, a quantity or a "
+                "price are left out."
+            ),
+            "sql": (
+                "SELECT account_identifier, asset_identifier,\n"
+                "  CASE trade_side WHEN 1 THEN 'buy' ELSE 'sell' END AS side,\n"
+                "  SUM(quantity) AS quantity,\n"
+                "  SUM(quantity * price) / NULLIF(SUM(quantity), 0) AS average_price\n"
+                "FROM mainsequence_markets.trades\n"
+                "WHERE trade_time >= date_trunc('year', now(), 'UTC')\n"
+                "  AND trade_side IN (1, -1)\n"
+                "  AND quantity IS NOT NULL\n"
+                "  AND price IS NOT NULL\n"
+                "GROUP BY account_identifier, asset_identifier, trade_side\n"
+                "ORDER BY account_identifier, asset_identifier, side"
+            ),
+        },
+        {
+            "name": (
+                "How much commission did each account pay on its trades this year?"
+            ),
+            "description": (
+                "One total per account and currency or asset the commission was paid in. Amounts "
+                "in different currencies cannot be added."
+            ),
+            "sql": (
+                "SELECT account_identifier, commission_asset_identifier, SUM(commission) AS commission\n"
+                "FROM mainsequence_markets.trades\n"
+                "WHERE trade_time >= date_trunc('year', now(), 'UTC')\n"
+                "  AND commission IS NOT NULL\n"
+                "GROUP BY account_identifier, commission_asset_identifier\n"
+                "ORDER BY account_identifier, commission_asset_identifier"
+            ),
+        },
+    ]
     # The unique index leads with trade_time; these serve one account's trades and the
     # foreign keys that reference the account and the order.
     __table_args__ = (
