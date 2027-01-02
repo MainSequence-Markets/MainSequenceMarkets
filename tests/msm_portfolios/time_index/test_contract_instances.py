@@ -46,14 +46,17 @@ class Provider:
 
 class ProviderRebalanceState(PortfolioRebalanceStateInstance, Provider, ProviderBase):
     __instance_key__ = "main"
+    __metatable_concept_name__ = "Provider Rebalance State"
 
 
 class ProviderCalendarEvents(PortfolioCalendarEventsInstance, Provider, ProviderBase):
     __instance_key__ = "main"
+    __metatable_concept_name__ = "Provider Calendar Events"
 
 
 class ProviderEventLedger(PortfolioEventLedgerInstance, Provider, ProviderBase):
     __instance_key__ = "main"
+    __metatable_concept_name__ = "Provider Event Ledger"
 
 
 @pytest.mark.parametrize(
@@ -77,8 +80,8 @@ def test_instances_share_the_contract_schema_under_a_provider_namespace(instance
     assert instance.__table__.fullname == f"my_provider.{core.__table__.name}__main"
     assert instance.__metatable_namespace__ == "my_provider"
     assert instance.__metatable_labels__ == core.__metatable_labels__
-    # Two tables cannot share a concept name, so the owner gives its own.
-    assert instance.__metatable_concept_name__ is None
+    # Two projects cannot share a concept name, so the owner gives its own.
+    assert instance.__metatable_concept_name__ != core.__metatable_concept_name__
     unique = [index for index in instance.__table__.indexes if index.unique]
     assert [[column.name for column in index.columns] for index in unique] == [
         list(core.__index_names__)

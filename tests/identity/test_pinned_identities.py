@@ -340,6 +340,7 @@ NESTED_SIGNALS: dict[str, Callable[[dict[str, Any]], SignalWeights]] = {
 
 class PinnedRebalanceState(PortfolioRebalanceStateInstance, PinnedBase):
     __instance_key__ = "pinned_identity"
+    __metatable_concept_name__ = "Pinned Rebalance State"
     __metatable_namespace__ = DEFAULT_MARKETS_NAMESPACE
 
 

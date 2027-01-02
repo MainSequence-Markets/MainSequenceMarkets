@@ -23,6 +23,7 @@ The history starts at `0001_markets_tables`, which creates the 66 tables in the
 over none of their tables: a database that holds tables of ms-markets 6.6 or earlier is
 emptied of them and loaded again
 ([ADR 0070](../../../ADR/0070-markets-tables-are-named-by-hand-in-their-own-schema.md)).
+[Upgrading To 6.7](../../../upgrading-to-6-7.md) has the steps.
 
 ## Admin Commands
 

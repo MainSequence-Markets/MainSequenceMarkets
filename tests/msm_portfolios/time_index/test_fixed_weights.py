@@ -41,10 +41,12 @@ class Producer:
 
 class ProducerSignals(SignalWeightsInstance, Producer, ProducerBase):
     __instance_key__ = "signals"
+    __metatable_concept_name__ = "Producer Signals"
 
 
 class ElsewhereSignals(SignalWeightsInstance, Producer, ProducerBase):
     __instance_key__ = "elsewhere"
+    __metatable_concept_name__ = "Elsewhere Signals"
 
 
 @pytest.fixture

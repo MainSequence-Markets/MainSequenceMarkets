@@ -58,6 +58,7 @@ def _table(
     attributes = {
         "__instance_key__": _key(**changed),
         "__metatable_namespace__": namespace,
+        "__metatable_concept_name__": "Provider Interpolated Price",
     }
     if cadence is not None:
         attributes["__cadence__"] = cadence

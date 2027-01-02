@@ -103,19 +103,24 @@ def test_a_producer_following_the_skill_template_migrates_only_its_own_tables(
             upsample_frequency_id=None,
             intraday_bar_interpolation_rule="ffill",
         )
+        __metatable_concept_name__ = "Producer Interpolated Prices"
         __cadence__ = "1d"
 
     class ProducerRebalanceState(PortfolioRebalanceStateInstance, Producer, Base):
         __instance_key__ = "main"
+        __metatable_concept_name__ = "Producer Rebalance State"
 
     class ProducerCalendarEvents(PortfolioCalendarEventsInstance, Producer, Base):
         __instance_key__ = "main"
+        __metatable_concept_name__ = "Producer Calendar Events"
 
     class ProducerEventLedger(PortfolioEventLedgerInstance, Producer, Base):
         __instance_key__ = "main"
+        __metatable_concept_name__ = "Producer Event Ledger"
 
     class ProducerDailyIndexValues(IndexValuesInstance, Producer, Base):
         __cadence__ = "1d"
+        __metatable_concept_name__ = "Producer Daily Index Values"
 
     models = [
         FollowedIndexTable,

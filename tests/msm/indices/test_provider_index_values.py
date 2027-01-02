@@ -44,6 +44,7 @@ class ProviderBase(DeclarativeBase):
 
 class ProviderDailyIndexValues(IndexValuesInstance, ProviderBase):
     __cadence__ = "1d"
+    __metatable_concept_name__ = "Provider Daily Index Values"
     __metatable_namespace__ = "my_provider"
 
 

@@ -30,19 +30,19 @@ class Producer:
 
 
 class ProducerSignalWeights(SignalWeightsInstance, Producer, ProducerBase):
-    pass
+    __metatable_concept_name__ = "Producer Signal Weights"
 
 
 class ProducerCalendarEvents(PortfolioCalendarEventsInstance, Producer, ProducerBase):
-    pass
+    __metatable_concept_name__ = "Producer Calendar Events"
 
 
 class ProducerRebalanceState(PortfolioRebalanceStateInstance, Producer, ProducerBase):
-    pass
+    __metatable_concept_name__ = "Producer Rebalance State"
 
 
 class ProducerEventLedger(PortfolioEventLedgerInstance, Producer, ProducerBase):
-    pass
+    __metatable_concept_name__ = "Producer Event Ledger"
 
 
 __all__ = [

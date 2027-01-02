@@ -43,8 +43,11 @@ are outside their schema, and has no operation that moves them.
    replaces the 25 earlier revisions and takes over no table of theirs.
 5. **A producer's instance is `<contract>__<instance_key>` in the producer's own schema**, such as
    `my_provider.trades__main`. Its class states its own concept name and description, because two
-   projects cannot use the same concept. The key of an interpolated-price table comes from its
-   source's namespace and name.
+   projects cannot use the same concept. MetaTables reports the second project's only in its own log,
+   so an instance that does not state a concept name on the class itself is refused. It takes no
+   example queries from a base either. A library whose classes other projects turn into tables gives
+   the description and labels, and leaves those two to each project. The key of an
+   interpolated-price table comes from its source's namespace and name.
 
 ## Consequences
 
@@ -61,5 +64,6 @@ are outside their schema, and has no operation that moves them.
 ## Checks
 
 `tests/msm_migrations/test_metatable_models.py` checks the rules of decisions 1 to 3 on every table,
-because MetaTables warns about none of them. `tests/msm_migrations/test_markets_tables_migration.py`
+because MetaTables warns about none of them. `tests/identity/test_storage_instances.py` checks the
+concept name of decision 5. `tests/msm_migrations/test_markets_tables_migration.py`
 checks that the revision creates exactly what the models declare, on SQLite and on PostgreSQL.

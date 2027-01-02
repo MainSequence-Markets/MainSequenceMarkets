@@ -20,6 +20,8 @@ and this project follows versioned releases.
 
 ### Changed
 
+- **Upgrading.** [Upgrading To 6.7](https://mainsequence-markets.github.io/MainSequenceMarkets/upgrading-to-6-7/)
+  lists what a project changes and the order to do it in each Environment.
 - **Breaking change**. Every Markets table has a new name, in the schema `mainsequence_markets`, and
   the migration history starts again
   ([ADR 0070](https://mainsequence-markets.github.io/MainSequenceMarkets/ADR/0070-markets-tables-are-named-by-hand-in-their-own-schema/)).
@@ -42,7 +44,10 @@ and this project follows versioned releases.
     `__markets_storage_app__` are gone. State `__tablename__`, and a `__metatable_namespace__` that
     is a schema name: `my_project`, not `my-project` or `com.my_project`. An instance of a
     Markets contract is `<contract>__<instance_key>` in your schema, such as
-    `my_provider.trades__main`, and its class states its own `__metatable_concept_name__`.
+    `my_provider.trades__main`. Its class states its own `__metatable_concept_name__`: without one, or
+    with one inherited from a base, it raises `ValueError`, because MetaTables refuses a name two
+    projects share and reports it only in its log. It inherits no example queries either, and its
+    description can come from a base of yours.
   - **`interpolated_prices_instance_key`** takes `source_table`, the source's namespace and name
     (`my_project.daily_bars`), instead of `source_table_name`. Every key changes.
   - **Text that selects a model is the table's name**: `msm.start_engine(models=["asset"])`, not

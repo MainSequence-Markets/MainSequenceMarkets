@@ -21,6 +21,7 @@ class ProviderBase(DeclarativeBase):
 
 class CopyTestLedger(PortfolioEventLedgerInstance, ProviderBase):
     __instance_key__ = "copytest"
+    __metatable_concept_name__ = "Copy Test Ledger"
     __metatable_namespace__ = "my_provider"
 
 

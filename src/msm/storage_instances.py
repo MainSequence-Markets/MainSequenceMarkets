@@ -21,11 +21,13 @@ attributes say which instance it is:
   underscores (an Index-value table is keyed by its cadence instead);
 - ``__metatable_namespace__``: the owner's MetaTables namespace, which is the schema the
   table is in;
-- ``__metatable_concept_name__`` and ``__metatable_description__``: what the owner calls
-  one row, such as ``Acme Trade``, and what it holds. Two projects cannot use the same
-  concept name, so an instance never takes Markets'; without a description it has the
-  contract's;
-- ``__metatable_labels__``: the contract's when the owner states none;
+- ``__metatable_concept_name__``: what the owner calls one row, such as ``Acme Trade``.
+  Two projects cannot use the same one, and MetaTables reports the second only in its own
+  log. So the instance states it itself: one that does not, or that inherits it from a
+  base, is refused;
+- ``__metatable_example_queries__``: the instance's own, never a base's, for the same reason;
+- ``__metatable_description__`` and ``__metatable_labels__``: the contract's when the owner
+  states none;
 - ``__cadence__``: only where the core declares none and the instance has one, as
   an interpolated-price table's upsample frequency.
 
@@ -209,6 +211,12 @@ def _declare_instance(cls: type[TimeIndexInstance]) -> None:
         )
     key = cls._instance_key()
     cadence = cls._instance_cadence()
+    if not str(cls.__dict__.get("__metatable_concept_name__") or "").strip():
+        raise ValueError(
+            f"{cls.__name__} must declare __metatable_concept_name__ itself: what its owner calls "
+            "one row, such as 'Acme Trade'. Two projects cannot use the same concept name, so an "
+            "instance inherits none."
+        )
     # The base's own MetaData: a core may map a column named "metadata" (pricing details).
     metadata = next(
         klass.__dict__["metadata"]
@@ -218,10 +226,11 @@ def _declare_instance(cls: type[TimeIndexInstance]) -> None:
     attributes: dict[str, Any] = {
         "__instance_key__": key,
         "__metatable_namespace__": namespace,
-        "__metatable_description__": cls.__dict__.get("__metatable_description__")
+        "__metatable_description__": owner_attribute(cls, "__metatable_description__")
         or cls._instance_description(),
         "__metatable_labels__": owner_attribute(cls, "__metatable_labels__")
         or core.__metatable_labels__,
+        "__metatable_example_queries__": cls.__dict__.get("__metatable_example_queries__"),
         "__time_index_name__": core.__time_index_name__,
         "__index_names__": list(core.__index_names__),
         **cls._instance_attributes(),

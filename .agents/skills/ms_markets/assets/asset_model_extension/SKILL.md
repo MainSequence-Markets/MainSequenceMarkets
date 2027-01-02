@@ -135,6 +135,11 @@ the project's name, and say what one row is with `__metatable_concept_name__`,
 `__metatable_description__` and `__metatable_labels__`. Two projects cannot use the
 same concept name, so an extension never takes Markets' own, such as `Financial Asset`.
 
+Key to `AssetTable.uid` also when the extension is about one kind of asset, such as bonds.
+A key to another detail table's `asset_uid`, which is itself a key, works in the database
+but does not link the two concepts
+(`platform/metatable_migrations`, "Concepts, Keys And Example Queries").
+
 The mixin namespace is final. Isolated tests and examples use a separate database,
 such as MetaTables' local SQLite runtime, selected with
 `metatables.configure_local_client()` before client models are imported.

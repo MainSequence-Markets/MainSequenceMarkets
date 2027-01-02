@@ -35,6 +35,7 @@ class ProviderBase(DeclarativeBase):
 
 class ProviderDiscountCurves(DiscountCurvesInstance, ProviderBase):
     __instance_key__ = "main"
+    __metatable_concept_name__ = "Provider Discount Curves"
     __metatable_namespace__ = "example_provider"
 
 

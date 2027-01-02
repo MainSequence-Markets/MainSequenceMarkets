@@ -1,6 +1,6 @@
 ---
 name: mainsequence-markets-metatable-migrations
-description: Use this skill when an ms-markets project extension needs MetaTables-managed migration wiring, or when a workload needs MetaTables roles on the `mainsequence_markets` namespace. MetaTable migrations are handled by the metatables client (mainsequence-metatable); this skill covers project table/spec refresh through after_register_metatables and the roles that the Markets API deployment and consuming projects need.
+description: Use this skill when an ms-markets project extension needs MetaTables-managed migration wiring, when a project or library names its own tables, concepts, keys to Markets and example queries, or when a workload needs MetaTables roles on the `mainsequence_markets` namespace. MetaTable migrations are handled by the metatables client (mainsequence-metatable); this skill covers project table/spec refresh through after_register_metatables and the roles that the Markets API deployment and consuming projects need.
 ---
 
 # Main Sequence Markets MetaTable Migration Extensions
@@ -52,7 +52,7 @@ Do not add project table specs when the project does not define project tables.
 Before changing project extension migration wiring, inspect:
 
 1. `.agents/skills/metatables/metatables-migrations/SKILL.md` and the guide it
-   links, [Define and migrate managed tables](https://potential-doodle-wn39mnm.pages.github.io/client/define-and-migrate-tables/)
+   links, [Define and migrate managed tables](https://mainsequencecorp.github.io/MetaTables/client/define-and-migrate-tables/)
 2. `.agents/skills/mainsequence/maintenance/metatables_transition/SKILL.md` when the
    project still imports `mainsequence.meta_tables` or calls
    `mainsequence migrations`
@@ -80,7 +80,7 @@ history when upgrading the client.
 ## MetaTables Access
 
 Access to the ms-markets tables follows the MetaTables namespace and table roles
-([MetaTables ADR 0024](https://potential-doodle-wn39mnm.pages.github.io/adr/api/0024-namespace-and-table-access-roles/)).
+([MetaTables ADR 0024](https://mainsequencecorp.github.io/MetaTables/adr/api/0024-namespace-and-table-access-roles/)).
 Every ms-markets table is in the `mainsequence_markets` namespace, which is also the
 name of its schema in the database, and a role on the namespace covers every table in
 it, including tables registered later. Workloads run
@@ -262,13 +262,8 @@ metadata holds the project's tables and no Markets table:
   words joined by underscores. MetaTables creates the schema; no revision does.
   `__tablename__` is the concept in full words, without the project's name.
 - Every table says what one row is: `__metatable_concept_name__`, a description that
-  starts with "One row per", and two to six labels
-  (`.agents/skills/metatables/metatables-concept-names/SKILL.md`). Two projects cannot
-  use the same concept name, so a table never takes Markets' name.
-- Where the columns do not show how to answer a common question, such as what an account
-  holds now, add `__metatable_example_queries__`: the question, a description and the
-  PostgreSQL query, run before it is written. Markets' tables have theirs, and an instance
-  of a Markets contract does not take them, because two projects cannot use the same one.
+  starts with "One row per", and two to six labels. See "Concepts, Keys And Example
+  Queries" below.
 - A key to a Markets table passes Markets' column object, as above, or
   `ForeignKey(AssetTable.__table__.c.uid)` for a key to `uid`. SQLAlchemy resolves a
   key given as text only inside one `MetaData`, so
@@ -297,6 +292,85 @@ registered by that provider.
 It must not register built-in ms-markets tables, infer the built-in model graph,
 or mutate schema. The MetaTables provider already owns schema work.
 
+## Concepts, Keys And Example Queries
+
+MetaTables turns the tables' concept names and foreign keys into the concepts and links
+that agents use to find a table and to know how to join it. It accepts a mistake here
+without failing the migration, so check each rule yourself. How to choose the names is in
+`.agents/skills/metatables/metatables-concept-names/SKILL.md`: propose the whole list to
+the user before writing it.
+
+**Concept name**
+
+- Every table has one. Two projects cannot use the same one: the second is refused only in
+  the log of the MetaTables API. Start it with the project's name where another project
+  could hold the same thing (`My Project Trade`), and never take one of Markets', such as
+  `Financial Asset` or `Executed Trade`.
+- An instance of a Markets contract states its own on the class itself. Without one, or
+  with one inherited from a base, the class statement raises `ValueError`.
+
+**Foreign keys**
+
+- Every column that holds the key of another table is a `ForeignKey`, and its description
+  says what the relationship means (`The asset this rating is for.`), not that it is a key.
+- Key to the registry, not to a table about it: `AssetTable.__table__.c.uid` or
+  `.unique_identifier`, never `BondAssetDetailsTable.__table__.c.asset_uid`. That column is
+  itself a key to `asset.uid`, so the key works in the database and the two concepts are
+  not linked. In the same way a portfolio is `PortfolioTable`, not
+  `PortfolioMetadataTable`.
+- Markets is deployed first in each Environment. The project's revision names
+  `mainsequence_markets.asset`, so without that table its migration fails. When Markets'
+  concepts are not known there yet, the migration passes and the link is sent with a later
+  deployment of the project.
+
+**Example queries**
+
+- Add `__metatable_example_queries__` where the columns do not show how to answer a common
+  question, such as what an account holds now: a name, which is the question, a
+  description, and the PostgreSQL query. Run the query before writing it.
+- No other project may use the same name or the same SQL. Name the project in the question
+  (`What does My Project hold now?`). Markets' tables have theirs, and an instance takes
+  none of them.
+- The SQL has the full name of the table, `my_project.trades__main`. Take it from
+  `MyTrades.__table__.fullname`: a name longer than 63 characters is shortened, and a key
+  that starts with a digit gets `t_` before it.
+- Example queries run on PostgreSQL only. SQL in code that also runs on local SQLite takes
+  the name from `MyTrades.sql_name()`, because SQLite has no schemas.
+
+## A Library Built On ms-markets
+
+A library that other projects install, and whose tables each project owns, is different
+from a project: every project would inherit what the library's class states.
+
+```python
+# broker_library/tables.py: abstract, so it builds no table
+class BrokerTradesInstance(TradesInstance):
+    __abstract__ = True
+    __metatable_description__ = "One row per trade a broker reported."
+    __metatable_labels__ = ["trades", "brokers"]
+
+
+# my_project/tables.py: the project's own table
+class MyBrokerTrades(BrokerTradesInstance, Base):
+    __instance_key__ = "main"  # my_project.trades__main
+    __metatable_namespace__ = "my_project"
+    __metatable_concept_name__ = "My Project Trade"
+```
+
+- The library gives the contract, and a description and labels when they are true for every
+  project.
+- Each project gives the namespace, the declarative base, the concept name and the example
+  queries. An instance takes neither of the last two from the library's class. A table the
+  library writes by hand, on a Markets mixin, has no such check: the library leaves its
+  concept name and example queries out and says so in its guide.
+- Each project declares its class with a `class` statement in its own module, and its own
+  migration provider lists it. The library never returns a table class from a function.
+- The library ships no migration for those tables and declares no Job.
+- A library with tables of its own, the same rows for every project, is a project here: it
+  has its own namespace, concept names and migration provider, inside its own import
+  package, and one deployment that migrates them.
+- Its own skills tell the projects what to state, with the class above as the example.
+
 ## Review Checklist
 
 - The provider is a `metatables.migrations.AlembicMetaTableMigration`.
@@ -312,6 +386,13 @@ or mutate schema. The MetaTables provider already owns schema work.
 - A generated revision has operations on the project's tables only.
 - Every operation of a revision names the project's schema, and none creates a schema.
 - Every table has a concept name, a description that says what one row is, and labels.
+- The user saw the concept names. None is Markets' or another project's, and a library's
+  class states none.
+- Every key to Markets goes to the registry's own column (`asset.uid`), not to a column
+  that is itself a key, and its description says what the relationship means.
+- Every example query ran on PostgreSQL, has the table's real full name, and no other
+  project's name or SQL.
+- Markets is deployed in the Environment before the project's first migration there.
 - `after_register_metatables` is present only when project table specs need
   refresh.
 - The hook handles project tables/specs only.

@@ -89,11 +89,13 @@ class PinnedInterpolatedPrices(InterpolatedPricesInstance, PinnedOwner, PinnedOw
         upsample_frequency_id="1d",
         intraday_bar_interpolation_rule="ffill",
     )
+    __metatable_concept_name__ = "Pinned Interpolated Prices"
     __cadence__ = "1d"
 
 
 class PinnedRebalanceState(PortfolioRebalanceStateInstance, PinnedOwnerBase):
     __instance_key__ = "pinned_identity"
+    __metatable_concept_name__ = "Pinned Rebalance State"
     __metatable_namespace__ = DEFAULT_MARKETS_NAMESPACE
 
 
@@ -106,81 +108,100 @@ class EqualWeightsInterpolatedPrices(
         upsample_frequency_id="1d",
         intraday_bar_interpolation_rule="ffill",
     )
+    __metatable_concept_name__ = "Equal Weights Interpolated Prices"
     __cadence__ = "1d"
 
 
 class EqualWeightsSignalWeights(SignalWeightsInstance, EqualWeightsExampleOwner, ExampleOwnerBase):
     __instance_key__ = "signals"
+    __metatable_concept_name__ = "Equal Weights Signal Weights"
 
 
 class ProviderDiscountCurves(DiscountCurvesInstance, Provider, ProviderOwnerBase):
     __instance_key__ = "main"
+    __metatable_concept_name__ = "Provider Discount Curves"
 
 
 class ProviderIndexFixings(IndexFixingsInstance, Provider, ProviderOwnerBase):
     __instance_key__ = "main"
+    __metatable_concept_name__ = "Provider Index Fixings"
 
 
 class ProviderAssetPricingDetails(AssetPricingDetailsInstance, Provider, ProviderOwnerBase):
     __instance_key__ = "main"
+    __metatable_concept_name__ = "Provider Asset Pricing Details"
 
 
 class ExampleProviderDiscountCurves(DiscountCurvesInstance, CurvesOwnerBase):
     __instance_key__ = "main"
+    __metatable_concept_name__ = "Example Provider Discount Curves"
     __metatable_namespace__ = "example_provider"
 
 
 class AppOrders(OrdersInstance, App, AppOwnerBase):
     __instance_key__ = "main"
+    __metatable_concept_name__ = "App Orders"
 
 
 class AppOrderEvents(OrderEventsInstance, App, AppOwnerBase):
     __instance_key__ = "main"
+    __metatable_concept_name__ = "App Order Events"
 
 
 class AppTrades(TradesInstance, App, AppOwnerBase):
     __instance_key__ = "main"
+    __metatable_concept_name__ = "App Trades"
 
 
 class KeptExternalPrices(ExternalPricesInstance, CadenceOwnerBase):
     __instance_key__ = "kept"
+    __metatable_concept_name__ = "Kept External Prices"
     __metatable_namespace__ = "ns_cadence"
 
 
 class ProviderRebalanceState(PortfolioRebalanceStateInstance, Provider, ProviderOwnerBase):
     __instance_key__ = "main"
+    __metatable_concept_name__ = "Provider Rebalance State"
 
 
 class ProviderCalendarEvents(PortfolioCalendarEventsInstance, Provider, ProviderOwnerBase):
     __instance_key__ = "main"
+    __metatable_concept_name__ = "Provider Calendar Events"
 
 
 class ProviderEventLedger(PortfolioEventLedgerInstance, Provider, ProviderOwnerBase):
     __instance_key__ = "main"
+    __metatable_concept_name__ = "Provider Event Ledger"
 
 
 class ProviderOneMinuteIndexValues(IndexValuesInstance, IndexProvider, IndexOwnerBase):
     __cadence__ = "1m"
+    __metatable_concept_name__ = "Provider One Minute Index Values"
 
 
 class ProviderDailyIndexValues(IndexValuesInstance, IndexProvider, IndexOwnerBase):
     __cadence__ = "1d"
+    __metatable_concept_name__ = "Provider Daily Index Values"
 
 
 class MyProviderDailyIndexValues(IndexValuesInstance, Provider, ProviderOwnerBase):
     __cadence__ = "1d"
+    __metatable_concept_name__ = "My Provider Daily Index Values"
 
 
 class AppAccountHoldings(AccountHoldingsInstance, App, AppOwnerBase):
     __instance_key__ = "main"
+    __metatable_concept_name__ = "App Account Holdings"
 
 
 class AppTargetPositions(TargetPositionsInstance, App, AppOwnerBase):
     __instance_key__ = "main"
+    __metatable_concept_name__ = "App Target Positions"
 
 
 class AppVirtualFundHoldings(VirtualFundHoldingsInstance, App, AppOwnerBase):
     __instance_key__ = "main"
+    __metatable_concept_name__ = "App Virtual Fund Holdings"
 
 
 DECLARED_TABLES: dict[str, type] = {

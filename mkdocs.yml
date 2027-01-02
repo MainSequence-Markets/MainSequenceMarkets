@@ -27,6 +27,7 @@ nav:
   - Core Concepts: concepts.md
   - Upgrading To 3.0: upgrading-to-3.md
   - Upgrading To 3.7: upgrading-to-3-7.md
+  - Upgrading To 6.7: upgrading-to-6-7.md
   - Tutorial:
       - Overview: tutorial/index.md
       - Assets And Categories: tutorial/01-assets.md

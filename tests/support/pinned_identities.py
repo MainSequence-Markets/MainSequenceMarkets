@@ -204,6 +204,7 @@ class PinnedInterpolatedPrices(InterpolatedPricesInstance, PinnedBase):
         upsample_frequency_id="1d",
         intraday_bar_interpolation_rule="ffill",
     )
+    __metatable_concept_name__ = "Pinned Interpolated Prices"
     __metatable_namespace__ = "pinned_app"
     __cadence__ = "1d"
 

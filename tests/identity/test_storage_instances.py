@@ -35,7 +35,7 @@ from metatables import (
     sqlalchemy_naming_convention,
     time_indexed_registration_request_from_sqlalchemy_model,
 )
-from metatables.models.sqlalchemy_contracts import compute_metatable_contract_hash
+from metatables.models.sqlalchemy_contracts import compute_metatable_contract_hash, resolve_concept
 from msm.storage_instances import TimeIndexInstance
 from msm.time_index.execution.storage import TradesInstance
 from msm.time_index.indices.storage import IndexValues1d, IndexValues1h, IndexValues1m
@@ -253,6 +253,55 @@ def test_an_instance_states_its_owners_namespace(contract, attribute, empty) -> 
     assert not base.metadata.tables
 
 
+@pytest.mark.parametrize("concept", [None, "", "  "])
+def test_an_instance_states_its_concept_name(concept) -> None:
+    """MetaTables reports neither a missing name nor one that another project took."""
+
+    base = _owner_base()
+    attributes = {"__instance_key__": "main", "__metatable_namespace__": "owner"}
+    if concept is not None:
+        attributes["__metatable_concept_name__"] = concept
+
+    with pytest.raises(ValueError, match="must declare __metatable_concept_name__ itself"):
+        type("Nameless", (TradesInstance, base), attributes)
+    assert not base.metadata.tables
+
+
+def test_projects_that_share_a_librarys_class_each_state_their_concept() -> None:
+    """A library gives what its projects can share. The concept name and the example queries are
+    each project's own: MetaTables accepts only the first project's."""
+
+    class LibraryTrades(TradesInstance):
+        __abstract__ = True
+        __metatable_concept_name__ = "Library Trade"
+        __metatable_description__ = "One row per trade a broker reported."
+        __metatable_labels__ = ["trades", "brokers"]
+        __metatable_example_queries__ = [
+            {"name": "How many trades?", "description": "All of them.", "sql": "select count(*) from t"}
+        ]
+
+    owner = {"__instance_key__": "main", "__metatable_namespace__": "first"}
+    with pytest.raises(ValueError, match="an instance inherits none"):
+        type("Inheriting", (LibraryTrades, _owner_base()), dict(owner))
+
+    class FirstTrades(LibraryTrades, _owner_base()):
+        __instance_key__ = "main"
+        __metatable_namespace__ = "first"
+        __metatable_concept_name__ = "First Trade"
+
+    class SecondTrades(LibraryTrades, _owner_base()):
+        __instance_key__ = "main"
+        __metatable_namespace__ = "second"
+        __metatable_concept_name__ = "Second Trade"
+        __metatable_description__ = "One row per trade Second executed."
+
+    assert resolve_concept(FirstTrades) == {"concept_name": "First Trade", "example_queries": []}
+    assert resolve_concept(SecondTrades) == {"concept_name": "Second Trade", "example_queries": []}
+    assert FirstTrades.__metatable_description__ == "One row per trade a broker reported."
+    assert SecondTrades.__metatable_description__ == "One row per trade Second executed."
+    assert FirstTrades.__metatable_labels__ == ["trades", "brokers"]
+
+
 def test_an_instance_inherits_its_owners_declarative_base() -> None:
     with pytest.raises(TypeError, match="owner's declarative base"):
 
@@ -284,6 +333,7 @@ def test_an_instance_key_is_validated(key) -> None:
 def test_an_instance_key_is_normalized() -> None:
     class Normalized(TradesInstance, _owner_base()):
         __instance_key__ = " Main "
+        __metatable_concept_name__ = "Normalized"
         __metatable_namespace__ = "owner"
 
     assert Normalized.__table__.fullname == "owner.trades__main"
@@ -311,6 +361,7 @@ def test_an_instance_takes_a_cadence_where_its_core_declares_none() -> None:
 
     class Daily(InterpolatedPricesInstance, base):
         __instance_key__ = "daily"
+        __metatable_concept_name__ = "Daily"
         __metatable_namespace__ = "ns_cadence"
         __cadence__ = " 1D "
 
@@ -323,6 +374,7 @@ def test_an_instance_takes_a_cadence_where_its_core_declares_none() -> None:
     # A cadence the core declares is the contract's, which its instances keep.
     class Kept(ExternalPricesInstance, base):
         __instance_key__ = "kept"
+        __metatable_concept_name__ = "Kept"
         __metatable_namespace__ = "ns_cadence"
 
     assert Kept.__cadence__ == "1d"
@@ -343,7 +395,7 @@ def test_an_instance_takes_a_cadence_where_its_core_declares_none() -> None:
 
 def test_one_table_has_one_declaration() -> None:
     base = _owner_base()
-    owner = {"__metatable_namespace__": "ns_once"}
+    owner = {"__metatable_namespace__": "ns_once", "__metatable_concept_name__": "Once Event"}
 
     type("First", (PortfolioEventLedgerInstance, base), {"__instance_key__": "main", **owner})
 

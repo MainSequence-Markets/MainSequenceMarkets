@@ -73,6 +73,13 @@ import msm
 msm.start_engine(models=[MyTable])
 ```
 
+Each table says what it holds, for people and for agents: a concept name no other project
+uses, a description, labels, and a foreign key to the Markets registry its rows are about
+(`asset.uid`). The rules are in
+`.agents/skills/ms_markets/platform/metatable_migrations/SKILL.md` ("Concepts, Keys And
+Example Queries"). The Markets API is deployed before the project in every Environment:
+the project's migration fails while the tables its keys name do not exist.
+
 A Markets table that one of them only keys to is referenced by its physical name and
 not attached. Markets never reads a project's tables: what Markets must serve is
 published to it. `.agents/skills/ms_markets/platform/producer_boundary/SKILL.md`
@@ -113,6 +120,9 @@ Access"). Prefer the Markets API: it needs no person's step in a new Environment
 | Portfolios | `portfolios/portfolio_workflow` |
 | Pricing, curves, fixings | `pricing/general_pricing`, `pricing/fixed_income_curve_building` |
 | The project's migrations and MetaTables roles | `platform/metatable_migrations` |
+| Naming tables and concepts, keys to Markets, example queries | `platform/metatable_migrations` ("Concepts, Keys And Example Queries") |
+| A library that other projects install, built on ms-markets | `platform/metatable_migrations` ("A Library Built On ms-markets") |
+| Moving a project to ms-markets 6.7 | [Upgrading To 6.7](https://mainsequence-markets.github.io/MainSequenceMarkets/upgrading-to-6-7/) |
 | Attaching tables at startup | `platform/bootstrap_registration` |
 
 `msm copy-msm-skills --path .` copies these skills into a project; run it again after

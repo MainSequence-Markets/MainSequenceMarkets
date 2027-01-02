@@ -89,8 +89,9 @@ A node Job run in another process imports each class by its address
 (`my_app.tables:MyTrades`), and the application's migration provider lists the classes
 as `metatable_models`.
 
-Each instance says what its own rows are, because two projects cannot use the same
-concept name; the columns' texts come from the contract. The instances carry the contract's keys into Markets' `Order`, `Account` and `Asset`.
+Each instance states its own concept name on the class itself, because two projects cannot
+use the same one: a class without it is refused. The columns' texts come from the contract.
+The instances carry the contract's keys into Markets' `Order`, `Account` and `Asset`.
 Attach them to the application's runtime (`msm.start_engine(models=[MyOrders,
 MyOrderEvents, MyTrades, ...])`). Never write Markets' own `order_state`, `order_events` or
 `trades` from an application: they are `write_execution`'s defaults only for Markets

@@ -277,8 +277,9 @@ Bind the engine to them: `rebalance_output_table=` and `event_ledger_output_tabl
 calendar events updater. Each other Markets storage has its own contract base
 (`<Contract>Instance`, `msm.storage_instances`), declared the same way. Every instance
 states `__instance_key__` and `__metatable_namespace__` and inherits the application's
-base: none falls back to Markets' own. It also states its own concept name and
-description, which two projects cannot share. A node Job run
+base: none falls back to Markets' own. It also states its own concept name, on the class
+itself: two projects cannot share one, and an instance without one is refused. It states
+its own description and labels, or keeps the contract's. A node Job run
 imports each class by `module:qualname`, so never build one in a function or in the
 script that is run. An interpolated-price table is such an instance, keyed by its
 configuration (`portfolios/portfolio_workflow`).
