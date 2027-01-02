@@ -7,6 +7,12 @@ and this project follows versioned releases.
 
 ## [Unreleased]
 
+### Fixed
+
+- **An application's own rows stay in its runtime** (#192). With the remote backend, 6.7.0 sent the
+  calls of every row class to the Markets API, also those of an application's own tables. A class is
+  Markets' own when its table is in the `mainsequence_markets` schema.
+
 ## [6.7.0] - 2027-01-02
 
 Minor release 6.7.0. Every Markets table has a new name in its own database schema, with a business

@@ -13,7 +13,14 @@ from typing import ClassVar
 from sqlalchemy import ForeignKey, MetaData, String, Uuid
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from msm.api.remote import use_remote_backend, use_runtime_backend
+from msm.api.assets import Asset
+from msm.api.base import MarketsMetaTableRow
+from msm.api.remote import (
+    is_markets_owned,
+    remote_backend_for,
+    use_remote_backend,
+    use_runtime_backend,
+)
 from msm.base import MarketsMetaTableMixin
 from msm.models import AssetTable, AssetTypeTable
 from msm.models.registration import resolve_markets_meta_table_models
@@ -34,6 +41,13 @@ class ProviderAssetNotesTable(MarketsMetaTableMixin, ProviderBase):
         primary_key=True,
     )
     note: Mapped[str] = mapped_column(String(200))
+
+
+class ProviderAssetNote(MarketsMetaTableRow):
+    __table__: ClassVar[type[ProviderAssetNotesTable]] = ProviderAssetNotesTable
+
+    asset_uid: uuid.UUID
+    note: str
 
 
 class _Backend:
@@ -61,5 +75,18 @@ def test_remote_backend_attaches_only_the_providers_own_tables() -> None:
             AssetTable,
             ProviderAssetNotesTable,
         ]
+    finally:
+        use_runtime_backend()
+
+
+def test_remote_backend_serves_only_markets_rows() -> None:
+    """A provider's row class keeps the runtime: the Markets API has no resource for it."""
+
+    assert is_markets_owned(Asset) and not is_markets_owned(ProviderAssetNote)
+    backend = _Backend()
+    use_remote_backend(backend)
+    try:
+        assert remote_backend_for(Asset) is backend
+        assert remote_backend_for(ProviderAssetNote) is None
     finally:
         use_runtime_backend()

@@ -8,6 +8,9 @@ a project that depends on ms-markets changes, coming from 6.6.
 The release is breaking: **an existing database is not upgraded.** Its tables are dropped, created
 again and loaded again.
 
+Use 6.7.1 or later. 6.7.0 sends the calls of a project's own row classes to the Markets API when the
+project uses the remote backend ([#192](https://github.com/MainSequence-Markets/MainSequenceMarkets/issues/192)).
+
 ## Why Nothing Is Moved
 
 6.7 needs MetaTables 0.1.103, where a namespace is a schema of the database. Until then every table
