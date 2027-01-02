@@ -6,10 +6,10 @@ import uuid
 import pytest
 from metatables import DataSourceResolutionError, MetaTable, TransferOutcomeUnknown
 from sqlalchemy import DateTime, Index, String, select
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import Uuid
 
-from msm.base import MarketsBase, MarketsMetaTableMixin, new_markets_uid
+from msm.base import MarketsMetaTableMixin, new_markets_uid
 from msm.models import (
     AccountTable,
     AssetTypeTable,
@@ -61,7 +61,11 @@ from msm.repositories.portfolios import (
 from tests.support.unanswered_calls import UNANSWERED
 
 
-class RepositoryDefaultTable(MarketsMetaTableMixin, MarketsBase):
+class ProjectBase(DeclarativeBase):
+    """Its own base: `MarketsBase` holds only the tables the Markets migrations create."""
+
+
+class RepositoryDefaultTable(MarketsMetaTableMixin, ProjectBase):
     __tablename__ = "test_repository_default"
     __table_args__ = (Index(None, "unique_identifier", unique=True),)
 

@@ -21,7 +21,6 @@ import msm.models as models
 from msm.api.base import MarketsMetaTableRow, MarketsRow
 from msm.base import (
     MARKETS_NAMESPACE,
-    MarketsBase,
     MarketsMetaTableMixin,
     MarketsTimeIndexMetaTableMixin,
     table_identifier,
@@ -144,7 +143,7 @@ def test_markets_metatable_row_keeps_legacy_alias() -> None:
 
 
 def test_get_identifier_returns_bound_backend_identifier() -> None:
-    class IdentifierFakeTable(MarketsMetaTableMixin, MarketsBase):
+    class IdentifierFakeTable(MarketsMetaTableMixin, ProjectBase):
         __tablename__ = "identifier_fake_model"
 
         uid: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
@@ -254,13 +253,13 @@ def test_resolve_models_rejects_two_models_of_one_table() -> None:
 
 
 def test_resolve_models_rejects_dependency_cycles(monkeypatch) -> None:
-    class CycleATable(MarketsMetaTableMixin, MarketsBase):
+    class CycleATable(MarketsMetaTableMixin, ProjectBase):
         __tablename__ = "test_cycle_a"
         __metatable_description__ = "Cycle A table used to test dependency graph errors."
 
         uid: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
 
-    class CycleBTable(MarketsMetaTableMixin, MarketsBase):
+    class CycleBTable(MarketsMetaTableMixin, ProjectBase):
         __tablename__ = "test_cycle_b"
         __metatable_description__ = "Cycle B table used to test dependency graph errors."
 
@@ -892,7 +891,7 @@ def test_resolve_registered_markets_meta_tables_looks_tables_up_by_schema_and_na
 ) -> None:
     calls = []
 
-    class ResolveFakeModel(MarketsMetaTableMixin, MarketsBase):
+    class ResolveFakeModel(MarketsMetaTableMixin, ProjectBase):
         __tablename__ = "resolve_fake_model"
 
         uid: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
@@ -932,12 +931,12 @@ def test_resolve_registered_markets_meta_tables_partitions_time_index_models(
 ) -> None:
     calls = []
 
-    class ResolvePartitionFakeModel(MarketsMetaTableMixin, MarketsBase):
+    class ResolvePartitionFakeModel(MarketsMetaTableMixin, ProjectBase):
         __tablename__ = "resolve_partition_fake_model"
 
         uid: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
 
-    class ResolveFakeStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
+    class ResolveFakeStorage(MarketsTimeIndexMetaTableMixin, ProjectBase):
         __tablename__ = "resolve_partition_fake_storage"
         __time_index_name__ = "time_index"
         __index_names__ = ["time_index", "asset_identifier"]
@@ -1005,7 +1004,7 @@ def test_resolve_registered_markets_meta_tables_partitions_time_index_models(
 
 
 def test_resolve_registered_markets_meta_tables_rejects_missing_table(monkeypatch) -> None:
-    class MissingFakeModel(MarketsMetaTableMixin, MarketsBase):
+    class MissingFakeModel(MarketsMetaTableMixin, ProjectBase):
         __tablename__ = "missing_fake_model"
 
         uid: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
