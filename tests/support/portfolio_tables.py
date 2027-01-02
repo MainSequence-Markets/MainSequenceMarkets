@@ -26,8 +26,7 @@ class ProducerBase(DeclarativeBase):
 
 class Producer:
     __instance_key__ = "main"
-    __metatable_namespace__ = "a-producer"
-    __markets_storage_app__ = "a_producer"
+    __metatable_namespace__ = "a_producer"
 
 
 class ProducerSignalWeights(SignalWeightsInstance, Producer, ProducerBase):

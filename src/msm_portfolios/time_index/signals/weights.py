@@ -7,8 +7,8 @@ and the reads a rebalance makes of its weights (``get_df_between_dates``,
 
 - **Computed** (``SignalWeights`` and its subclasses). A MetaTables node: its update
   computes the weights from what its ``dependencies()`` name, writes the new rows to the
-  producer's own ``SignalWeightsTS`` instance (its ``output_table``) and publishes them
-  to Markets' ``SignalWeightsTS`` (ADR 0060, amended on 2026-11-24). A portfolio's
+  producer's own ``signal_weights`` instance (its ``output_table``) and publishes them
+  to Markets' ``signal_weights`` (ADR 0060, amended on 2026-11-24). A portfolio's
   rebalance depends on it with an edge, so it runs first, and reads its rows from that
   table.
 - **Published** (``ApplicationWeights``). Its weights arrive only by publication. It has
@@ -29,7 +29,6 @@ from pydantic import BaseModel
 import metatables.updaters.configuration as update_configuration
 from metatables import TimeIndexTableRef, TimeIndexTableUpdater
 from msm.identity import stable_identity_payload
-from msm.storage_instances import STORAGE_CONTRACT_COMPONENT
 
 from ..base import (
     AssetScopedPortfolioCanonicalUpdater,
@@ -52,12 +51,12 @@ from ..constants import (
 from ..metadata import emit_signal_metadata, extract_signal_description
 from msm.time_index.assets.asset_indexed import asset_scope_identifier
 from msm_portfolios.series_nodes import PublishedSeriesReader, publish_new_rows
-from .storage import SignalWeightsStorage
+from .storage import SignalWeightsInstance, SignalWeightsStorage
 
 SIGNAL_WEIGHTS_SERIES = PublishedSeriesReader(
     "signal-weights", key_column=SIGNAL_UID, asset_column=ASSET_IDENTIFIER
 )
-"""Markets' ``SignalWeightsTS``, through ``SignalWeightsSeries``."""
+"""Markets' ``signal_weights``, through ``SignalWeightsSeries``."""
 
 
 class SignalWeightsSource:
@@ -311,17 +310,17 @@ class SignalWeightsSource:
 class SignalWeights(SignalWeightsSource, AssetScopedPortfolioCanonicalUpdater):
     """A computed signal: a MetaTables node with its own table, which also publishes.
 
-    ``output_table`` is the producer's own ``SignalWeightsTS`` instance, declared with a
+    ``output_table`` is the producer's own ``signal_weights`` instance, declared with a
     class statement on ``SignalWeightsInstance`` and migrated by the producer's provider,
     as its interpolated-price table is. It holds the rows of every
     signal the producer computes, keyed by ``signal_uid``. Markets' own
-    ``SignalWeightsTS`` is refused: only publishing writes it.
+    ``signal_weights`` is refused: only publishing writes it.
 
     A subclass computes its weights in ``_calculate_signal_weights()``, from the updaters
     and tables ``dependencies()`` names; MetaTables runs those updaters first. ``update()``
     writes the signal's ``SignalMetadata`` row when it is missing or changed, keeps the
     rows after the signal's last row in its table, publishes them to Markets'
-    ``SignalWeightsTS`` (``SignalWeightsSeries``, with ADR 0060's publish rules and
+    ``signal_weights`` (``SignalWeightsSeries``, with ADR 0060's publish rules and
     manager check) and returns them for MetaTables to write. A failed publish writes
     nothing; a write that fails after the publish is computed again by the next run, and
     Markets leaves out the rows it already has.
@@ -486,11 +485,10 @@ class SignalWeights(SignalWeightsSource, AssetScopedPortfolioCanonicalUpdater):
 
 
 def _require_signal_weights_instance(output_table: Any, *, signal_class: type) -> None:
-    """Refuse a table that is not a producer's own ``SignalWeightsTS`` instance."""
+    """Refuse a table that is not a producer's own ``signal_weights`` instance."""
 
-    contract = SignalWeightsStorage.__markets_authored_identifier__
-    identity = getattr(output_table, "__metatable_extra_hash_components__", None) or {}
-    if identity.get(STORAGE_CONTRACT_COMPONENT) != contract:
+    contract = SignalWeightsStorage.__table__.name
+    if not (isinstance(output_table, type) and issubclass(output_table, SignalWeightsInstance)):
         raise ValueError(
             f"{signal_class.__name__} writes its producer's own {contract} instance; "
             f"output_table={getattr(output_table, '__name__', output_table)!s} is not one. "

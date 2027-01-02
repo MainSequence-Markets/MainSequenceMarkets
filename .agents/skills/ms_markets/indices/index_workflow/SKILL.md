@@ -162,8 +162,11 @@ from msm.time_index.indices import IndexValuesInstance
 
 class ProviderDailyIndexValues(IndexValuesInstance, ProviderBase):
     __cadence__ = "1d"
-    __metatable_namespace__ = "my-provider"
-    __markets_storage_app__ = "my_provider"
+    __metatable_namespace__ = "my_provider"  # my_provider.index_values__t_1d
+    __metatable_concept_name__ = "My Provider Index Value"
+    __metatable_description__ = (
+        "One row per index and day. The value My Provider publishes for an index."
+    )
 ```
 
 Markets' own cadence tables are `IndexValues1m`, `IndexValues1h` and `IndexValues1d`

@@ -37,8 +37,8 @@ HOLDINGS = AccountHoldingsStorage.__table__
 @pytest.fixture
 def account(postgresql_markets):
     engine, _context, _operations = postgresql_markets
-    _insert(engine, "ms_markets__asset", unique_identifier="AAPL")
-    return str(_insert(engine, "ms_markets__account")["uid"])
+    _insert(engine, "asset", unique_identifier="AAPL")
+    return str(_insert(engine, "account")["uid"])
 
 
 def test_open_flat_and_reopened_on_postgresql(postgresql_markets, account) -> None:
@@ -77,8 +77,8 @@ def test_open_flat_and_reopened_on_postgresql(postgresql_markets, account) -> No
     assert publish(DAYS[1], OPEN, overwrite=True)["holdings_set_uid"] == closed["holdings_set_uid"]
     assert _scalar_rows(
         engine,
-        f"SELECT s.is_flat, count(h.asset_identifier) FROM {SETS.name} s "
-        f"LEFT JOIN {HOLDINGS.name} h ON h.holdings_set_uid = s.uid "
+        f"SELECT s.is_flat, count(h.asset_identifier) FROM {SETS.fullname} s "
+        f"LEFT JOIN {HOLDINGS.fullname} h ON h.holdings_set_uid = s.uid "
         "GROUP BY s.uid ORDER BY s.time_index",
     ) == [(True, 0), (False, 1), (False, 1), (False, 0)]
 
@@ -107,10 +107,10 @@ def test_a_registration_records_a_close_on_postgresql(postgresql_markets) -> Non
         [{"asset_identifier": "USD", "quantity": "1"}], cash_currency="USD", overwrite=True
     )
     assert reopened["holdings_set_uid"] == closed["holdings_set_uid"]
-    assert _scalar_rows(engine, f"SELECT is_flat FROM {SETS.name}") == [(False,)]
+    assert _scalar_rows(engine, f"SELECT is_flat FROM {SETS.fullname}") == [(False,)]
     register([], overwrite=True)
-    assert _scalar_rows(engine, f"SELECT is_flat FROM {SETS.name}") == [(True,)]
-    assert _scalar_rows(engine, f"SELECT count(*) FROM {HOLDINGS.name}") == [(0,)]
+    assert _scalar_rows(engine, f"SELECT is_flat FROM {SETS.fullname}") == [(True,)]
+    assert _scalar_rows(engine, f"SELECT count(*) FROM {HOLDINGS.fullname}") == [(0,)]
 
 
 @pytest.mark.parametrize("analyzed", [False, True], ids=["no statistics", "analyzed"])
@@ -120,29 +120,29 @@ def test_the_snapshot_reads_scan_neither_the_sets_nor_the_rows(
     # Five accounts of 400 sets of 20 rows each; this account's two latest have no rows.
     engine, context, _operations = postgresql_markets
     with engine.begin() as connection:
-        for table in (SETS.name, HOLDINGS.name):
+        for table in (SETS.fullname, HOLDINGS.fullname):
             connection.exec_driver_sql(f"ALTER TABLE {table} SET (autovacuum_enabled = false)")
         connection.exec_driver_sql(
-            "INSERT INTO ms_markets__asset SELECT (jsonb_populate_record(a, jsonb_build_object("
+            "INSERT INTO mainsequence_markets.asset SELECT (jsonb_populate_record(a, jsonb_build_object("
             "'uid', gen_random_uuid(), 'unique_identifier', 'A' || n))).* "
-            "FROM ms_markets__asset a, generate_series(1, 20) n"
+            "FROM mainsequence_markets.asset a, generate_series(1, 20) n"
         )
         connection.exec_driver_sql(
-            "INSERT INTO ms_markets__account SELECT (jsonb_populate_record(a, jsonb_build_object("
+            "INSERT INTO mainsequence_markets.account SELECT (jsonb_populate_record(a, jsonb_build_object("
             "'uid', gen_random_uuid(), 'unique_identifier', 'other-' || n))).* "
-            "FROM ms_markets__account a, generate_series(1, 4) n"
+            "FROM mainsequence_markets.account a, generate_series(1, 4) n"
         )
         connection.exec_driver_sql(
-            f"INSERT INTO {SETS.name} (uid, account_uid, time_index) "
+            f"INSERT INTO {SETS.fullname} (uid, account_uid, time_index) "
             "SELECT gen_random_uuid(), a.uid, %s::timestamptz - n * interval '1 day' "
-            "FROM ms_markets__account a, generate_series(1, 400) n",
+            "FROM mainsequence_markets.account a, generate_series(1, 400) n",
             (DAYS[0],),
         )
         connection.exec_driver_sql(
-            f"INSERT INTO {HOLDINGS.name} "
+            f"INSERT INTO {HOLDINGS.fullname} "
             "(time_index, account_uid, asset_identifier, holdings_set_uid, quantity, direction) "
             "SELECT s.time_index, s.account_uid, 'A' || n, s.uid, 1, 1 "
-            f"FROM {SETS.name} s, generate_series(1, 20) n"
+            f"FROM {SETS.fullname} s, generate_series(1, 20) n"
         )
     for when in DAYS[:2]:
         _insert(engine, SETS.name, account_uid=uuid.UUID(account), time_index=when)

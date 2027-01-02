@@ -18,12 +18,13 @@ from msm_portfolios.models.signals import SignalMetadataTable
 class SignalWeightsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     """Raw signal weights keyed by signal UID and signaled asset."""
 
-    __metatable_identifier__ = "SignalWeightsTS"
+    __tablename__ = "signal_weights"
     __metatable_description__ = (
-        "Timestamped signal weight storage keyed by (time_index, signal_uid, "
-        "asset_identifier). Stores raw signal allocation weights for signaled "
-        "assets before portfolio execution."
+        "One row per signal, asset and time. The weight an investment signal wants each asset to "
+        "have, before any trade. Added when the signal is calculated."
     )
+    __metatable_concept_name__ = "Portfolio Signal Weight"
+    __metatable_labels__ = ["portfolios", "signals"]
     # The unique index leads with time, so it cannot find one signal's rows or its
     # last time without walking other signals' rows. This one can (issue 77).
     __table_args__ = (Index(None, "signal_uid", "time_index"),)
@@ -33,7 +34,10 @@ class SignalWeightsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     time_index: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        info={"label": "Time Index", "description": "UTC timestamp for the signal weight row."},
+        info={
+            "label": "Time index",
+            "description": "UTC time of the signal.",
+        },
     )
     signal_uid: Mapped[str] = mapped_column(
         String(255),
@@ -44,10 +48,7 @@ class SignalWeightsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         nullable=False,
         info={
             "label": "Signal UID",
-            "description": (
-                "Deterministic hash of the canonical signal configuration that produced "
-                "this signal weight row. References SignalMetadataTable.signal_uid."
-            ),
+            "description": "Signal that gives the weight.",
         },
     )
     asset_identifier: Mapped[str] = mapped_column(
@@ -58,24 +59,26 @@ class SignalWeightsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         ),
         nullable=False,
         info={
-            "label": "Asset Identifier",
-            "description": "AssetTable unique_identifier for the signaled instrument.",
+            "label": "Asset identifier",
+            "description": "Asset that the signal wants to hold.",
         },
     )
     signal_weight: Mapped[float | None] = mapped_column(
         Float,
         nullable=True,
         info={
-            "label": "Signal Weight",
-            "description": "Raw signal allocation weight before portfolio execution.",
+            "label": "Signal weight",
+            "description": (
+                "Weight the signal wants, as a decimal, before any trade; null when it gives none."
+            ),
         },
     )
 
 
 class SignalWeightsInstance(TimeIndexInstance):
-    """The base of an owner's own ``SignalWeightsTS`` table (``msm.storage_instances``).
+    """The base of an owner's own ``signal_weights`` table (``msm.storage_instances``).
 
-    A computed signal writes it, keyed by ``signal_uid``; Markets' own ``SignalWeightsTS``
+    A computed signal writes it, keyed by ``signal_uid``; Markets' own ``signal_weights``
     is written only by publishing (ADR 0060).
     """
 

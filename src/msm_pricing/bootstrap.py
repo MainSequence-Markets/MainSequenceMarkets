@@ -7,7 +7,7 @@ from threading import Lock
 from typing import Any
 
 from msm.api.base import operation_result_rows
-from msm.base import MarketsBase
+from msm.base import MarketsBase, table_identifier
 from msm.repositories.base import MarketsRepositoryContext
 from msm.repositories.crud import create_model, search_model, upsert_model
 
@@ -21,7 +21,6 @@ from .meta_tables import (
     PricingManagementMode,
     PricingMetaTableRegistrationResult,
     PricingModelSelector,
-    pricing_meta_table_identifier,
     resolve_pricing_meta_table_models,
 )
 from .models.market_data_bindings import (
@@ -414,7 +413,7 @@ def _pricing_missing_models_error_message(
 ) -> str:
     missing_model_names = ", ".join(_model_name(model) for model in missing_models)
     missing_model_details = ", ".join(
-        f"{_model_name(model)} ({pricing_meta_table_identifier(model)})" for model in missing_models
+        f"{_model_name(model)} ({table_identifier(model)})" for model in missing_models
     )
     initialized_model_names = ", ".join(_model_name(model) for model in runtime.meta_table_models)
     prefix = f"{row_model_name} " if row_model_name else ""

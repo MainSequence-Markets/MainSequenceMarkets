@@ -35,15 +35,15 @@ def create_floating_bond_pricing_workflow() -> dict[str, Any]:
     use_local_runtime()
     msm.start_engine(
         models=[
-            "AssetType",
-            "Asset",
-            "Issuer",
-            "BondAssetDetails",
-            "IndexType",
-            "Index",
-            "IndexDatasetAvailability",
-            "IndexFormulaDefinition",
-            "IndexFormulaInput",
+            "asset_type",
+            "asset",
+            "issuer",
+            "bond_asset_details",
+            "index_type",
+            "index",
+            "index_dataset_availability",
+            "index_formula_definition",
+            "index_formula_input",
         ],
     )
 
@@ -88,19 +88,19 @@ def create_floating_bond_pricing_workflow() -> dict[str, Any]:
 
     attach_pricing_schemas(
         models=[
-            "Asset",
-            "IndexType",
-            "Index",
-            "IndexConventionDetails",
-            "Curve",
-            "CurveBuildingDetails",
-            "AssetCurrentPricingDetails",
-            "AssetPricingDetailsStorage",
-            "PricingMarketDataSet",
-            "PricingMarketDataSetBinding",
-            "PricingMarketDataSetCurveBinding",
-            "DiscountCurvesStorage",
-            "IndexFixingsStorage",
+            "asset",
+            "index_type",
+            "index",
+            "index_convention_details",
+            "curve",
+            "curve_building_details",
+            "asset_current_pricing_details",
+            "asset_pricing_details",
+            "pricing_market_data_set",
+            "pricing_market_data_set_binding",
+            "pricing_market_data_set_curve_binding",
+            "discount_curves",
+            "index_fixings",
         ],
         seed_default_market_data_bindings=False,
     )

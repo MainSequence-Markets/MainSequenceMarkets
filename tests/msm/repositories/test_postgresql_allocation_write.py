@@ -39,7 +39,7 @@ def test_a_large_allocation_is_written_whole_and_exactly(postgresql_markets) -> 
             [{"uid": uuid.uuid4(), "unique_identifier": name} for name in names[1:]],
         )
         connection.exec_driver_sql(
-            "INSERT INTO ms_markets__accountholdingsset (uid, account_uid, time_index) "
+            "INSERT INTO mainsequence_markets.account_holdings_set (uid, account_uid, time_index) "
             "VALUES (%s, %s, %s)",
             (source, account, when),
         )
@@ -55,9 +55,9 @@ def test_a_large_allocation_is_written_whole_and_exactly(postgresql_markets) -> 
         ).scalar_one()
         second_portfolio = uuid.uuid4()
         connection.exec_driver_sql(
-            "INSERT INTO ms_markets__portfolio "
+            "INSERT INTO mainsequence_markets.portfolio "
             "SELECT (jsonb_populate_record(p, jsonb_build_object("
-            "'uid', %s::text, 'unique_identifier', 'second'))).* FROM ms_markets__portfolio p",
+            "'uid', %s::text, 'unique_identifier', 'second'))).* FROM mainsequence_markets.portfolio p",
             (str(second_portfolio),),
         )
 

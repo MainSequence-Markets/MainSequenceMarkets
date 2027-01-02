@@ -40,7 +40,7 @@ def futures(markets) -> list[Future]:
         uuid.UUID(
             _insert(
                 markets.engine,
-                "ms_markets__index",
+                "index",
                 calculation_method="custom",
                 value_format="decimal",
             )["uid"]
@@ -107,7 +107,7 @@ def delete_asset_only(markets, asset_uid: uuid.UUID) -> None:
     with markets.engine.begin() as connection:
         # This connection does not enforce foreign keys; those of MetaTables do.
         assert connection.exec_driver_sql("PRAGMA foreign_keys").scalar() == 0
-        connection.exec_driver_sql("DELETE FROM ms_markets__asset WHERE uid = ?", (asset_uid.hex,))
+        connection.exec_driver_sql("DELETE FROM mainsequence_markets__asset WHERE uid = ?", (asset_uid.hex,))
 
 
 def test_futures_are_read_by_each_filter_and_by_all_of_them(futures) -> None:

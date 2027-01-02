@@ -28,7 +28,7 @@ def test_related_meta_tables_require_authoritative_asset_foreign_key(monkeypatch
                 source_columns=["asset_identifier"],
                 target_columns=["unique_identifier"],
                 target_table_uid=target_uid,
-                target_table_physical_table_name="ms_markets__asset",
+                target_table_physical_table_name="asset",
                 on_delete="RESTRICT",
             )
         ],

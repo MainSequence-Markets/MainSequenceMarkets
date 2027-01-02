@@ -14,6 +14,7 @@ from metatables import TimeIndexTableRef, PlatformTimeIndexMetaTable
 from msm.analytics.indices import IndexFormulaError
 from msm.api.formula_indices import FormulaIndex
 from msm.api.indices import Index
+from msm.base import table_identifier
 from msm.time_index.indices.storage import require_cadenced_index_values_storage
 from msm.time_index.indices.timestamped import IndexUpdaterConfiguration, IndexTimestampedUpdater
 from msm.time_index.indices.values import index_identifiers_in_frame
@@ -33,8 +34,8 @@ class FormulaIndexUpdaterConfiguration(IndexUpdaterConfiguration):
     def _unique_configuration(self) -> FormulaIndexUpdaterConfiguration:
         if len(set(self.formula_definition_uids)) != len(self.formula_definition_uids):
             raise ValueError("formula_definition_uids must be unique")
-        identifiers = [table.__metatable_identifier__ for table in self.source_output_tables]
-        if len(set(identifiers)) != len(identifiers):
+        tables = [table_identifier(table) for table in self.source_output_tables]
+        if len(set(tables)) != len(tables):
             raise ValueError("source_output_tables must be unique")
         return self
 

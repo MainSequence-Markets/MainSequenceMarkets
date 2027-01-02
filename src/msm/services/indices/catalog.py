@@ -15,10 +15,10 @@ from metatables import MetaTable, TimeIndexMetaTable
 from msm.api.base import operation_result_rows
 from msm.api.indices import Index, IndexType
 from msm.analytics.indices import IndexFormulaInput
-from msm.base import markets_table_name, normalize_metatable_schema
+from msm.base import is_model_table, table_identifier
 from msm.time_index.indices.storage import (
     IndexValuesStorage,
-    index_values_storage_identity_components,
+    index_values_output_table_name,
 )
 from msm.models import (
     AssetTable,
@@ -35,7 +35,6 @@ from msm.repositories.base import (
     execute_markets_operation,
 )
 from msm.repositories.crud import count_model, get_model_by_uid, search_model
-from msm.settings import markets_identifier
 
 from .contracts import (
     IndexActor,
@@ -287,7 +286,7 @@ def discover_canonical_datasets(
     """Discover registered cadence tables and prove canonical status from SQLAlchemy FKs."""
 
     candidates = TimeIndexMetaTable.filter_by_body(
-        identifier__contains="IndexValuesTS.",
+        physical_table_name__contains=f"{IndexValuesStorage.__table__.name}__",
         limit=500,
         offset=0,
     )
@@ -469,7 +468,7 @@ def list_related_meta_tables(
             owning_package="msm",
             storage_kind="related_reference_table",
             meta_table_uid=_bound_uid(IndexFormulaDefinitionTable),
-            identifier=str(IndexFormulaDefinitionTable.__metatable_identifier__),
+            identifier=table_identifier(IndexFormulaDefinitionTable),
             relationship_type="direct",
             join_kind="uid",
             join_column="index_uid",
@@ -486,7 +485,7 @@ def list_related_meta_tables(
             owning_package="msm",
             storage_kind="related_reference_table",
             meta_table_uid=_bound_uid(IndexFormulaInputTable),
-            identifier=str(IndexFormulaInputTable.__metatable_identifier__),
+            identifier=table_identifier(IndexFormulaInputTable),
             relationship_type="direct",
             join_kind="uid",
             join_column="component_index_uid",
@@ -538,9 +537,8 @@ def list_related_meta_tables(
                 storage_kind=provider.storage_kind,
                 meta_table_uid=str(getattr(meta_table, "uid", "")) or None,
                 identifier=str(
-                    getattr(
-                        meta_table, "identifier", provider.storage_model.__metatable_identifier__
-                    )
+                    getattr(meta_table, "identifier", None)
+                    or table_identifier(provider.storage_model)
                 ),
                 relationship_type=provider.relationship_type,
                 join_kind=provider.join_kind,
@@ -649,17 +647,10 @@ def get_index_summary(
 def _canonical_descriptor(
     meta_table: Any, *, actor: IndexActor | None
 ) -> IndexDatasetDescriptor | None:
-    identifier = str(getattr(meta_table, "identifier", ""))
-    marker = "IndexValuesTS."
-    if marker not in identifier:
-        return None
-    cadence_from_identifier = identifier.rsplit(marker, 1)[-1]
     cadence = str(getattr(meta_table, "cadence", "") or "").strip().lower()
     if not cadence:
         profile = getattr(meta_table, "time_indexed_profile", None)
         cadence = str(getattr(profile, "cadence", "") or "").strip().lower()
-    if not cadence or cadence != cadence_from_identifier:
-        return None
     if _index_values_table(meta_table, cadence) is None:
         return None
     physical_table_name = str(getattr(meta_table, "physical_table_name", ""))
@@ -671,7 +662,7 @@ def _canonical_descriptor(
     )
     if not {"time_index", "index_identifier"}.issubset(index_names):
         return None
-    # The contract's key: the registration is an IndexValuesTS table, whose index_identifier
+    # The contract's key: the registration is a table of index values, whose index_identifier
     # references Markets' Index, and its own foreign keys, when it lists them, must say so.
     foreign_key = require_index_foreign_key(
         IndexValuesStorage,
@@ -689,7 +680,7 @@ def _canonical_descriptor(
     # owner, so edit access stays unknown here (`None`) for every actor.
     return IndexDatasetDescriptor(
         meta_table_uid=str(meta_table.uid),
-        identifier=identifier,
+        identifier=str(getattr(meta_table, "identifier", "")),
         namespace=getattr(meta_table, "namespace", None),
         cadence=cadence,
         physical_table_name=physical_table_name,
@@ -717,35 +708,25 @@ def _canonical_descriptor(
 
 
 def _index_values_table(meta_table: Any, cadence: str) -> TableClause | None:
-    """The table of a discovered ``IndexValuesTS.<cadence>`` registration, read through it.
+    """A registered table of index values at ``cadence``, read through its registration.
 
-    Markets' own ``ms_markets__index_values__t_<cadence>``, or a provider's
-    ``<storage_app>__index_values__t_<cadence>`` in the provider's namespace (ADR 0047,
+    ``index_values__t_<cadence>`` in Markets' namespace, or in a provider's (ADR 0047,
     decision 4). A reader never declares another owner's table (ADR 0066, decision 7):
-    the statement names the registered physical table, and its columns have the types
-    of the ``IndexValuesTS`` contract the registration is checked against. Nothing is
-    added to any metadata. ``None`` for any other table.
+    the statement names the registered table, and its columns have the types of the
+    ``index_values`` contract the registration is checked against. Nothing is added to
+    any metadata. ``None`` for any other table.
     """
 
+    namespace, name = meta_table.relation
     try:
-        index_values_storage_identity_components(cadence=cadence)
+        if name != index_values_output_table_name(cadence=cadence):
+            return None
     except ValueError:
         return None
-    physical_table_name = str(getattr(meta_table, "physical_table_name", ""))
-    namespace = str(getattr(meta_table, "namespace", "") or "")
-    storage_app, separator, _ = physical_table_name.partition("__index_values__")
-    if not separator or not namespace:
-        return None
-    if physical_table_name != markets_table_name(storage_app, "index_values", suffix=cadence):
-        return None
-    identifier = str(getattr(meta_table, "identifier", ""))
-    authored = f"{IndexValuesStorage.__markets_authored_identifier__}.{cadence}"
-    if identifier != markets_identifier(authored, namespace=namespace):
-        return None
     return table_clause(
-        physical_table_name,
+        name,
         *(column_clause(item.name, item.type) for item in IndexValuesStorage.__table__.columns),
-        schema=normalize_metatable_schema(getattr(meta_table, "physical_schema", None)),
+        schema=namespace,
     )
 
 
@@ -1058,9 +1039,10 @@ def _catalog_fk_matches_index(foreign_key: Any, *, source_column: str) -> bool:
         return False
     target_uid = str(getattr(foreign_key, "target_table_uid", "") or "")
     index_uid = _bound_uid(IndexTable) or ""
-    target_physical = str(getattr(foreign_key, "target_table_physical_table_name", "") or "")
-    return bool(
-        (index_uid and target_uid == index_uid) or target_physical == IndexTable.__table__.name
+    return bool(index_uid and target_uid == index_uid) or is_model_table(
+        IndexTable,
+        schema=getattr(foreign_key, "target_table_physical_schema", None),
+        table_name=getattr(foreign_key, "target_table_physical_table_name", None),
     )
 
 

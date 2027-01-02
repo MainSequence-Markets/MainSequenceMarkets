@@ -9,7 +9,6 @@ from sqlalchemy.types import JSON, Uuid
 from msm.base import (
     MarketsBase,
     MarketsMetaTableMixin,
-    markets_table_args,
     new_markets_uid,
 )
 from msm.models.portfolios.core import PortfolioTable
@@ -18,14 +17,14 @@ from msm.models.portfolios.core import PortfolioTable
 class PortfolioGroupTable(MarketsMetaTableMixin, MarketsBase):
     """Reusable many-to-many portfolio classification group."""
 
-    __metatable_identifier__ = "PortfolioGroup"
+    __tablename__ = "portfolio_group"
     __metatable_description__ = (
-        "Portfolio group registry keyed by unique_identifier. Defines reusable "
-        "many-to-many classifications for portfolios such as strategy sleeves, "
-        "client views, research cohorts, or operational reporting buckets."
+        "One row per group of portfolios, such as a family of strategies, a client view or a "
+        "reporting group."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
+    __metatable_concept_name__ = "Portfolio Group"
+    __metatable_labels__ = ["portfolios", "reference-data"]
+    __table_args__ = (
         Index(
             None,
             "unique_identifier",
@@ -43,23 +42,25 @@ class PortfolioGroupTable(MarketsMetaTableMixin, MarketsBase):
         default=new_markets_uid,
         info={
             "label": "UID",
-            "description": "Stable portfolio group identity referenced by membership rows.",
+            "description": "Permanent ID of the portfolio group.",
         },
     )
     unique_identifier: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
         info={
-            "label": "Unique Identifier",
-            "description": "Stable group identifier used for idempotent upserts and lookup.",
+            "label": "Unique identifier",
+            "description": (
+                "Business key of the group, unique and permanent, used to find and join it."
+            ),
         },
     )
     display_name: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
         info={
-            "label": "Display Name",
-            "description": "Human-readable name for this portfolio group.",
+            "label": "Display name",
+            "description": "Name of the group shown to people.",
         },
     )
     description: Mapped[str | None] = mapped_column(
@@ -67,7 +68,7 @@ class PortfolioGroupTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Description",
-            "description": "Free-form description of the group membership intent.",
+            "description": "Which portfolios belong in the group; null when not described.",
         },
     )
     metadata_json: Mapped[dict | None] = mapped_column(
@@ -75,7 +76,7 @@ class PortfolioGroupTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Metadata",
-            "description": "Optional JSON metadata for group provenance or labels.",
+            "description": "Further attributes of the group, as JSON; null when there are none.",
         },
     )
 
@@ -83,14 +84,14 @@ class PortfolioGroupTable(MarketsMetaTableMixin, MarketsBase):
 class PortfolioGroupMembershipTable(MarketsMetaTableMixin, MarketsBase):
     """Many-to-many membership row between portfolio groups and portfolios."""
 
-    __metatable_identifier__ = "PortfolioGroupMembership"
+    __tablename__ = "portfolio_group_membership"
     __metatable_description__ = (
-        "Many-to-many portfolio group membership table. Each row links one "
-        "PortfolioGroupTable row to one PortfolioTable row, with cascade cleanup "
-        "of membership rows when either side is deleted."
+        "One row per portfolio in a group. Which portfolios belong to which groups; a portfolio "
+        "can be in several."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
+    __metatable_concept_name__ = "Portfolio Group Member"
+    __metatable_labels__ = ["portfolios", "reference-data"]
+    __table_args__ = (
         Index(
             None,
             "portfolio_group_uid",
@@ -113,7 +114,7 @@ class PortfolioGroupMembershipTable(MarketsMetaTableMixin, MarketsBase):
         default=new_markets_uid,
         info={
             "label": "UID",
-            "description": "Stable portfolio group membership row identity.",
+            "description": "Permanent ID of the membership.",
         },
     )
     portfolio_group_uid: Mapped[uuid.UUID] = mapped_column(
@@ -124,8 +125,8 @@ class PortfolioGroupMembershipTable(MarketsMetaTableMixin, MarketsBase):
         ),
         nullable=False,
         info={
-            "label": "Portfolio Group UID",
-            "description": "Foreign key to the owning PortfolioGroupTable.uid row.",
+            "label": "Portfolio group UID",
+            "description": "Group the portfolio belongs to.",
         },
     )
     portfolio_uid: Mapped[uuid.UUID] = mapped_column(
@@ -137,7 +138,7 @@ class PortfolioGroupMembershipTable(MarketsMetaTableMixin, MarketsBase):
         nullable=False,
         info={
             "label": "Portfolio UID",
-            "description": "Foreign key to the assigned PortfolioTable.uid row.",
+            "description": "Portfolio that is in the group.",
         },
     )
 

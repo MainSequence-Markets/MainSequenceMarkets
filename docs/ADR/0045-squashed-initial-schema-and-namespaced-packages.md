@@ -2,6 +2,9 @@
 
 ## Status
 
+The migration history below is replaced for 6.7.0 by one first revision:
+[ADR 0070](0070-markets-tables-are-named-by-hand-in-their-own-schema.md).
+
 Accepted and implemented in 2.1.0. Supersedes the `0001`–`0017` revision history
 and the `cli`/`command_center` exclusion in
 [ADR 0044](0044-namespaced-migration-provider-package.md). Resolves

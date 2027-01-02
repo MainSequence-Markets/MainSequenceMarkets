@@ -22,7 +22,7 @@ def test_each_page_is_one_read(postgresql_markets, monkeypatch) -> None:
     serve_runtime(monkeypatch, lambda **_kwargs: SimpleNamespace(context=context))
     usd = Asset.get_or_create_currency("USD").uid
     index, other = (
-        _insert(engine, "ms_markets__index", calculation_method="custom", value_format="decimal")[
+        _insert(engine, "index", calculation_method="custom", value_format="decimal")[
             "uid"
         ]
         for _ in range(2)
@@ -88,7 +88,7 @@ def test_each_page_is_one_read(postgresql_markets, monkeypatch) -> None:
         # Without the triggers of the foreign key, so that the details stay.
         connection.exec_driver_sql("SET LOCAL session_replication_role = replica")
         connection.exec_driver_sql(
-            "DELETE FROM ms_markets__asset WHERE uid = %s", (futures[1].asset_uid,)
+            "DELETE FROM mainsequence_markets.asset WHERE uid = %s", (futures[1].asset_uid,)
         )
     assert read(Future, limit=3) == [futures[0], futures[2]]
     assert read(Future, limit=3, offset=3) == futures[3:6]

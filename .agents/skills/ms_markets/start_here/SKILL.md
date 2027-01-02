@@ -7,7 +7,7 @@ description: Read this first in any project that uses ms-markets. It says when t
 
 ms-markets is a library on PyPI. The Markets API is a separate Main Sequence project,
 `ms-markets-backend`, that runs the same library over the Markets tables in the
-`mainsequence.markets` namespace
+`mainsequence_markets` namespace
 ([ADR 0069](https://mainsequence-markets.github.io/MainSequenceMarkets/ADR/0069-the-library-and-the-markets-api-ship-separately/)).
 A project always imports the library. What it decides is how its Markets rows are
 reached: through the Markets API, or directly through MetaTables.
@@ -42,7 +42,7 @@ use_remote_backend(LazyRemoteBackend())
 or set `MSM_API_BACKEND=remote`. `LazyRemoteBackend` finds the Markets API on the
 first row call, so a process that never touches a Markets registry never needs it.
 
-- The workload needs no role on `mainsequence.markets`. Do not call
+- The workload needs no role on `mainsequence_markets`. Do not call
   `msm.start_engine(...)` for Markets tables: under the remote backend it attaches
   nothing.
 - The workload sees the Markets API when the project's workflow grants it the
@@ -81,7 +81,7 @@ decides, per dataset, whether to publish or keep.
 ## Direct MetaTables access to Markets tables
 
 A few workloads reach Markets tables without the API: the Markets deployment itself,
-and a workload whose branch an owner of `mainsequence.markets` granted a role (an
+and a workload whose branch an owner of `mainsequence_markets` granted a role (an
 updater producer that writes an ms-markets table, a row writer, a reader). They keep
 the default `runtime` backend and attach the Markets tables they use with
 `msm.start_engine(...)`. The roles, and how a project asks for one, are in

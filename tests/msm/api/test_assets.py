@@ -179,9 +179,9 @@ def test_asset_start_engine_merges_additional_models(monkeypatch) -> None:
 
     monkeypatch.setattr("msm.bootstrap.start_engine", fake_start_engine)
 
-    Asset.start_engine(models=["OpenFigiAssetDetails"])
+    Asset.start_engine(models=["openfigi_asset_details"])
 
-    assert calls == [{"models": [AssetTable, "OpenFigiAssetDetails"]}]
+    assert calls == [{"models": [AssetTable, "openfigi_asset_details"]}]
 
 
 def test_asset_create_schemas_warns_and_delegates(monkeypatch) -> None:
@@ -194,9 +194,9 @@ def test_asset_create_schemas_warns_and_delegates(monkeypatch) -> None:
     monkeypatch.setattr("msm.bootstrap.start_engine", fake_start_engine)
 
     with pytest.warns(DeprecationWarning, match="Asset.create_schemas"):
-        Asset.create_schemas(models=["OpenFigiAssetDetails"])
+        Asset.create_schemas(models=["openfigi_asset_details"])
 
-    assert calls == [{"models": [AssetTable, "OpenFigiAssetDetails"]}]
+    assert calls == [{"models": [AssetTable, "openfigi_asset_details"]}]
 
 
 def test_asset_upsert_uses_active_runtime(monkeypatch) -> None:

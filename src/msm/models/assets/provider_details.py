@@ -9,7 +9,6 @@ from sqlalchemy.types import JSON, Uuid
 from msm.base import (
     MarketsBase,
     MarketsMetaTableMixin,
-    markets_table_args,
 )
 
 from .core import AssetTable
@@ -18,14 +17,14 @@ from .core import AssetTable
 class OpenFigiAssetDetailsTable(MarketsMetaTableMixin, MarketsBase):
     """OpenFIGI/provider detail row linked to a markets asset."""
 
-    __metatable_identifier__ = "OpenFigiAssetDetails"
+    __tablename__ = "openfigi_asset_details"
     __metatable_description__ = (
-        "One-to-one OpenFIGI/provider detail table keyed by AssetTable.uid. Stores "
-        "FIGI, ticker, ISIN, exchange, security classification, metadata text, and "
-        "raw provider payload for a canonical asset."
+        "One row per asset with details from OpenFIGI. Its FIGI codes, ticker, ISIN, exchange and "
+        "type of security, as the provider reports them."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
+    __metatable_concept_name__ = "OpenFIGI Security"
+    __metatable_labels__ = ["assets", "reference-data", "openfigi"]
+    __table_args__ = (
         Index(None, "figi"),
         Index(None, "ticker"),
         Index(None, "isin"),
@@ -41,7 +40,7 @@ class OpenFigiAssetDetailsTable(MarketsMetaTableMixin, MarketsBase):
         nullable=False,
         info={
             "label": "Asset UID",
-            "description": "Foreign key to the canonical AssetTable.uid for the referenced asset.",
+            "description": "Asset that this OpenFIGI security is.",
         },
     )
     figi: Mapped[str | None] = mapped_column(
@@ -49,7 +48,10 @@ class OpenFigiAssetDetailsTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "FIGI",
-            "description": "Primary OpenFIGI identifier for the asset.",
+            "description": (
+                "Financial Instrument Global Identifier (FIGI) of the security; null when not "
+                "found."
+            ),
         },
     )
     composite: Mapped[str | None] = mapped_column(
@@ -57,15 +59,17 @@ class OpenFigiAssetDetailsTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Composite",
-            "description": "OpenFIGI composite FIGI for the asset when supplied by the provider.",
+            "description": (
+                "FIGI of the security across all exchanges of its country; null when not reported."
+            ),
         },
     )
     share_class: Mapped[str | None] = mapped_column(
         String(12),
         nullable=True,
         info={
-            "label": "Share Class",
-            "description": "OpenFIGI share-class FIGI for the asset when supplied by the provider.",
+            "label": "Share class",
+            "description": "FIGI of the share class in all countries; null when not reported.",
         },
     )
     isin: Mapped[str | None] = mapped_column(
@@ -73,7 +77,9 @@ class OpenFigiAssetDetailsTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "ISIN",
-            "description": "International Securities Identification Number supplied by a provider.",
+            "description": (
+                "International Securities Identification Number (ISIN); null when not reported."
+            ),
         },
     )
     ticker: Mapped[str | None] = mapped_column(
@@ -81,7 +87,7 @@ class OpenFigiAssetDetailsTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Ticker",
-            "description": "Provider ticker or display symbol for the asset.",
+            "description": "Ticker of the security; null when not reported.",
         },
     )
     name: Mapped[str | None] = mapped_column(
@@ -89,47 +95,47 @@ class OpenFigiAssetDetailsTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Name",
-            "description": "Canonical human-readable name for this registry row.",
+            "description": "Name of the security; null when not reported.",
         },
     )
     exchange_code: Mapped[str | None] = mapped_column(
         String(50),
         nullable=True,
         info={
-            "label": "Exchange Code",
-            "description": "Exchange or market code reported by the external provider.",
+            "label": "Exchange code",
+            "description": "OpenFIGI code of the exchange, such as US; null when not reported.",
         },
     )
     security_type: Mapped[str | None] = mapped_column(
         String(50),
         nullable=True,
         info={
-            "label": "Security Type",
-            "description": "Provider security type classification for the asset.",
+            "label": "Security type",
+            "description": "Type of security, such as Common Stock; null when not reported.",
         },
     )
     security_type_2: Mapped[str | None] = mapped_column(
         String(50),
         nullable=True,
         info={
-            "label": "Security Type 2",
-            "description": "Secondary provider security type classification.",
+            "label": "Security type 2",
+            "description": "Second, broader type of security; null when not reported.",
         },
     )
     security_market_sector: Mapped[str | None] = mapped_column(
         String(50),
         nullable=True,
         info={
-            "label": "Security Market Sector",
-            "description": "Provider market sector classification for the security.",
+            "label": "Security market sector",
+            "description": "Market sector, such as Equity or Govt; null when not reported.",
         },
     )
     security_description: Mapped[str | None] = mapped_column(
         String(255),
         nullable=True,
         info={
-            "label": "Security Description",
-            "description": "Provider security description for the asset.",
+            "label": "Security description",
+            "description": "Short description of the security; null when not reported.",
         },
     )
     unique_id: Mapped[str | None] = mapped_column(
@@ -137,15 +143,19 @@ class OpenFigiAssetDetailsTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Unique ID",
-            "description": "Provider unique identifier for the security.",
+            "description": (
+                "Other unique identifier given by the provider; null when not reported."
+            ),
         },
     )
     unique_id_fut_opt: Mapped[str | None] = mapped_column(
         String(255),
         nullable=True,
         info={
-            "label": "Unique Id Fut Opt",
-            "description": "Provider unique identifier for related futures or options metadata.",
+            "label": "Unique ID of futures and options",
+            "description": (
+                "Identifier the provider gives to futures and options; null when not reported."
+            ),
         },
     )
     metadata_text: Mapped[str | None] = mapped_column(
@@ -154,15 +164,19 @@ class OpenFigiAssetDetailsTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Metadata",
-            "description": "Structured metadata JSON for provider, pricing, or workflow-specific attributes.",
+            "description": (
+                "Further attributes of the security, as JSON; null when there are none."
+            ),
         },
     )
     raw_payload: Mapped[dict | None] = mapped_column(
         JSON,
         nullable=True,
         info={
-            "label": "Raw Payload",
-            "description": "Raw provider payload retained for audit and troubleshooting.",
+            "label": "Raw payload",
+            "description": (
+                "The provider's full answer, as JSON, kept for checks; null when not kept."
+            ),
         },
     )
 

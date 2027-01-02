@@ -36,8 +36,7 @@ class ProducerBase(DeclarativeBase):
 
 
 class Producer:
-    __metatable_namespace__ = "my-app"
-    __markets_storage_app__ = "my_app"
+    __metatable_namespace__ = "my_app"
 
 
 class ProducerSignals(SignalWeightsInstance, Producer, ProducerBase):
@@ -214,7 +213,7 @@ def test_its_first_observation_is_read_from_its_tables_statistics(
 
 
 def test_the_node_writes_only_a_producers_own_signal_table() -> None:
-    with pytest.raises(ValueError, match="own SignalWeightsTS instance"):
+    with pytest.raises(ValueError, match="own signal_weights instance"):
         FixedWeights.from_signal_configuration(
             _configuration(STATED), output_table=SignalWeightsStorage
         )

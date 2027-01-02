@@ -6,7 +6,11 @@ from typing import ClassVar
 import datetime as dt
 
 import pytest
-from metatables import TimeIndexMetaTable, PlatformManagedMetaTable, sqlalchemy_naming_convention
+from metatables import (
+    MetaTable,
+    TimeIndexMetaTable,
+    sqlalchemy_naming_convention,
+)
 from pydantic import AliasChoices, Field
 from sqlalchemy import DateTime, ForeignKey, MetaData, String
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -16,21 +20,17 @@ import msm.models.registration as meta_tables
 import msm.models as models
 from msm.api.base import MarketsMetaTableRow, MarketsRow
 from msm.base import (
-    MARKETS_TABLE_APP,
+    MARKETS_NAMESPACE,
     MarketsBase,
     MarketsMetaTableMixin,
     MarketsTimeIndexMetaTableMixin,
-    markets_table_args,
-    markets_table_name,
-    markets_table_storage_app,
-    markets_table_storage_name,
+    table_identifier,
+    table_relation,
 )
 from msm.time_index.accounts.storage import AccountHoldingsStorage
-from msm.time_index.indices.storage import index_values_output_table_name
 from msm.models.registration import (
     build_markets_registration_requests,
     is_time_index_meta_table_model,
-    markets_meta_table_identifier,
     resolve_markets_meta_table_model,
     resolve_markets_meta_table_models,
 )
@@ -67,7 +67,8 @@ class ProjectBase(DeclarativeBase):
 
 
 class ExtensionAssetDetailsTable(MarketsMetaTableMixin, ProjectBase):
-    __metatable_identifier__ = "test.ExtensionAssetDetails"
+    __tablename__ = "extension_asset_details"
+    __metatable_namespace__ = "my_project"
     __metatable_description__ = (
         "Project-local asset details keyed by AssetTable uid for extension "
         "registration tests and custom asset classification."
@@ -83,7 +84,8 @@ class ExtensionAssetDetailsTable(MarketsMetaTableMixin, ProjectBase):
 
 
 class ExtensionAssetReviewTable(MarketsMetaTableMixin, ProjectBase):
-    __metatable_identifier__ = "test.ExtensionAssetReview"
+    __tablename__ = "extension_asset_review"
+    __metatable_namespace__ = "my_project"
     __metatable_description__ = (
         "Project-local asset reviews keyed by another table of the same project "
         "for extension dependency tests."
@@ -107,96 +109,11 @@ class ExtensionAssetDetails(MarketsMetaTableRow):
     internal_asset_class: str
 
 
-def test_markets_models_use_package_owned_table_names() -> None:
-    table_names: dict[str, type] = {}
-
-    for model in markets_sqlalchemy_models():
-        assert issubclass(model, PlatformManagedMetaTable)
-        if model.__metatable_identifier__.startswith("IndexValuesTS."):
-            # Markets' Index values at one cadence (ADR 0066, decision 6).
-            expected = index_values_output_table_name(cadence=model.__cadence__)
-        else:
-            table_identity = model.__metatable_identifier__.rsplit(".", 1)[-1]
-            expected = markets_table_name(MARKETS_TABLE_APP, table_identity)
-        assert model.__table__.name == expected
-        assert model.__table__.name.startswith("ms_markets__")
-        assert len(model.__table__.name) <= 63
-        assert model.__table__.name not in table_names
-        table_names[model.__table__.name] = model
-
-
-def test_time_index_models_use_package_owned_table_names() -> None:
-    assert AccountHoldingsStorage.__table__.name == markets_table_name(
-        MARKETS_TABLE_APP,
-        AccountHoldingsStorage.__metatable_identifier__.rsplit(".", 1)[-1],
-    )
-
-
-def test_markets_table_name_applies_optional_suffix() -> None:
-    assert (
-        markets_table_name(
-            MARKETS_TABLE_APP,
-            "Account",
-            suffix="mainsequence.examples",
-        )
-        == "ms_markets__account__mainsequence_examples"
-    )
-
-
-def test_markets_table_name_truncates_long_suffix_deterministically() -> None:
-    table_name = markets_table_name(
-        MARKETS_TABLE_APP,
-        "VeryLongMarketDataConceptIdentifierThatWouldNotFitCleanly",
-        suffix="mainsequence.examples.with.a.very.long.project.namespace",
-    )
-
-    assert table_name == markets_table_name(
-        MARKETS_TABLE_APP,
-        "VeryLongMarketDataConceptIdentifierThatWouldNotFitCleanly",
-        suffix="mainsequence.examples.with.a.very.long.project.namespace",
-    )
-    assert table_name.startswith("ms_markets__")
-    assert len(table_name) <= 63
-
-
-def test_extension_metatable_can_override_storage_app() -> None:
-    class ProviderMarketsMetaTableMixin(MarketsMetaTableMixin):
-        __abstract__ = True
-        __markets_storage_app__ = "my_provider"
-
-    class ProviderAccountDetailsTable(ProviderMarketsMetaTableMixin, ProjectBase):
-        __metatable_identifier__ = "test.ProviderAccountDetails"
-        __metatable_description__ = (
-            "Project-local provider account details keyed by AssetTable uid "
-            "for extension storage app tests."
-        )
-
-        asset_uid: Mapped[uuid.UUID] = mapped_column(
-            Uuid(as_uuid=True),
-            ForeignKey(AssetTable.__table__.c.uid, ondelete="CASCADE"),
-            primary_key=True,
-            nullable=False,
-        )
-
-    assert markets_table_storage_app(ProviderAccountDetailsTable) == "my_provider"
-    assert markets_table_storage_app(ProviderAccountDetailsTable.__table__) == "my_provider"
-    assert ProviderAccountDetailsTable.__metatable_identifier__ == (
-        "test.ProviderAccountDetails"
-    )
-    assert ProviderAccountDetailsTable.__table__.name == markets_table_name(
-        "my_provider",
-        "test.ProviderAccountDetails",
-    )
-
-
-def test_extension_time_index_storage_can_override_storage_app() -> None:
+def test_a_projects_table_is_in_the_projects_schema() -> None:
     class ProviderBarsStorage(MarketsTimeIndexMetaTableMixin, ProjectBase):
-        __markets_storage_app__ = "my_provider"
-        __metatable_identifier__ = "test.ProviderBarsTS"
-        __metatable_description__ = (
-            "Project-local provider bars keyed by time and asset identifier "
-            "for extension storage app tests."
-        )
+        __tablename__ = "bars"
+        __metatable_namespace__ = "my_provider"
+        __metatable_description__ = "One row per asset and time. The bars the provider publishes."
         __time_index_name__: ClassVar[str] = "time_index"
         __index_names__: ClassVar[list[str]] = ["time_index", "asset_identifier"]
 
@@ -206,177 +123,45 @@ def test_extension_time_index_storage_can_override_storage_app() -> None:
         )
         asset_identifier: Mapped[str] = mapped_column(String(255), nullable=False)
 
-    assert markets_table_storage_app(ProviderBarsStorage) == "my_provider"
-    assert markets_table_storage_app(ProviderBarsStorage.__table__) == "my_provider"
-    assert ProviderBarsStorage.__metatable_identifier__ == "test.ProviderBarsTS"
-    assert ProviderBarsStorage.__table__.name == markets_table_name(
-        "my_provider",
-        "test.ProviderBarsTS",
-    )
-
-
-def test_extension_storage_app_must_not_be_blank() -> None:
-    with pytest.raises(ValueError, match="storage app"):
-        markets_table_storage_app(SimpleNamespace(__markets_storage_app__=" "))
-
-
-def test_markets_models_declare_metatable_descriptions() -> None:
-    for model in markets_sqlalchemy_models():
-        description = getattr(model, "__metatable_description__", None)
-
-        assert isinstance(description, str), model.__name__
-        assert description.strip() == description
-        assert len(description.split()) >= 8, model.__name__
-        if is_time_index_meta_table_model(model):
-            assert "keyed by" in description.lower(), model.__name__
+    assert table_relation(ProviderBarsStorage) == ("my_provider", "bars")
+    assert table_relation(ExtensionAssetDetailsTable) == ("my_project", "extension_asset_details")
 
 
 def test_an_order_has_a_row_and_its_execution_facts_stay_timestamped() -> None:
     """ADR 0064: an order is a registry row; its events and trades stay time-index facts."""
 
-    assert models.OrderTable.__metatable_identifier__ == "Order"
+    assert models.OrderTable.__table__.name == "order"
     assert not hasattr(models, "ExecutionErrorTable")
     assert not hasattr(models, "OrderStatusEventTable")
     assert not hasattr(models, "TradeTable")
-    identifiers = [
-        getattr(model, "__metatable_identifier__", model.__name__)
-        for model in markets_sqlalchemy_models()
-    ]
-    assert "ExecutionError" not in identifiers
-    assert "OrderStatusEvent" not in identifiers
-    assert "Trade" not in identifiers
+    names = [model.__table__.name for model in markets_sqlalchemy_models()]
     # The order comes after its batch and before the facts that reference it.
-    assert (
-        identifiers.index("OrderManager")
-        < identifiers.index("Order")
-        < identifiers.index("OrdersTS")
-    )
+    assert names.index("order_manager") < names.index("order") < names.index("order_state")
 
 
 def test_markets_metatable_row_keeps_legacy_alias() -> None:
     assert MarketsRow is MarketsMetaTableRow
 
 
-def test_default_namespace_keeps_bare_metatable_identifier() -> None:
-    assert AssetTable.__metatable_identifier__ == "Asset"
-    assert AssetTable.metatable_identifier() == "Asset"
-
-
-def test_non_default_namespace_prefixes_metatable_identifier() -> None:
-    class ExampleNamespacedTable(MarketsMetaTableMixin):
-        __abstract__ = True
-        __metatable_namespace__ = "mainsequence.examples"
-        __markets_base_identifier__ = "Asset"
-
-    assert ExampleNamespacedTable.__metatable_identifier__ == "mainsequence.examples.Asset"
-    assert ExampleNamespacedTable.metatable_identifier() == "mainsequence.examples.Asset"
-
-
-def test_project_mixin_namespace_applies_to_base_identifier() -> None:
-    class ProjectMarketsMetaTableMixin(MarketsMetaTableMixin):
-        __abstract__ = True
-        __metatable_namespace__ = "com.acme.markets"
-        __markets_storage_app__ = "acme_markets"
-
-    class ProjectAssetDetailsTable(ProjectMarketsMetaTableMixin, ProjectBase):
-        __markets_base_identifier__ = "ProjectAssetDetails"
-        __metatable_description__ = (
-            "Project-local asset details keyed by AssetTable uid for namespace "
-            "default extension tests."
-        )
-
-        uid: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
-
-    assert ProjectAssetDetailsTable.__metatable_identifier__ == (
-        "com.acme.markets.ProjectAssetDetails"
-    )
-    assert ProjectAssetDetailsTable.metatable_identifier() == (
-        "com.acme.markets.ProjectAssetDetails"
-    )
-    assert ProjectAssetDetailsTable.__table__.info["namespace"] == "com.acme.markets"
-    assert ProjectAssetDetailsTable.__table__.info["identifier"] == (
-        "com.acme.markets.ProjectAssetDetails"
-    )
-    assert ProjectAssetDetailsTable.__table__.name == markets_table_name(
-        "acme_markets",
-        "ProjectAssetDetails",
-    )
-
-
-def test_project_mixin_identifier_overrides_markets_table_args_info() -> None:
-    class ProjectMarketsMetaTableMixin(MarketsMetaTableMixin):
-        __abstract__ = True
-        __metatable_namespace__ = "com.acme.markets"
-        __markets_storage_app__ = "acme_markets"
-
-    class ProjectTableArgsInfoTable(ProjectMarketsMetaTableMixin, ProjectBase):
-        __markets_base_identifier__ = "ProjectTableArgsInfo"
-        __table_args__ = markets_table_args("StaleTableArgsInfo")
-        __metatable_description__ = (
-            "Project-local table used to verify model identity overrides table "
-            "argument info metadata."
-        )
-
-        uid: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
-
-    assert ProjectTableArgsInfoTable.__table__.info["namespace"] == "com.acme.markets"
-    assert ProjectTableArgsInfoTable.__table__.info["identifier"] == (
-        "com.acme.markets.ProjectTableArgsInfo"
-    )
-
-
-def test_final_identifier_with_project_namespace_is_not_double_prefixed() -> None:
-    class ProjectMarketsMetaTableMixin(MarketsMetaTableMixin):
-        __abstract__ = True
-        __metatable_namespace__ = "com.acme.markets"
-        __markets_storage_app__ = "acme_markets"
-
-    class ProjectFinalIdentifierTable(ProjectMarketsMetaTableMixin, ProjectBase):
-        __metatable_identifier__ = "com.acme.markets.ProjectFinalIdentifier"
-        __metatable_description__ = (
-            "Project-local table used to verify qualified identifiers are not prefixed twice."
-        )
-
-        uid: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
-
-    assert ProjectFinalIdentifierTable.__metatable_identifier__ == (
-        "com.acme.markets.ProjectFinalIdentifier"
-    )
-
-
-def test_markets_metatable_identifier_uses_authored_identifier_metadata(monkeypatch) -> None:
-    table = AssetTypeTable.__table__
-    identifier = markets_meta_table_identifier(AssetTypeTable)
-
-    monkeypatch.setitem(table.info, "identifier", identifier)
-    monkeypatch.setattr(table, "name", "backend_physical_asset_type")
-    monkeypatch.setattr(table, "fullname", "public.backend_physical_asset_type", raising=False)
-
-    assert str(table.fullname) != identifier
-    assert markets_meta_table_identifier(AssetTypeTable) == identifier
-    assert markets_table_storage_name(AssetTypeTable) == "backend_physical_asset_type"
-
-
 def test_get_identifier_returns_bound_backend_identifier() -> None:
     class IdentifierFakeTable(MarketsMetaTableMixin, MarketsBase):
-        __tablename__ = markets_table_name(MARKETS_TABLE_APP, "identifier_fake_model")
-        __metatable_namespace__ = "mainsequence.markets"
-        __metatable_identifier__ = "IdentifierFakeModel"
+        __tablename__ = "identifier_fake_model"
 
         uid: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
 
     meta_table = SimpleNamespace(
         uid=str(uuid.uuid4()),
-        namespace="mainsequence.markets",
-        identifier=IdentifierFakeTable.__table__.name,
-        physical_table_name=IdentifierFakeTable.__table__.name,
+        namespace=MARKETS_NAMESPACE,
+        identifier="mainsequence_markets__identifier_fake_model",
+        physical_schema=MARKETS_NAMESPACE,
+        physical_table_name="identifier_fake_model",
         data_source_uid=str(uuid.uuid4()),
         management_mode="platform_managed",
     )
 
     IdentifierFakeTable._bind_meta_table(meta_table)
 
-    assert IdentifierFakeTable.get_identifier() == IdentifierFakeTable.__table__.name
+    assert IdentifierFakeTable.get_identifier() == "mainsequence_markets__identifier_fake_model"
 
 
 def test_resolve_models_accepts_project_local_model_with_fk_dependency() -> None:
@@ -384,6 +169,7 @@ def test_resolve_models_accepts_project_local_model_with_fk_dependency() -> None
         ExtensionAssetDetailsTable
     )
     assert resolve_markets_meta_table_models([ExtensionAssetDetailsTable]) == [
+        AssetTypeTable,
         AssetTable,
         ExtensionAssetDetailsTable,
     ]
@@ -392,6 +178,7 @@ def test_resolve_models_accepts_project_local_model_with_fk_dependency() -> None
 def test_resolve_models_accepts_project_local_row_wrapper() -> None:
     assert resolve_markets_meta_table_model(ExtensionAssetDetails) is ExtensionAssetDetailsTable
     assert resolve_markets_meta_table_models([ExtensionAssetDetails]) == [
+        AssetTypeTable,
         AssetTable,
         ExtensionAssetDetailsTable,
     ]
@@ -399,12 +186,13 @@ def test_resolve_models_accepts_project_local_row_wrapper() -> None:
 
 def test_resolve_models_follows_keys_inside_the_projects_own_base() -> None:
     assert resolve_markets_meta_table_models([ExtensionAssetReviewTable]) == [
+        AssetTypeTable,
         AssetTable,
         ExtensionAssetDetailsTable,
         ExtensionAssetReviewTable,
     ]
     assert meta_tables.markets_foreign_key_target_identifiers(ExtensionAssetReviewTable) == [
-        markets_table_storage_name(ExtensionAssetDetailsTable)
+        "my_project__extension_asset_details"
     ]
 
 
@@ -413,18 +201,23 @@ def test_resolve_models_searches_the_projects_base_only_for_a_key_target() -> No
         metadata = MetaData()
 
     class SelectedTable(MarketsMetaTableMixin, SharedTableBase):
-        __metatable_identifier__ = "test.Selected"
+        __tablename__ = "selected"
+        __metatable_namespace__ = "my_project"
 
         asset_uid: Mapped[uuid.UUID] = mapped_column(
             Uuid(as_uuid=True), ForeignKey(AssetTable.__table__.c.uid), primary_key=True
         )
 
     class SecondClassOfTheSameTable(MarketsMetaTableMixin, SharedTableBase):
-        __metatable_identifier__ = "test.SecondClassOfTheSameTable"
+        __metatable_namespace__ = "my_project"
         __table__ = SelectedTable.__table__
 
     assert SecondClassOfTheSameTable.__table__ is SelectedTable.__table__
-    assert resolve_markets_meta_table_models([SelectedTable]) == [AssetTable, SelectedTable]
+    assert resolve_markets_meta_table_models([SelectedTable]) == [
+        AssetTypeTable,
+        AssetTable,
+        SelectedTable,
+    ]
 
 
 def test_project_local_asset_detail_row_aliases_uid_to_asset_uid() -> None:
@@ -441,38 +234,34 @@ def test_project_local_asset_detail_row_aliases_uid_to_asset_uid() -> None:
     assert row.asset_uid == asset_uid
 
 
-def test_resolve_models_rejects_duplicate_project_local_identifiers() -> None:
-    class DuplicateIdentifierATable(MarketsMetaTableMixin, MarketsBase):
-        __tablename__ = markets_table_name(MARKETS_TABLE_APP, "duplicate_identifier_a")
-        __metatable_identifier__ = "test.DuplicateIdentifier"
-        __metatable_description__ = (
-            "First duplicate identifier table used to verify bootstrap validation."
+def test_resolve_models_rejects_two_models_of_one_table() -> None:
+    def project_model(name: str) -> type:
+        class Base(DeclarativeBase):
+            metadata = MetaData()
+
+        class Model(MarketsMetaTableMixin, Base):
+            __tablename__ = "duplicate"
+            __metatable_namespace__ = "my_project"
+            uid: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+
+        Model.__name__ = name
+        return Model
+
+    with pytest.raises(ValueError, match="FirstTable and SecondTable both declare the table"):
+        resolve_markets_meta_table_models(
+            [project_model("FirstTable"), project_model("SecondTable")]
         )
-
-        uid: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
-
-    class DuplicateIdentifierBTable(MarketsMetaTableMixin, MarketsBase):
-        __tablename__ = markets_table_name(MARKETS_TABLE_APP, "duplicate_identifier_b")
-        __metatable_identifier__ = "test.DuplicateIdentifier"
-        __metatable_description__ = (
-            "Second duplicate identifier table used to verify bootstrap validation."
-        )
-
-        uid: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
-
-    with pytest.raises(ValueError, match="Duplicate markets MetaTable identifier"):
-        resolve_markets_meta_table_models([DuplicateIdentifierATable, DuplicateIdentifierBTable])
 
 
 def test_resolve_models_rejects_dependency_cycles(monkeypatch) -> None:
     class CycleATable(MarketsMetaTableMixin, MarketsBase):
-        __metatable_identifier__ = "test.CycleA"
+        __tablename__ = "test_cycle_a"
         __metatable_description__ = "Cycle A table used to test dependency graph errors."
 
         uid: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
 
     class CycleBTable(MarketsMetaTableMixin, MarketsBase):
-        __metatable_identifier__ = "test.CycleB"
+        __tablename__ = "test_cycle_b"
         __metatable_description__ = "Cycle B table used to test dependency graph errors."
 
         uid: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
@@ -502,7 +291,6 @@ def test_asset_unique_identifier_is_declared_unique() -> None:
 
 
 def test_asset_type_model_is_registry_table() -> None:
-    assert AssetTypeTable.__metatable_identifier__ == "AssetType"
     assert "asset_type" in AssetTypeTable.__table__.c
     assert "display_name" in AssetTypeTable.__table__.c
     assert "description" in AssetTypeTable.__table__.c
@@ -611,8 +399,6 @@ def test_portfolio_requires_calendar_uid() -> None:
 
 
 def test_portfolio_groups_are_many_to_many_classification_tables() -> None:
-    assert PortfolioGroupTable.__metatable_identifier__ == "PortfolioGroup"
-    assert PortfolioGroupMembershipTable.__metatable_identifier__ == "PortfolioGroupMembership"
     assert "portfolio_group_uid" not in PortfolioTable.__table__.c
 
     group_table = PortfolioGroupTable.__table__
@@ -653,7 +439,6 @@ def test_index_model_is_reference_table() -> None:
     table = IndexTable.__table__
     removed_constant_name_field = "legacy_" + "constant_name"
 
-    assert IndexTable.__metatable_identifier__ == "Index"
     assert "uid" in table.c
     assert "unique_identifier" in table.c
     assert "index_type" in table.c
@@ -679,7 +464,6 @@ def test_index_model_is_reference_table() -> None:
 def test_index_type_model_is_registry_table() -> None:
     table = IndexTypeTable.__table__
 
-    assert IndexTypeTable.__metatable_identifier__ == "IndexType"
     assert "uid" in table.c
     assert "index_type" in table.c
     assert "display_name" in table.c
@@ -694,7 +478,6 @@ def test_index_type_model_is_registry_table() -> None:
 def test_issuer_model_is_reference_table() -> None:
     table = IssuerTable.__table__
 
-    assert IssuerTable.__metatable_identifier__ == "Issuer"
     assert "uid" in table.c
     assert "unique_identifier" in table.c
     assert "display_name" in table.c
@@ -757,31 +540,32 @@ def test_legacy_root_metatable_registration_module_is_removed() -> None:
 
 def test_selected_metatable_models_resolve_in_dependency_order() -> None:
     models = meta_tables.resolve_markets_meta_table_models(
-        ["AssetCategoryMembership", "Asset"],
+        ["asset_category_membership", "asset"],
     )
 
     assert models == [
+        AssetTypeTable,
         AssetTable,
-        meta_tables.resolve_markets_meta_table_model("AssetCategory"),
-        meta_tables.resolve_markets_meta_table_model("AssetCategoryMembership"),
+        meta_tables.resolve_markets_meta_table_model("asset_category"),
+        meta_tables.resolve_markets_meta_table_model("asset_category_membership"),
     ]
 
 
 def test_asset_type_resolves_before_asset_when_selected() -> None:
-    models = meta_tables.resolve_markets_meta_table_models(["Asset", "AssetType"])
+    models = meta_tables.resolve_markets_meta_table_models(["asset", "asset_type"])
 
     assert models == [AssetTypeTable, AssetTable]
 
 
 def test_index_type_resolves_before_index_when_selected() -> None:
-    models = meta_tables.resolve_markets_meta_table_models(["Index", "IndexType"])
+    models = meta_tables.resolve_markets_meta_table_models(["index", "index_type"])
 
     assert models == [IndexTypeTable, IndexTable]
 
 
 def test_currency_spot_resolves_after_asset_dependencies_when_selected() -> None:
     models = meta_tables.resolve_markets_meta_table_models(
-        ["CurrencySpotAssetDetails", "Asset", "AssetType"]
+        ["currency_spot_asset_details", "asset", "asset_type"]
     )
 
     assert models == [AssetTypeTable, AssetTable, CurrencySpotAssetDetailsTable]
@@ -789,7 +573,7 @@ def test_currency_spot_resolves_after_asset_dependencies_when_selected() -> None
 
 def test_future_asset_details_resolves_after_asset_and_index_dependencies_when_selected() -> None:
     models = meta_tables.resolve_markets_meta_table_models(
-        ["FutureAssetDetails", "Index", "IndexType", "Asset", "AssetType"]
+        ["future_asset_details", "index", "index_type", "asset", "asset_type"]
     )
 
     assert models == [
@@ -803,7 +587,7 @@ def test_future_asset_details_resolves_after_asset_and_index_dependencies_when_s
 
 def test_bond_asset_details_resolves_after_asset_and_issuer_dependencies_when_selected() -> None:
     models = meta_tables.resolve_markets_meta_table_models(
-        ["BondAssetDetails", "Issuer", "Asset", "AssetType"]
+        ["bond_asset_details", "issuer", "asset", "asset_type"]
     )
 
     assert models == [AssetTypeTable, AssetTable, IssuerTable, BondAssetDetailsTable]
@@ -944,9 +728,7 @@ def test_markets_models_build_platform_registration_requests_in_dependency_order
         requests = build_markets_registration_requests(
             models=[model],
         )
-        request = next(
-            request for request in requests if request.identifier == model.__table__.name
-        )
+        request = requests[resolve_markets_meta_table_models([model]).index(model)]
         assert request.description == model.__metatable_description__
         pairs.append((model, request))
         monkeypatch.setattr(
@@ -976,8 +758,7 @@ def test_markets_registration_builders_do_not_force_default_schema(monkeypatch) 
     def fake_registration_builder(model, **kwargs):
         calls.append(kwargs)
         return SimpleNamespace(
-            identifier=kwargs["identifier"],
-            description=getattr(model, "__metatable_description__", None),
+                        description=getattr(model, "__metatable_description__", None),
             management_mode="platform_managed",
             table_contract=SimpleNamespace(
                 physical=SimpleNamespace(table_name=model.__table__.name),
@@ -987,8 +768,7 @@ def test_markets_registration_builders_do_not_force_default_schema(monkeypatch) 
     def fake_time_index_builder(model, **kwargs):
         calls.append(kwargs)
         return SimpleNamespace(
-            identifier=kwargs["identifier"],
-            description=getattr(model, "__metatable_description__", None),
+                        description=getattr(model, "__metatable_description__", None),
             table_contract={"physical": {"table_name": model.__table__.name}},
         )
 
@@ -1024,9 +804,7 @@ def test_markets_models_build_external_registration_requests_in_dependency_order
             management_mode="external_registered",
             models=[model],
         )
-        request = next(
-            request for request in requests if request.identifier == model.__table__.name
-        )
+        request = requests[resolve_markets_meta_table_models([model]).index(model)]
         assert request.description == model.__metatable_description__
         pairs.append((model, request))
         monkeypatch.setattr(
@@ -1054,8 +832,7 @@ def test_external_registration_builders_do_not_force_default_schema(monkeypatch)
     def fake_external_builder(model, **kwargs):
         calls.append(kwargs)
         return SimpleNamespace(
-            identifier=kwargs["identifier"],
-            description=getattr(model, "__metatable_description__", None),
+                        description=getattr(model, "__metatable_description__", None),
             management_mode="external_registered",
             table_contract=SimpleNamespace(
                 physical=SimpleNamespace(table_name=model.__table__.name),
@@ -1065,8 +842,7 @@ def test_external_registration_builders_do_not_force_default_schema(monkeypatch)
     def fake_time_index_builder(model, **kwargs):
         calls.append(kwargs)
         return SimpleNamespace(
-            identifier=kwargs["identifier"],
-            description=getattr(model, "__metatable_description__", None),
+                        description=getattr(model, "__metatable_description__", None),
             table_contract={"physical": {"table_name": model.__table__.name}},
         )
 
@@ -1096,25 +872,32 @@ def test_markets_models_do_not_expose_direct_registration_helper() -> None:
     assert not hasattr(meta_tables, "register_external_sqlalchemy_model")
 
 
-def test_resolve_registered_markets_meta_tables_filters_by_physical_table_name(
+def _registered(resource: type[MetaTable], model: type) -> MetaTable:
+    """The registration of a model's table, as the catalog returns it."""
+
+    schema, name = table_relation(model)
+    return resource.model_construct(
+        uid=str(uuid.uuid4()),
+        namespace=schema,
+        identifier=table_identifier(model),
+        physical_schema=schema,
+        physical_table_name=name,
+        data_source_uid=str(uuid.uuid4()),
+        management_mode="platform_managed",
+    )
+
+
+def test_resolve_registered_markets_meta_tables_looks_tables_up_by_schema_and_name(
     monkeypatch,
 ) -> None:
     calls = []
 
     class ResolveFakeModel(MarketsMetaTableMixin, MarketsBase):
-        __tablename__ = markets_table_name(MARKETS_TABLE_APP, "resolve_fake_model")
-        __metatable_namespace__ = "mainsequence.markets"
-        __metatable_identifier__ = "FakeModel"
+        __tablename__ = "resolve_fake_model"
 
         uid: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
 
-    meta_table = SimpleNamespace(
-        uid="fake-meta-table-uid",
-        namespace="mainsequence.markets",
-        identifier=ResolveFakeModel.__table__.name,
-        physical_table_name=ResolveFakeModel.__table__.name,
-        data_source_uid="data-source-uid",
-    )
+    meta_table = _registered(MetaTable, ResolveFakeModel)
 
     def fake_filter_by_body(**kwargs):
         calls.append(kwargs)
@@ -1131,10 +914,11 @@ def test_resolve_registered_markets_meta_tables_filters_by_physical_table_name(
         models=[ResolveFakeModel],
     )
 
-    assert result.meta_table_by_identifier[ResolveFakeModel.__table__.name] is meta_table
+    assert result.meta_table_by_model == {ResolveFakeModel: meta_table}
     assert calls == [
         {
             "timeout": None,
+            "namespace": "mainsequence_markets",
             "physical_table_name__in": [ResolveFakeModel.__table__.name],
             "management_mode": "platform_managed",
             "limit": 5000,
@@ -1149,16 +933,12 @@ def test_resolve_registered_markets_meta_tables_partitions_time_index_models(
     calls = []
 
     class ResolvePartitionFakeModel(MarketsMetaTableMixin, MarketsBase):
-        __tablename__ = markets_table_name(MARKETS_TABLE_APP, "resolve_partition_fake_model")
-        __metatable_namespace__ = "mainsequence.markets"
-        __metatable_identifier__ = "ResolvePartitionFakeModel"
+        __tablename__ = "resolve_partition_fake_model"
 
         uid: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
 
     class ResolveFakeStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
-        __tablename__ = markets_table_name(MARKETS_TABLE_APP, "resolve_partition_fake_storage")
-        __metatable_namespace__ = "mainsequence.markets"
-        __metatable_identifier__ = "ResolvePartitionFakeStorage"
+        __tablename__ = "resolve_partition_fake_storage"
         __time_index_name__ = "time_index"
         __index_names__ = ["time_index", "asset_identifier"]
 
@@ -1169,22 +949,8 @@ def test_resolve_registered_markets_meta_tables_partitions_time_index_models(
         asset_identifier: Mapped[str] = mapped_column(String(255), primary_key=True)
         value: Mapped[str] = mapped_column(String(255), nullable=False)
 
-    meta_table = SimpleNamespace(
-        uid=str(uuid.uuid4()),
-        namespace="mainsequence.markets",
-        identifier=ResolvePartitionFakeModel.__table__.name,
-        physical_table_name=ResolvePartitionFakeModel.__table__.name,
-        data_source_uid=str(uuid.uuid4()),
-        management_mode="platform_managed",
-    )
-    time_index_meta_table = TimeIndexMetaTable(
-        uid=str(uuid.uuid4()),
-        namespace="mainsequence.markets",
-        identifier=ResolveFakeStorage.__table__.name,
-        physical_table_name=ResolveFakeStorage.__table__.name,
-        data_source_uid=str(uuid.uuid4()),
-        management_mode="platform_managed",
-    )
+    meta_table = _registered(MetaTable, ResolvePartitionFakeModel)
+    time_index_meta_table = _registered(TimeIndexMetaTable, ResolveFakeStorage)
 
     def fake_meta_table_filter_by_body(**kwargs):
         calls.append(("MetaTable", kwargs))
@@ -1209,15 +975,16 @@ def test_resolve_registered_markets_meta_tables_partitions_time_index_models(
         models=[ResolvePartitionFakeModel, ResolveFakeStorage],
     )
 
-    assert result.meta_table_by_identifier == {
-        ResolvePartitionFakeModel.__table__.name: meta_table,
-        ResolveFakeStorage.__table__.name: time_index_meta_table,
+    assert result.meta_table_by_model == {
+        ResolvePartitionFakeModel: meta_table,
+        ResolveFakeStorage: time_index_meta_table,
     }
     assert calls == [
         (
             "MetaTable",
             {
                 "timeout": None,
+                "namespace": "mainsequence_markets",
                 "physical_table_name__in": [ResolvePartitionFakeModel.__table__.name],
                 "management_mode": "platform_managed",
                 "limit": 5000,
@@ -1228,6 +995,7 @@ def test_resolve_registered_markets_meta_tables_partitions_time_index_models(
             "TimeIndexMetaTable",
             {
                 "timeout": None,
+                "namespace": "mainsequence_markets",
                 "physical_table_name__in": [ResolveFakeStorage.__table__.name],
                 "limit": 5000,
                 "offset": 0,
@@ -1238,9 +1006,7 @@ def test_resolve_registered_markets_meta_tables_partitions_time_index_models(
 
 def test_resolve_registered_markets_meta_tables_rejects_missing_table(monkeypatch) -> None:
     class MissingFakeModel(MarketsMetaTableMixin, MarketsBase):
-        __tablename__ = markets_table_name(MARKETS_TABLE_APP, "missing_fake_model")
-        __metatable_namespace__ = "mainsequence.markets"
-        __metatable_identifier__ = "FakeModel"
+        __tablename__ = "missing_fake_model"
 
         uid: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
 

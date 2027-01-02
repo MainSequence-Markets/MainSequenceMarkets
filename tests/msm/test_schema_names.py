@@ -3,26 +3,9 @@ from __future__ import annotations
 from metatables import (
     POSTGRES_IDENTIFIER_MAX_LENGTH,
     bounded_identifier,
-    parse_schema_table_name,
     schema_foreign_key_name,
     schema_index_name,
-    schema_table_name,
 )
-
-
-def test_parse_schema_table_name_preserves_app_concept_and_suffix() -> None:
-    table_name = schema_table_name(
-        "sample_app",
-        "Account",
-        suffix="mainsequence.examples",
-    )
-
-    parsed = parse_schema_table_name(table_name)
-
-    assert table_name == "sample_app__account__mainsequence_examples"
-    assert parsed.app == "sample_app"
-    assert parsed.concept == "account"
-    assert parsed.suffix == "mainsequence_examples"
 
 
 def test_bounded_identifier_preserves_table_name_separator_when_possible() -> None:

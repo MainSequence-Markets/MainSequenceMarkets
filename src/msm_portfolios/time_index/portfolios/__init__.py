@@ -63,7 +63,7 @@ class PortfolioValues(PublishedSeriesNode):
 
         ``rebalance_output_table`` and ``event_ledger_output_table`` bind the internally
         built ``PortfolioRebalance`` and ``PortfolioEngine`` to the application's own
-        ``PortfolioRebalanceStateTS`` and ``PortfolioEventLedgerTS`` instances; both are
+        ``portfolio_rebalance_state`` and ``portfolio_event_ledger`` instances; both are
         private (ADR 0060, decision 7). The weights and values are published to Markets.
         """
         self._rebalance_output_table = rebalance_output_table
@@ -341,7 +341,7 @@ def normalize_portfolio_values_frame(
     *,
     unique_identifier: str,
 ) -> pd.DataFrame:
-    """Normalize projected values into canonical ``PortfoliosTS`` rows."""
+    """Normalize projected values into canonical ``portfolio_values`` rows."""
     required_columns = list(PortfolioValues._column_dtypes_map_for_storage())
     flat = _reset_frame_index(portfolio_values_frame)
     if flat.empty:

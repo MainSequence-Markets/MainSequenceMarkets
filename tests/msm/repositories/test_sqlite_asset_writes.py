@@ -34,18 +34,19 @@ from tests.support.sqlite_markets import (
     _insert,
     _refuse_identical_rewrites,
     _rows,
+    register_asset_types,
     serve_row_operations,
 )
 from tests.support.unanswered_calls import unanswered_transaction
 
 REFUSED = "REFUSED"
 TABLES = (
-    "ms_markets__asset",
-    "ms_markets__assettype",
-    "ms_markets__assetcalendar",
-    "ms_markets__futureassetdetails",
-    "ms_markets__currencyspotassetdetails",
-    "ms_markets__bondassetdetails",
+    "asset",
+    "asset_type",
+    "asset_calendar",
+    "future_asset_details",
+    "currency_spot_asset_details",
+    "bond_asset_details",
 )
 
 
@@ -53,17 +54,18 @@ TABLES = (
 def sqlite_markets_prepare():
     def prepare(engine) -> None:
         _refuse_identical_rewrites(engine)
+        register_asset_types(engine, "equity", "bond")
         with engine.begin() as connection:
             for event in ("INSERT", "UPDATE"):
                 connection.exec_driver_sql(
                     f"CREATE TRIGGER refuse_details_{event} BEFORE {event} "
-                    "ON ms_markets__futureassetdetails "
+                    "ON mainsequence_markets__future_asset_details "
                     f"WHEN NEW.contract_unit = '{REFUSED}' "
                     "BEGIN SELECT RAISE(ABORT, 'CHECK constraint failed: contract_unit'); END"
                 )
                 connection.exec_driver_sql(
-                    f"CREATE TRIGGER refuse_link_{event} BEFORE {event} ON ms_markets__assetcalendar "
-                    "WHEN (SELECT unique_identifier FROM ms_markets__asset WHERE uid = NEW.asset_uid) "
+                    f"CREATE TRIGGER refuse_link_{event} BEFORE {event} ON mainsequence_markets__asset_calendar "
+                    "WHEN (SELECT unique_identifier FROM mainsequence_markets__asset WHERE uid = NEW.asset_uid) "
                     f"LIKE '%{REFUSED}%' "
                     "BEGIN SELECT RAISE(ABORT, 'FOREIGN KEY constraint failed'); END"
                 )
@@ -80,7 +82,7 @@ def markets(sqlite_markets, monkeypatch):
     sqlite_markets.usd = Asset.get_or_create_currency("USD").uid
     index = _insert(
         sqlite_markets.engine,
-        "ms_markets__index",
+        "index",
         calculation_method="custom",
         value_format="decimal",
     )
@@ -153,7 +155,7 @@ BULK_CALLS = [
 
 
 def stored(markets) -> dict[str, list[dict]]:
-    return {table: _rows(markets.engine, f"SELECT * FROM {table} ORDER BY 1") for table in TABLES}
+    return {table: _rows(markets.engine, f"SELECT * FROM mainsequence_markets__{table} ORDER BY 1") for table in TABLES}
 
 
 def calendars(markets, prefix: str = "") -> dict[str, str]:
@@ -164,8 +166,8 @@ def calendars(markets, prefix: str = "") -> dict[str, str]:
         for row in _rows(
             markets.engine,
             "SELECT a.unique_identifier AS asset, c.unique_identifier AS calendar "
-            "FROM ms_markets__asset a LEFT JOIN ms_markets__assetcalendar l ON l.asset_uid = a.uid "
-            "LEFT JOIN ms_markets__calendar c ON c.uid = l.calendar_uid "
+            "FROM mainsequence_markets__asset a LEFT JOIN mainsequence_markets__asset_calendar l ON l.asset_uid = a.uid "
+            "LEFT JOIN mainsequence_markets__calendar c ON c.uid = l.calendar_uid "
             "WHERE a.unique_identifier LIKE :prefix ORDER BY 1",
             prefix=f"{prefix}%",
         )
@@ -349,7 +351,7 @@ def test_a_list_of_several_statements_writes_every_valid_item(markets, monkeypat
         "F20": "CHECK constraint failed: contract_unit",
     }
     assert calendars(markets, "F") == dict.fromkeys(valid, "NYSE")
-    assert _count(markets.engine, "ms_markets__futureassetdetails") == len(valid)
+    assert _count(markets.engine, "future_asset_details") == len(valid)
 
 
 def test_repeating_a_call_completes_it_under_the_same_uids(markets) -> None:
@@ -445,10 +447,10 @@ def test_text_that_is_not_a_uid_refuses_only_its_own_item(markets) -> None:
         ("value too long for type character varying(64)", True),
         ("numeric field overflow", True),
         ("PostgreSQL text fields cannot contain NUL (0x00) bytes", True),
-        ("UNIQUE constraint failed: ms_markets__asset.unique_identifier", True),
+        ("UNIQUE constraint failed: mainsequence_markets__asset.unique_identifier", True),
         ("no unique or exclusion constraint matching the ON CONFLICT specification", False),
         ("ON CONFLICT clause does not match any PRIMARY KEY or UNIQUE constraint", False),
-        ("permission denied for table ms_markets__asset", False),
+        ("permission denied for table mainsequence_markets__asset", False),
         ("deadlock detected", False),
     ],
 )
@@ -537,7 +539,7 @@ def test_an_error_that_refuses_no_item_raises(markets) -> None:
 
     with markets.engine.begin() as connection:
         connection.exec_driver_sql(
-            "CREATE TRIGGER broken BEFORE INSERT ON ms_markets__futureassetdetails "
+            "CREATE TRIGGER broken BEFORE INSERT ON mainsequence_markets__future_asset_details "
             "BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END"
         )
 

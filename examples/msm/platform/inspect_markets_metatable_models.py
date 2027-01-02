@@ -11,16 +11,15 @@ from msm.models import markets_sqlalchemy_models  # noqa: E402
 
 
 def describe_markets_metatable_models() -> list[dict[str, str]]:
-    """Return the platform-managed table names of the markets models."""
+    """Return the concept and the table of each Markets model."""
 
     rows: list[dict[str, str]] = []
     for model in markets_sqlalchemy_models():
         rows.append(
             {
                 "model": model.__name__,
-                "identifier": model.metatable_identifier(),
-                "schema": str(model.__table__.schema),
-                "table_name": model.__table__.name,
+                "concept": model.__metatable_concept_name__,
+                "table": model.__table__.fullname,
             }
         )
     return rows
@@ -29,7 +28,7 @@ def describe_markets_metatable_models() -> list[dict[str, str]]:
 def main() -> None:
     for row in describe_markets_metatable_models():
         print(
-            "{model}: {schema}.{table_name} ({identifier})".format(
+            "{model}: {table} ({concept})".format(
                 **row,
             )
         )

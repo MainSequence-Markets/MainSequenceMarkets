@@ -610,15 +610,12 @@ table:
 
 1. Define the SQLAlchemy model under `msm.models` with
    `MarketsMetaTableMixin` and `MarketsBase`.
-2. Set `__metatable_identifier__` to the stable table identity.
-3. Put schema, table info, indexes, and constraints in `__table_args__`.
-4. Do not set `__tablename__`; the markets mixin assigns the physical table
-   name from the storage app segment and logical identity. Built-in tables use
-   `ms_markets`, producing `ms_markets__<lowercase-identity>`. Project-local
-   extension tables may set `__markets_storage_app__`, for example
-   `my_provider`, to produce project-owned names such as
-   `my_provider__provideraccountdetails`. The names are the same in every
-   database.
+2. Set `__tablename__` to the concept in full words, without `markets`. The mixin puts
+   the table in the `mainsequence_markets` schema, in every database.
+3. Say what one row is: `__metatable_concept_name__`, a `__metatable_description__` that
+   starts with "One row per", and two to six `__metatable_labels__`.
+4. Put indexes and constraints in `__table_args__`, and a `ForeignKey` on each column that
+   holds another table's key, with a description that says what the relationship means.
 5. Add the model to `markets_sqlalchemy_models()` in foreign-key dependency
    order.
 6. Generate or update a normal Alembic revision in
@@ -627,8 +624,7 @@ table:
    `msm.start_engine(...)` for runtime attachment. Do not call model
    `.register()` methods or local registration helpers from application code.
 
-`msm.start_engine(...)` resolves selected tables by backend identifier using
-`model.__table__.name`; it does not import, register, or migrate missing
+`msm.start_engine(...)` resolves selected tables by namespace and table name; it does not import, register, or migrate missing
 tables.
 
 Examples that write select the [local runtime](../concepts.md#namespaces-and-sandboxes)
@@ -638,7 +634,7 @@ on first use. Different startup arguments are rejected for the
 already-initialized process.
 
 Pass `models=[...]` to explicit preflight when a workflow only needs a subset of
-tables, for example `msm.start_engine(models=["Asset"])`. Normal examples and
+tables, for example `msm.start_engine(models=["asset"])`. Normal examples and
 application code should use typed row classes such as
 `msm.api.assets.Asset.upsert(...)`. Use `runtime.table(...)` and
 `runtime.context` only for lower-level repository or service internals.
@@ -652,15 +648,13 @@ inspection example that prints the table names. See
 Use this workflow when an application owns a custom markets table that should be
 migrated and registered with the same path as built-in tables:
 
-1. Define an abstract project-local mixin with the project's default
-   `__metatable_namespace__` and, when needed, a project-owned
-   `__markets_storage_app__`.
+1. Define an abstract project-local mixin with the project's `__metatable_namespace__`,
+   which is the schema its tables are in.
 2. Define the SQLAlchemy model with that mixin on the project's own declarative
    base, whose `MetaData` uses `metatables.sqlalchemy_naming_convention()`. Never
    use `MarketsBase`: it is for built-in models.
-3. Give it one stable `__markets_base_identifier__`; ms-markets combines this
-   base identifier with the mixin namespace to produce the globally unique
-   MetaTable identifier.
+3. Give it a `__tablename__` without the project's name, and its own concept name,
+   description and labels.
 4. Declare relationships with normal SQLAlchemy `ForeignKey(...)` targets. A key
    to Markets passes the column object, as in
    `ForeignKey(AssetTable.__table__.c.uid)`.

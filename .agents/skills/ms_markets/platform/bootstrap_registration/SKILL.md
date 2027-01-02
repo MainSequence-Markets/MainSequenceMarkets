@@ -19,7 +19,7 @@ An application that uses the Markets registries attaches none of them: it select
 the remote backend and its row calls go through the Markets API
 (`.agents/skills/ms_markets/start_here/SKILL.md`). It attaches only its own tables.
 Code that owns Markets tables (the Markets deployment, its Jobs, a workload whose
-branch holds a role on `mainsequence.markets`, and examples on a local runtime)
+branch holds a role on `mainsequence_markets`, and examples on a local runtime)
 attaches to an already-finalized schema through the runtime boundary:
 
 ```python
@@ -36,8 +36,8 @@ APIs. They may depend on an active runtime, but user-facing workflows should not
 ask those row classes to own schema bootstrap.
 
 `msm.start_engine(...)` attaches runtime state by resolving already-registered
-backend `MetaTable` and `TimeIndexMetaTable` resources by each model's
-SQLAlchemy table name. It must not apply migrations, register MetaTables,
+backend `MetaTable` and `TimeIndexMetaTable` resources by each model's namespace
+and table name. It must not apply migrations, register MetaTables,
 create schemas, or repair schema drift.
 
 ## This Skill Owns
@@ -108,11 +108,15 @@ AssetType.upsert(asset_type="equity", display_name="Equity")
 Asset.upsert(unique_identifier="AAPL", asset_type="equity")
 ```
 
+Register a type before the assets that have it: `Asset.asset_type` is a key into
+`asset_type`, and `Index.index_type` one into `index_type`.
+
 Use a narrow `models=[...]` list for small workflows. Prefer SQLAlchemy table or storage classes in project code; they remove ambiguity between row APIs and backend models. Include parent tables
 before child behavior by selecting all required logical models; the startup
 resolver keeps library dependency order.
 
-For `models=[...]`, pass backend SQLAlchemy table/storage classes, not typed row API classes.
+For `models=[...]`, pass backend SQLAlchemy table/storage classes, or a built-in
+table's name such as `"asset"`, not typed row API classes.
 
 ```python
 from msm.api.assets import Asset, AssetType, OpenFigiDetails
@@ -148,24 +152,19 @@ create a project-local UID map, secondary registry, alternate table-name
 resolver, direct runtime registration flow, or row-class schema bootstrap.
 
 Project-local extension models should define an abstract project mixin with a
-project-owned `__metatable_namespace__` and, when needed, a project-owned
-`__markets_storage_app__`. Concrete extension models should declare
-`__markets_base_identifier__` as the bare concept name. ms-markets combines the
-mixin namespace and base identifier into the globally unique MetaTable
-identifier. This does not affect row API selection and does not remove the need
-for MetaTables migration/provider registration before runtime startup.
+project-owned `__metatable_namespace__`, which is the schema the tables are in.
+Concrete extension models declare `__tablename__`, the concept in full words
+without the project's name, and what one row is: `__metatable_concept_name__`,
+`__metatable_description__` and `__metatable_labels__`. This does not affect row API
+selection and does not remove the need for MetaTables migration/provider registration
+before runtime startup.
 
 The project mixin namespace is final, and Markets' own namespace is always
-`mainsequence.markets`: neither the environment nor a runtime argument changes
+`mainsequence_markets`: neither the environment nor a runtime argument changes
 either. A sandbox is a separate database, such as MetaTables' local SQLite
 runtime, with the same names. Select it with `metatables.configure_local_client()`
 before importing client models, and check `local_mode` and the `sqlite` dialect
 with `metatables.get_runtime_status()` before the first write.
-
-Built-in ms-markets tables and storage classes use their built-in definitions as-is.
-Downstream projects must not set or override `__markets_storage_app__` on built-in
-ms-markets models. Set it only on project-local models before migration and
-registration.
 
 Project-local extension models are declared on the project's own declarative
 base, never on `MarketsBase`, which is for built-in models. The project's
@@ -190,39 +189,39 @@ class Base(DeclarativeBase):
 
 class MyProjectMarketsMetaTableMixin(MarketsMetaTableMixin):
     __abstract__ = True
-    __metatable_namespace__ = "com.my_company.markets"
-    __markets_storage_app__ = "my_project_markets"
+    __metatable_namespace__ = "my_project"
 
 
 class MyAssetDetailsTable(MyProjectMarketsMetaTableMixin, Base):
-    __markets_base_identifier__ = "MyAssetDetails"
+    __tablename__ = "asset_details"  # my_project.asset_details
+    __metatable_concept_name__ = "Project Asset Detail"
     __metatable_description__ = (
-        "Project-local asset details keyed one-to-one by AssetTable.uid."
+        "One row per asset the project classifies. The project's own facts about a "
+        "Markets asset."
     )
+    __metatable_labels__ = ["assets", "classification"]
 
     asset_uid: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey(AssetTable.__table__.c.uid, ondelete="CASCADE"),
         primary_key=True,
-        info={"description": "Canonical AssetTable uid for this detail row."},
+        info={"label": "Asset", "description": "The asset these details describe."},
     )
 ```
 
-Already-qualified `__metatable_identifier__` values remain accepted for existing
-models. Prefer `__markets_base_identifier__` for new project-local models so the
-project namespace is explicit.
-
-Set `__metatable_namespace__` and `__markets_storage_app__` before SQLAlchemy
-maps the table. Changing either after migration finalization points the model at
-a different logical or physical table and requires the normal MetaTables migration and
-registration path.
+Set `__metatable_namespace__` and `__tablename__` before SQLAlchemy maps the table.
+Changing either after migration finalization points the model at a different table and
+requires the normal MetaTables migration and registration path.
 
 When adding a new built-in markets MetaTable model:
 
 1. Define the SQLAlchemy model with `MarketsMetaTableMixin` and `MarketsBase`.
-2. Add a meaningful `__metatable_description__`.
+2. Write its `__tablename__` in full words without `markets`, its
+   `__metatable_concept_name__`, a `__metatable_description__` that starts with "One row
+   per", and two to six `__metatable_labels__`.
 3. Declare platform-managed foreign keys with normal SQLAlchemy
-   `ForeignKey(f"{TargetModel.__table__.fullname}.column", ...)`.
+   `ForeignKey(f"{TargetModel.__table__.fullname}.column", ...)`, and say in the
+   column's description what the relationship means.
 4. Export the model from its package.
 5. Add it to `markets_sqlalchemy_models()` in dependency order.
 6. Add or update row APIs only after the storage model is in the graph.
@@ -299,7 +298,7 @@ When reviewing or implementing extension support, verify:
 - SQLAlchemy `ForeignKey(...)` targets are expanded transitively, so a custom
   asset detail table pulls in `AssetTable` before runtime attachment, and a table
   keyed to another table of the same project base pulls that table in.
-- Duplicate logical identifiers fail before runtime attachment.
+- Two models of the same table fail before runtime attachment.
 - Backend MetaTable resources are finalized before runtime and runtime binding
   uses the same direct lookup path used by built-ins.
 - Custom row API classes remain row-operation wrappers; startup still goes

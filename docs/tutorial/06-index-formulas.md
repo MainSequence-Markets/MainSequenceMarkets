@@ -13,12 +13,12 @@ import msm
 
 msm.start_engine(
     models=[
-        "Asset",
-        "IndexType",
-        "Index",
-        "IndexDatasetAvailability",
-        "IndexFormulaDefinition",
-        "IndexFormulaInput",
+        "asset",
+        "index_type",
+        "index",
+        "index_dataset_availability",
+        "index_formula_definition",
+        "index_formula_input",
     ]
 )
 ```
@@ -28,8 +28,9 @@ msm.start_engine(
 Custom means code supplies the observations.
 
 ```python
-from msm.api import Index
+from msm.api import Index, IndexType
 
+IndexType.upsert(index_type="interest_rate", display_name="Interest Rate")
 tiie = Index.upsert(
     unique_identifier="MXN-TIIE-28D",
     index_type="interest_rate",

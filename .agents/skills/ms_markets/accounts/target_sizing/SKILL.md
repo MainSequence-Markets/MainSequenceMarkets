@@ -165,8 +165,7 @@ def size_fund(fund_notional: float, legs: list[dict]) -> list[dict]:
 
 ## Upgrading A Project To 3.7
 
-1. Keep each account's exposure: revision 0024 deleted targets on deployments that ran 3.6,
-   and revision 0025 deletes any portfolio target written in units.
+1. Keep each account's exposure, never its portfolio targets in units.
 2. Write the sizing step.
 3. Write targets as exposure rows.
 4. Pass `sized_targets` to the plan and allocate calls.

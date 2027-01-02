@@ -89,7 +89,7 @@ import msm
 
 from msm.api.assets import Asset, AssetCategory, AssetType
 
-msm.start_engine(models=["AssetType", "Asset", "AssetCategory"])
+msm.start_engine(models=["asset_type", "asset", "asset_category"])
 
 AssetType.upsert(asset_type="crypto", display_name="Crypto")
 
@@ -115,11 +115,11 @@ import msm
 
 runtime = msm.start_engine()
 context = runtime.context
-asset_table = runtime.table("Asset")
+asset_table = runtime.table("asset")
 ```
 
 That startup preflight resolves already-registered backend `MetaTable` and
-`TimeIndexMetaTable` resources by each selected model's SQLAlchemy table name.
+`TimeIndexMetaTable` resources by each selected model's namespace and table name.
 Missing backend tables fail startup and should be fixed through the
 MetaTables migration upgrade flow.
 

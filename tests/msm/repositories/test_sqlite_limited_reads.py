@@ -112,7 +112,7 @@ def test_a_table_that_changes_between_two_answers(assets, monkeypatch, changes) 
             deleted.append(NAMES[len(deleted)])
             with assets.engine.begin() as connection:
                 connection.exec_driver_sql(
-                    "DELETE FROM ms_markets__asset WHERE unique_identifier = ?", (deleted[-1],)
+                    "DELETE FROM mainsequence_markets__asset WHERE unique_identifier = ?", (deleted[-1],)
                 )
         return answer
 
@@ -207,7 +207,7 @@ def test_a_formula_cycle_is_found_among_more_than_one_answer_of_formulas(markets
 def test_futures_over_one_answer_of_eight_mebibytes(markets) -> None:
     usd = Asset.get_or_create_currency("USD").uid
     index = _insert(
-        markets.engine, "ms_markets__index", calculation_method="custom", value_format="decimal"
+        markets.engine, "index", calculation_method="custom", value_format="decimal"
     )["uid"]
     answer = Future.upsert_many(
         [

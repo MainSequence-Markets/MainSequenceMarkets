@@ -17,11 +17,12 @@ from mainsequence.logconf import logger as _mainsequence_logger
 from sqlalchemy import Table
 
 from msm.base import (
+    MARKETS_NAMESPACE,
     MarketsBase,
     MarketsMetaTableMixin,
     MarketsTimeIndexMetaTableMixin,
-    markets_meta_table_identifier as _markets_meta_table_identifier,
-    markets_table_storage_name,
+    table_identifier,
+    table_relation,
 )
 from msm.models import markets_sqlalchemy_models
 
@@ -35,36 +36,29 @@ logger = _mainsequence_logger.bind(sub_application="markets", component="meta_ta
 class MarketsMetaTableRegistrationResult:
     meta_tables: list[MetaTable]
     models: list[type[MarketsBase]]
-    meta_table_by_identifier: dict[str, MetaTable]
+    meta_table_by_model: dict[type[MarketsBase], MetaTable]
 
 
 def markets_meta_table_models() -> list[type[MarketsBase]]:
     return list(markets_sqlalchemy_models())
 
 
-def markets_meta_table_identifier(model: type[MarketsBase]) -> str:
-    return _markets_meta_table_identifier(model)
+def find_model(name: str, models: Sequence[type[MarketsBase]]) -> type[MarketsBase] | None:
+    """The model with a table name (``asset``) or class name (``AssetTable``), if any."""
+
+    return next((model for model in models if name in (model.__table__.name, model.__name__)), None)
 
 
 def resolve_markets_meta_table_model(model: MarketsModelSelector) -> type[MarketsBase]:
-    """Resolve a markets MetaTable model class by class, row API, or selector."""
+    """Resolve a markets MetaTable model by class, row API, table name or class name."""
 
     if isinstance(model, type):
         return _normalize_markets_meta_table_model_class(model)
 
-    model_key = str(model)
-    for candidate in markets_meta_table_models():
-        identifier = candidate.__metatable_identifier__
-        keys = {
-            candidate.__name__,
-            identifier,
-            identifier.rsplit(".", 1)[-1],
-            markets_meta_table_identifier(candidate),
-            candidate.__table__.name,
-        }
-        if model_key in keys:
-            return candidate
-    raise ValueError(f"Unknown markets MetaTable model {model_key!r}.")
+    found = find_model(str(model), markets_meta_table_models())
+    if found is None:
+        raise ValueError(f"Unknown markets MetaTable model {str(model)!r}.")
+    return found
 
 
 def resolve_markets_meta_table_models(
@@ -137,7 +131,7 @@ def _dependency_ordered_markets_meta_table_models(
         collect(model)
 
     resolved_models = list(discovery_order)
-    _validate_unique_markets_meta_table_identifiers(resolved_models)
+    _validate_unique_tables(resolved_models)
 
     # A key into the model's own table (an order naming the order it replaces) orders
     # nothing.
@@ -186,7 +180,7 @@ def _dependency_ordered_markets_meta_table_models(
 def _remote_backend_references_markets_targets() -> bool:
     """Whether this process reaches Markets tables through the API (ADR 0047).
 
-    Such a process holds no grant on ``mainsequence.markets``. Its own tables
+    Such a process holds no grant on ``mainsequence_markets``. Its own tables
     reference Markets registries by physical name and ``uid`` only, so a Markets
     table that is merely a foreign-key target of another namespace's table is not
     attached. A Markets model the caller requests explicitly still is.
@@ -198,18 +192,10 @@ def _remote_backend_references_markets_targets() -> bool:
 
 
 def _crosses_into_markets(model: type[MarketsBase], dependency: type[MarketsBase]) -> bool:
-    from msm.settings import markets_namespace
-
-    markets = markets_namespace()
-    return _table_namespace(dependency) in (None, markets) and _table_namespace(model) not in (
-        None,
-        markets,
+    return (
+        dependency.__table__.schema == MARKETS_NAMESPACE
+        and model.__table__.schema != MARKETS_NAMESPACE
     )
-
-
-def _table_namespace(model: type[MarketsBase]) -> str | None:
-    table = getattr(model, "__table__", None)
-    return (getattr(table, "info", None) or {}).get("namespace")
 
 
 def _model_order(models: Sequence[type[MarketsBase]]) -> dict[type[MarketsBase], int]:
@@ -219,17 +205,15 @@ def _model_order(models: Sequence[type[MarketsBase]]) -> dict[type[MarketsBase],
     return order
 
 
-def _validate_unique_markets_meta_table_identifiers(models: Sequence[type[MarketsBase]]) -> None:
-    models_by_identifier: dict[str, type[MarketsBase]] = {}
+def _validate_unique_tables(models: Sequence[type[MarketsBase]]) -> None:
+    models_by_table: dict[tuple[str, str], type[MarketsBase]] = {}
     for model in models:
-        identifier = markets_meta_table_identifier(model)
-        existing = models_by_identifier.get(identifier)
-        if existing is not None and existing is not model:
+        existing = models_by_table.setdefault(table_relation(model), model)
+        if existing is not model:
             raise ValueError(
-                "Duplicate markets MetaTable identifier "
-                f"{identifier!r} for {existing.__name__} and {model.__name__}."
+                f"{existing.__name__} and {model.__name__} both declare the table "
+                f"{model.__table__.fullname!r}."
             )
-        models_by_identifier[identifier] = model
 
 
 def _dependency_candidate_models(
@@ -299,7 +283,7 @@ def markets_foreign_key_target_identifiers(model: type[MarketsBase]) -> list[str
                 source=model,
                 candidate_models=candidate_models,
             )
-            targets.add(markets_table_storage_name(target_model))
+            targets.add(table_identifier(target_model))
     return sorted(targets)
 
 
@@ -371,7 +355,6 @@ def build_markets_registration_requests(
             requests.append(
                 registration_builder(
                     model,
-                    identifier=markets_table_storage_name(model),
                     **_platform_registration_kwargs(
                         model, base_kwargs=platform_kwargs, introspect=introspect
                     ),
@@ -383,7 +366,6 @@ def build_markets_registration_requests(
                 requests.append(
                     time_indexed_registration_request_from_sqlalchemy_model(
                         model,
-                        identifier=markets_table_storage_name(model),
                         **_platform_registration_kwargs(
                             model,
                             base_kwargs=platform_kwargs,
@@ -395,7 +377,6 @@ def build_markets_registration_requests(
             requests.append(
                 external_registered_registration_request_from_sqlalchemy_model(
                     model,
-                    identifier=markets_table_storage_name(model),
                     introspect=True if introspect is None else introspect,
                     **external_kwargs,
                 )
@@ -410,180 +391,100 @@ def resolve_registered_markets_meta_tables(
     *,
     data_source_uid: str | None = None,
     management_mode: MarketsManagementMode = "platform_managed",
-    namespace: str | None = None,
     timeout: int | float | tuple[float, float] | None = None,
     models: Sequence[MarketsModelSelector] | None = None,
 ) -> MarketsMetaTableRegistrationResult:
-    """Resolve already-registered markets MetaTables without creating schemas."""
+    """Resolve already-registered markets MetaTables without creating schemas.
+
+    Each table is looked up by its namespace and name, with one request per namespace for
+    the plain tables and one for the time-indexed ones.
+    """
 
     resolved_models = resolve_markets_meta_table_models(models)
-    table_names_by_model = {model: markets_table_storage_name(model) for model in resolved_models}
-    normal_models = [
-        model for model in resolved_models if not is_time_index_meta_table_model(model)
-    ]
-    time_index_models = [
-        model for model in resolved_models if is_time_index_meta_table_model(model)
-    ]
-    normal_table_names = list(dict.fromkeys(table_names_by_model[model] for model in normal_models))
-    time_index_table_names = list(
-        dict.fromkeys(table_names_by_model[model] for model in time_index_models)
-    )
-    normal_filters = _registered_meta_table_bulk_body_filter(
-        table_names=normal_table_names,
-        data_source_uid=data_source_uid,
-        management_mode=management_mode,
-        namespace=namespace,
-    )
-    time_index_filters = _registered_time_index_meta_table_bulk_body_filter(
-        table_names=time_index_table_names,
-        namespace=namespace,
-    )
+    filters: dict[str, Any] = {"management_mode": management_mode}
+    if management_mode == "external_registered" and data_source_uid:
+        filters["data_source__uid"] = data_source_uid
     logger.info(
         "Resolving registered markets MetaTable schemas",
         management_mode=management_mode,
-        namespace=normal_filters.get("namespace") or time_index_filters.get("namespace"),
-        meta_table_table_name_count=len(normal_table_names),
-        time_index_table_name_count=len(time_index_table_names),
         model_count=len(resolved_models),
         data_source_uid=data_source_uid,
     )
-    matches_by_table_name: dict[str, MetaTable] = {}
-    matches_by_table_name.update(
-        _unique_matches_by_physical_table_name(
-            resource_name="MetaTable",
-            matches=MetaTable.filter_by_body(timeout=timeout, **normal_filters)
-            if normal_table_names
-            else [],
-            requested_table_names=normal_table_names,
-            filters=normal_filters,
-        )
-    )
-    matches_by_table_name.update(
-        _unique_matches_by_physical_table_name(
-            resource_name="TimeIndexMetaTable",
-            matches=TimeIndexMetaTable.filter_by_body(timeout=timeout, **time_index_filters)
-            if time_index_table_names
-            else [],
-            requested_table_names=time_index_table_names,
-            filters=time_index_filters,
-        )
-    )
-    _raise_for_missing_registered_table_names(
-        table_names=[*normal_table_names, *time_index_table_names],
-        matches_by_table_name=matches_by_table_name,
-        normal_filters=normal_filters,
-        time_index_filters=time_index_filters,
-    )
+    registered = {
+        **_registered_tables(
+            MetaTable,
+            [model for model in resolved_models if not is_time_index_meta_table_model(model)],
+            filters=filters,
+            timeout=timeout,
+        ),
+        **_registered_tables(
+            TimeIndexMetaTable,
+            [model for model in resolved_models if is_time_index_meta_table_model(model)],
+            filters={},
+            timeout=timeout,
+        ),
+    }
+    missing = [
+        str(model.__table__.fullname)
+        for model in resolved_models
+        if table_relation(model) not in registered
+    ]
+    if missing:
+        raise LookupError(f"Could not resolve registered markets MetaTables for {missing!r}.")
 
-    meta_tables: list[MetaTable] = []
-    meta_table_by_identifier: dict[str, MetaTable] = {}
-    for model in resolved_models:
-        identifier = table_names_by_model[model]
-        meta_table = matches_by_table_name[identifier]
+    meta_table_by_model = {model: registered[table_relation(model)] for model in resolved_models}
+    for model, meta_table in meta_table_by_model.items():
         _bind_model_meta_table(model, meta_table)
-        meta_tables.append(meta_table)
-        meta_table_by_identifier[identifier] = meta_table
-
     logger.info(
         "Resolved registered markets MetaTable schemas",
         management_mode=management_mode,
-        namespace=namespace,
-        meta_table_count=len(meta_tables),
-        model_count=len(resolved_models),
+        meta_table_count=len(meta_table_by_model),
     )
 
     return MarketsMetaTableRegistrationResult(
-        meta_tables=meta_tables,
+        meta_tables=list(meta_table_by_model.values()),
         models=resolved_models,
-        meta_table_by_identifier=meta_table_by_identifier,
+        meta_table_by_model=meta_table_by_model,
     )
 
 
-def _registered_meta_table_bulk_body_filter(
+def _registered_tables(
+    resource: type[MetaTable],
+    models: Sequence[type[MarketsBase]],
     *,
-    table_names: Sequence[str],
-    data_source_uid: str | None,
-    management_mode: MarketsManagementMode,
-    namespace: str | None,
-) -> dict[str, Any]:
-    unique_table_names = sorted(dict.fromkeys(table_names))
-    base_filters: dict[str, Any] = {
-        "physical_table_name__in": unique_table_names,
-        "management_mode": management_mode,
-        "limit": max(5000, len(unique_table_names)),
-        "offset": 0,
-    }
-    if namespace:
-        base_filters["namespace"] = namespace
-    if management_mode == "external_registered" and data_source_uid:
-        base_filters["data_source__uid"] = data_source_uid
-
-    return _clean_filters(base_filters)
-
-
-def _registered_time_index_meta_table_bulk_body_filter(
-    *,
-    table_names: Sequence[str],
-    namespace: str | None,
-) -> dict[str, Any]:
-    unique_table_names = sorted(dict.fromkeys(table_names))
-    return _clean_filters(
-        {
-            "physical_table_name__in": unique_table_names,
-            "namespace": namespace,
-            "limit": max(5000, len(unique_table_names)),
-            "offset": 0,
-        }
-    )
-
-
-def _unique_matches_by_physical_table_name(
-    *,
-    resource_name: str,
-    matches: Sequence[MetaTable],
-    requested_table_names: Sequence[str],
     filters: Mapping[str, Any],
-) -> dict[str, MetaTable]:
-    requested = set(requested_table_names)
-    matches_by_table_name: dict[str, MetaTable] = {}
-    for meta_table in matches:
-        table_name = str(getattr(meta_table, "physical_table_name", None) or "")
-        if table_name not in requested:
-            raise LookupError(
-                f"Registered markets {resource_name} lookup returned unexpected "
-                f"physical_table_name {table_name!r} for filters {filters!r}."
-            )
-        if table_name in matches_by_table_name:
-            raise LookupError(
-                f"Multiple registered markets {resource_name} rows matched "
-                f"physical_table_name {table_name!r} with filters {filters!r}. "
-                "Pass a narrower runtime selection or repair duplicate platform "
-                "registrations."
-            )
-        matches_by_table_name[table_name] = meta_table
-    return matches_by_table_name
+    timeout: int | float | tuple[float, float] | None,
+) -> dict[tuple[str, str], MetaTable]:
+    """The registered tables of ``models``, by namespace and name."""
 
+    names_by_namespace: dict[str, set[str]] = {}
+    for model in models:
+        namespace, name = table_relation(model)
+        names_by_namespace.setdefault(namespace, set()).add(name)
 
-def _raise_for_missing_registered_table_names(
-    *,
-    table_names: Sequence[str],
-    matches_by_table_name: Mapping[str, MetaTable],
-    normal_filters: Mapping[str, Any],
-    time_index_filters: Mapping[str, Any],
-) -> None:
-    missing_table_names = [
-        table_name for table_name in table_names if table_name not in matches_by_table_name
-    ]
-    if missing_table_names:
-        raise LookupError(
-            "Could not resolve registered markets MetaTables for "
-            f"{missing_table_names!r}. MetaTable filters={normal_filters!r}; "
-            f"TimeIndexMetaTable filters={time_index_filters!r}."
-        )
-
-
-def _clean_filters(filters: Mapping[str, Any]) -> dict[str, Any]:
-    return {key: value for key, value in filters.items() if value not in (None, "")}
+    registered: dict[tuple[str, str], MetaTable] = {}
+    for namespace, names in names_by_namespace.items():
+        for meta_table in resource.filter_by_body(
+            timeout=timeout,
+            namespace=namespace,
+            physical_table_name__in=sorted(names),
+            limit=max(5000, len(names)),
+            offset=0,
+            **filters,
+        ):
+            relation = meta_table.relation
+            if relation[0] != namespace or relation[1] not in names:
+                raise LookupError(
+                    f"The lookup of {namespace!r} tables {sorted(names)!r} returned "
+                    f"{'.'.join(relation)!r}."
+                )
+            if relation in registered:
+                raise LookupError(
+                    f"{'.'.join(relation)!r} is registered more than once. Repair the "
+                    "duplicate platform registrations."
+                )
+            registered[relation] = meta_table
+    return registered
 
 
 def _target_meta_tables_from_bound_models(
@@ -692,8 +593,8 @@ __all__ = [
     "MarketsModelSelector",
     "MarketsMetaTableRegistrationResult",
     "build_markets_registration_requests",
+    "find_model",
     "markets_foreign_key_target_identifiers",
-    "markets_meta_table_identifier",
     "markets_meta_table_models",
     "resolve_registered_markets_meta_tables",
     "resolve_markets_meta_table_model",

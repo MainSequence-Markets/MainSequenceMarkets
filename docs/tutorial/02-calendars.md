@@ -28,7 +28,7 @@ import msm
 
 from msm.api.calendars import Calendar
 
-msm.start_engine(models=["Calendar", "CalendarSessionRule", "CalendarException"])
+msm.start_engine(models=["calendar", "calendar_session_rule", "calendar_exception"])
 
 calendar = Calendar.create_from_pandas_calendar(
     "24/7",

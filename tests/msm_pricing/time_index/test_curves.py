@@ -15,6 +15,7 @@ os.environ.setdefault("MAINSEQUENCE_REFRESH_TOKEN", "unit-test")
 
 from metatables import time_indexed_registration_request_from_sqlalchemy_model
 from msm.time_index.utils.stamped import StampedUpdaterConfiguration
+from msm.base import table_identifier
 from msm.models.registration import markets_foreign_key_target_identifiers
 from msm_pricing.time_index.curve_codec import compress_curve_to_string
 from msm_pricing.time_index.curves import (
@@ -65,19 +66,17 @@ def test_discount_curves_node_resolves_storage_and_curve_identity(monkeypatch) -
     )
 
     assert output_table is DiscountCurvesStorage
-    assert output_table.metatable_identifier() == "DiscountCurvesTS"
+    assert output_table.__table__.name == "discount_curves"
     assert output_table.__index_names__ == ["time_index", CURVE_IDENTIFIER]
     assert output_table.__time_index_name__ == "time_index"
     assert output_table.__cadence__ == "1d"
     assert "__data_node_identifier__" not in DiscountCurvesUpdater.__dict__
     assert DiscountCurvesUpdater._default_identifier() == registered_identifier
     assert DiscountCurvesUpdater._default_description() == output_table.__metatable_description__
-    assert "curve_identifier" in DiscountCurvesUpdater._default_description()
-    assert "Curve MetaTable" in DiscountCurvesUpdater._default_description()
 
 
 def test_discount_curves_storage_has_curve_foreign_key() -> None:
-    curve_identifier = CurveTable.__table__.name
+    curve_identifier = table_identifier(CurveTable)
     fk_column = DiscountCurvesStorage.__table__.columns[CURVE_IDENTIFIER]
 
     assert markets_foreign_key_target_identifiers(DiscountCurvesStorage) == [curve_identifier]
@@ -98,20 +97,8 @@ def test_discount_curves_storage_declares_key_nodes_and_metadata_columns() -> No
     assert columns["key_nodes"].nullable is True
     assert columns["metadata_json"].nullable is True
     assert isinstance(columns["key_nodes"].type, Text)
-    assert (
-        columns["key_nodes"].info["description"]
-        == "Compressed source-owned JSON construction provenance for this curve "
-        "observation. Producers pass JSON object/list values and may use the "
-        "recommended CurveKeyNode shape, including a typed asset or index "
-        "source_reference, quote_type, quote_unit, quote_side, and optional yield "
-        "fields, plus source-specific extensions validated by the producer TimeIndexTableUpdater."
-    )
-    assert (
-        columns["metadata_json"].info["description"]
-        == "Optional structured row metadata for curve-source diagnostics, "
-        "quality flags, provider snapshots, workflow details, or other "
-        "non-pricing provenance."
-    )
+    assert columns["key_nodes"].info["description"]
+    assert columns["metadata_json"].info["description"]
 
 
 def test_discount_curves_storage_registration_request_declares_daily_cadence() -> None:

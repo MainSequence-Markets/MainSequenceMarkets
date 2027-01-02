@@ -20,6 +20,7 @@ from msm_portfolios.time_index.prices.storage import (
     interpolated_prices_instance_key,
 )
 from tests.support.pinned_identities import DATA_SOURCE_UID, PRICES_TABLE_UID, _bound
+from tests.support.sqlite_markets import file_name
 
 MIGRATIONS = "examples.msm_portfolios.portfolio_equal_weights_migrations"
 
@@ -36,38 +37,30 @@ def _schema(connection) -> dict[str, str | None]:
 
 
 def test_static_runtime_models_exclude_configured_interpolation_storage() -> None:
-    assert "ExternalPricesStorage" in config.PORTFOLIO_EXAMPLE_RUNTIME_MODELS
-    assert "PortfolioCalendarEventsStorage" in config.PORTFOLIO_EXAMPLE_RUNTIME_MODELS
-    assert "PortfolioRebalanceStateStorage" in config.PORTFOLIO_EXAMPLE_RUNTIME_MODELS
+    assert "external_prices" in config.PORTFOLIO_EXAMPLE_RUNTIME_MODELS
+    assert "portfolio_calendar_events" in config.PORTFOLIO_EXAMPLE_RUNTIME_MODELS
+    assert "portfolio_rebalance_state" in config.PORTFOLIO_EXAMPLE_RUNTIME_MODELS
     assert all(isinstance(model, str) for model in config.PORTFOLIO_EXAMPLE_RUNTIME_MODELS)
-    assert "InterpolatedPricesStorage" not in config.PORTFOLIO_EXAMPLE_RUNTIME_MODELS
+    assert "interpolated_prices" not in config.PORTFOLIO_EXAMPLE_RUNTIME_MODELS
 
 
 def test_the_example_declares_its_tables_on_its_own_base() -> None:
     table = config.EqualWeightInterpolatedPrices
     signals = config.EqualWeightSignalWeights
     key = interpolated_prices_instance_key(
-        source_table_name=ExternalPricesStorage.__table__.name,
+        source_table=ExternalPricesStorage.__table__.fullname,
         source_cadence=ExternalPricesStorage.__cadence__,
         upsample_frequency_id=config.PRICE_UPSAMPLE_FREQUENCY_ID,
         intraday_bar_interpolation_rule=config.PRICE_INTERPOLATION_RULE,
     )
 
     assert list(config.ProviderBase.metadata.tables) == [
-        table.__table__.name,
-        signals.__table__.name,
+        table.__table__.fullname,
+        signals.__table__.fullname,
     ]
     assert not issubclass(table, MarketsBase) and not issubclass(signals, MarketsBase)
-    assert signals.__table__.name == f"{config.PROVIDER_STORAGE_APP}__signalweightsts__signals"
-    assert signals.__metatable_identifier__ == (
-        f"{config.PROVIDER_NAMESPACE}.SignalWeightsTS.signals"
-    )
-    assert table.__metatable_identifier__ == (
-        f"{config.PROVIDER_NAMESPACE}.InterpolatedPricesTS.{key}"
-    )
-    assert table.__table__.name.startswith(
-        f"{config.PROVIDER_STORAGE_APP}__interpolatedpricests__"
-    )
+    assert signals.__table__.fullname == "equal_weight_example.signal_weights__signals"
+    assert table.__table__.fullname == f"equal_weight_example.interpolated_prices__t_{key}"
     assert table.__cadence__ == config.PRICE_UPSAMPLE_FREQUENCY_ID
 
 
@@ -94,8 +87,8 @@ def test_the_committed_revisions_create_the_tables_in_each_catalog(
     provider, tmp_path, sqlite_revisions
 ) -> None:
     tables_created = {
-        config.EqualWeightInterpolatedPrices.__table__.name,
-        config.EqualWeightSignalWeights.__table__.name,
+        file_name(config.EqualWeightInterpolatedPrices),
+        file_name(config.EqualWeightSignalWeights),
     }
     for environment in ("development", "production"):
         engine = sqlite_revisions.engine(tmp_path / f"{environment}.sqlite", "head")
@@ -118,7 +111,10 @@ def test_the_committed_revisions_create_the_tables_in_each_catalog(
         engine.dispose()
 
         assert {name: after.get(name) for name in before} == before
-        assert tables - set(before) == {*tables_created, provider.version_table}
+        assert tables - set(before) == {
+            *tables_created,
+            f"{config.PROVIDER_NAMESPACE}__{provider.version_table}",
+        }
 
 
 def test_the_example_binds_interpolation_to_that_table() -> None:
@@ -126,6 +122,8 @@ def test_the_example_binds_interpolation_to_that_table() -> None:
         output_table=TimeIndexMetaTable.model_construct(
             uid="d0000000-0000-4000-8000-000000000002",
             data_source_uid=DATA_SOURCE_UID,
+            namespace=ExternalPricesStorage.__table__.schema,
+            physical_schema=ExternalPricesStorage.__table__.schema,
             physical_table_name=ExternalPricesStorage.__table__.name,
             time_indexed_profile=None,
             cadence=ExternalPricesStorage.__cadence__,

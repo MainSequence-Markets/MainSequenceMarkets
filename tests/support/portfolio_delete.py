@@ -13,6 +13,7 @@ import uuid
 import sqlalchemy as sa
 
 from msm.models import PortfolioTable
+from msm.base import MARKETS_NAMESPACE
 from msm_portfolios.time_index.portfolios.storage import PORTFOLIO_DATASET_TABLES
 from tests.support.sqlite_markets import WHEN, _asset, _insert, _portfolio, _rows
 
@@ -22,7 +23,7 @@ DATASETS = {table.key: table.table_name for table in PORTFOLIO_DATASET_TABLES}
 def _identifier(engine, portfolio: uuid.UUID) -> str:
     (row,) = _rows(
         engine,
-        "SELECT unique_identifier FROM ms_markets__portfolio WHERE uid = :uid",
+        "SELECT unique_identifier FROM mainsequence_markets__portfolio WHERE uid = :uid",
         uid=portfolio.hex,
     )
     return row["unique_identifier"]
@@ -32,8 +33,10 @@ def _dataset_row(engine, key: str, identifier: str, *, when: dt.datetime = WHEN)
     table_name = DATASETS[key]
     assets = {
         foreign_key["constrained_columns"][0]: "AAA"
-        for foreign_key in sa.inspect(engine).get_foreign_keys(table_name)
-        if foreign_key["referred_table"] == "ms_markets__asset"
+        for foreign_key in sa.inspect(engine).get_foreign_keys(
+            table_name, schema=MARKETS_NAMESPACE
+        )
+        if foreign_key["referred_table"] == "asset"
     }
     _insert(engine, table_name, time_index=when, portfolio_identifier=identifier, **assets)
 
@@ -50,7 +53,10 @@ def _dataset_rows(engine, identifier: str) -> dict[str, int]:
     with engine.connect() as connection:
         return {
             key: connection.execute(
-                sa.text(f"SELECT count(*) FROM {table_name} WHERE portfolio_identifier = :identifier"),
+                sa.text(
+                    f"SELECT count(*) FROM {MARKETS_NAMESPACE}__{table_name} "
+                    "WHERE portfolio_identifier = :identifier"
+                ),
                 {"identifier": identifier},
             ).scalar_one()
             for key, table_name in DATASETS.items()
@@ -59,7 +65,7 @@ def _dataset_rows(engine, identifier: str) -> dict[str, int]:
 
 def _exists(engine, portfolio: uuid.UUID) -> bool:
     return bool(
-        _rows(engine, "SELECT uid FROM ms_markets__portfolio WHERE uid = :uid", uid=portfolio.hex)
+        _rows(engine, "SELECT uid FROM mainsequence_markets__portfolio WHERE uid = :uid", uid=portfolio.hex)
     )
 
 
@@ -86,7 +92,7 @@ def portfolio_markets(sqlite_markets, monkeypatch):
 
 
 def series_index(table) -> str:
-    """The dataset's index that leads with ``portfolio_identifier`` (revisions 0026, 0031)."""
+    """The dataset's index that leads with ``portfolio_identifier``."""
 
     (name,) = [index.name for index in table.model.__table__.indexes if not index.unique]
     return name

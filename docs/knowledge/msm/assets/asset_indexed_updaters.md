@@ -30,7 +30,7 @@ market asset.
   (`run()`, `run_updaters`, a node Job run): a node that shares its table with others
   sees only its own assets' progress, and an asset the table does not hold yet starts at
   `offset_start`;
-- the default `hash_namespace` is `mainsequence.markets`;
+- the default `hash_namespace` is `mainsequence_markets`;
 - the registered storage class declares a foreign key from `asset_identifier` to
   `AssetTable.unique_identifier`.
 
@@ -134,10 +134,11 @@ a `calendar` key: an asset's trading calendar is its stored link (see
 which price bars the asset has. It is a one-to-one detail table of `Asset`.
 
 ```python
-from msm.api.assets import Asset, AssetCalendar
+from msm.api.assets import Asset, AssetCalendar, AssetType
 from msm.api.calendars import Calendar
 
 nyse = Calendar.create_from_pandas_calendar("NYSE")
+AssetType.upsert(asset_type="equity", display_name="Equity")
 asset = Asset.upsert(unique_identifier="asset_us_equity_acme", asset_type="equity")
 AssetCalendar.upsert(asset_uid=asset.uid, calendar_uid=nyse.uid)
 ```
@@ -237,11 +238,11 @@ SQLAlchemy `ForeignKey(...)` declaration on the storage class
 `_required_output_table()`.
 
 Project-local storage classes should inherit from an abstract project mixin that
-sets the project's default `__metatable_namespace__` and, when needed,
-`__markets_storage_app__`. Concrete storage classes declare
-`__markets_base_identifier__` as the bare storage concept. ms-markets combines
-the namespace and base identifier into the globally unique catalog/runtime
-identity. Set the mixin attributes before model import/mapping.
+sets the project's `__metatable_namespace__`, which is the schema its tables are in.
+Concrete storage classes declare `__tablename__`, the concept in full words without the
+project's name, and say what one row is with `__metatable_concept_name__`,
+`__metatable_description__` and `__metatable_labels__`. Namespace and table name
+together are the table's identity. Set them before SQLAlchemy maps the class.
 
 Project-local storage classes are declared on the project's own declarative
 base, never on `MarketsBase`, which is for built-in ms-markets models. The
@@ -270,34 +271,38 @@ class Base(DeclarativeBase):
 
 class MyProjectMarketsStorageMixin(MarketsTimeIndexMetaTableMixin):
     __abstract__ = True
-    __metatable_namespace__ = "com.my_project"
-    __markets_storage_app__ = "my_project_markets"
+    __metatable_namespace__ = "my_project"
 
 
 class ExampleAssetMetricStorage(MyProjectMarketsStorageMixin, Base):
-    __markets_base_identifier__ = "ExampleAssetMetricsTS"
+    __tablename__ = "asset_metrics"  # my_project.asset_metrics
+    __metatable_concept_name__ = "Project Asset Metric"
     __metatable_description__ = (
-        "Timestamped asset metric observations keyed by asset identifier "
-        "for market analytics and portfolio workflows."
+        "One row per asset and time. The metric the project computes for an asset, "
+        "written after each market close."
     )
+    __metatable_labels__ = ["assets", "analytics"]
     __time_index_name__ = "time_index"
     __index_names__ = ["time_index", "asset_identifier"]
 
     time_index: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        info={"label": "Time", "description": "UTC observation timestamp."},
+        info={"label": "Time", "description": "When the metric was observed."},
     )
     asset_identifier: Mapped[str] = mapped_column(
         String(255),
         ForeignKey(AssetTable.__table__.c.unique_identifier, ondelete="RESTRICT"),
         nullable=False,
-        info={"label": "Asset", "description": "AssetTable.unique_identifier value."},
+        info={"label": "Asset", "description": "The asset that was measured."},
     )
     metric_value: Mapped[float | None] = mapped_column(
         Float,
         nullable=True,
-        info={"label": "Metric Value", "description": "Example asset metric."},
+        info={
+            "label": "Metric value",
+            "description": "Observed value. Null when the source had none.",
+        },
     )
 
 
@@ -328,9 +333,9 @@ for a project table. Runtime startup can then attach it with
 `PlatformTimeIndexMetaTable.register(...)`, manually bind storage by UID, or
 reconstruct a generic `MetaTable` in application code.
 
-Use `__metatable_description__` for durable table discovery text. The description
-should explain the market intention, row grain, and downstream use of the
-asset-indexed dataset, not only list its columns.
+The concept name and the description are what people and agents find the table by. The
+description starts with "One row per", and then says what the values are, where they come
+from and when they are written. It does not list columns or name classes.
 
 ## AssetSnapshot
 
@@ -371,7 +376,7 @@ import msm
 
 from msm.api.assets import Asset, AssetType
 
-msm.start_engine(models=["AssetType", "Asset"])
+msm.start_engine(models=["asset_type", "asset"])
 
 AssetType.upsert(asset_type="crypto", display_name="Crypto")
 Asset.upsert(unique_identifier="example-asset-btc", asset_type="crypto")
@@ -383,7 +388,7 @@ table initialization:
 ```python
 import msm
 
-runtime = msm.start_engine(models=["Asset"])
+runtime = msm.start_engine(models=["asset"])
 ```
 
 ## Building And Running AssetSnapshot
@@ -458,14 +463,13 @@ model-specific packages at the `msm.time_index` root.
 
 ## Namespaces And Identifiers
 
-Markets updaters use the same namespace rule as markets MetaTables because
-their default identifiers derive from their storage classes. In the Markets
-namespace, logical identifiers stay bare, such as `Asset` and
-`AssetSnapshotsTS`; `AssetSnapshot._default_identifier()` derives the latter from
-`AssetSnapshotsStorage.metatable_identifier()`. A storage class in a project's
-namespace carries that namespace as its prefix, such as `my-provider.BarsTS`.
+A table's identity is its namespace and its name: `mainsequence_markets.asset`, or
+`my_provider.daily_bars` for a project's own. An updater takes its default identifier from
+its storage class: `AssetSnapshot._default_identifier()` is
+`mainsequence_markets__asset_snapshots`, the name MetaTables' catalog gives that table
+(`msm.base.table_identifier`).
 
-The default TimeIndexTableUpdater `hash_namespace` is `mainsequence.markets`.
+The default TimeIndexTableUpdater `hash_namespace` is `mainsequence_markets`.
 Pass an explicit `hash_namespace` only for isolated experiments, tests, or
 parallel runs that must not collide on a shared backend.
 

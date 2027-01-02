@@ -32,7 +32,7 @@ tables with MetaTables and Markets registries through the API.
 
 Under `remote`, `start_engine()` on a Markets row class attaches nothing.
 Remove `msm.start_engine(models=[...])` calls for Markets tables from such an
-application; it holds no grant on `mainsequence.markets`. When it attaches its
+application; it holds no grant on `mainsequence_markets`. When it attaches its
 own tables, a Markets table that is only a foreign-key target of one of them is
 referenced by physical name and not attached; a provider's own row classes
 should list only its own tables in `__required_tables__`.
@@ -431,7 +431,8 @@ fixings, pricing details, index values, orders, trades, account holdings, target
 positions, virtual-fund holdings ...) with a class statement
 on the contract's base and its own Alembic base, for example
 `class MyTrades(TradesInstance, MyBase)` with `__instance_key__`,
-`__metatable_namespace__` and `__markets_storage_app__` (`msm.storage_instances`).
+`__metatable_namespace__`, and the concept name and description of its own rows
+(`msm.storage_instances`).
 The class gets the core storage's columns, foreign keys and grain index; the
 provider's migration provider lists it, and the provider binds its updater with
 `output_table=`. Pricing

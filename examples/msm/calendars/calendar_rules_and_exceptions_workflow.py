@@ -35,7 +35,7 @@ def run_calendar_rules_and_exceptions_workflow() -> dict[str, Any]:
 
     print("0. Starting the markets engine with the calendar schema.")
     use_local_runtime()
-    msm.start_engine(models=["Calendar", "CalendarSessionRule", "CalendarException"])
+    msm.start_engine(models=["calendar", "calendar_session_rule", "calendar_exception"])
     print("   Markets engine ready.")
 
     from msm.api.calendars import (

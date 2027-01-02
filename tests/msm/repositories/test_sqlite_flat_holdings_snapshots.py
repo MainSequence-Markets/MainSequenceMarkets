@@ -90,7 +90,7 @@ def _write_rows(markets, account, holdings_set, when) -> None:
     (row,) = frame.to_dict("records")
     _insert(
         markets.engine,
-        "ms_markets__accountholdingsts",
+        "account_holdings",
         time_index=when,
         account_uid=account.hex,
         asset_identifier=row["asset_identifier"],
@@ -127,7 +127,7 @@ def test_open_flat_and_reopened_are_three_snapshots_every_read_sees(markets, mon
     assert _by_fund(markets, account) == (reopened["holdings_set_uid"], DAYS[2])
     # A close is stored as a set alone: it writes no zero-quantity row.
     assert _rows(
-        markets.engine, "SELECT quantity FROM ms_markets__accountholdingsts ORDER BY time_index"
+        markets.engine, "SELECT quantity FROM mainsequence_markets__account_holdings ORDER BY time_index"
     ) == [{"quantity": 5.0}, {"quantity": 2.0}]
     assert [
         holdings_set.is_flat for holdings_set in AccountHoldingsSet.filter(order_by="time_index")
@@ -219,7 +219,7 @@ def test_an_overwrite_sets_is_flat_to_what_it_writes_and_keeps_the_set(markets) 
         "holdings": [],
     }
     assert _get_many(account, order="asc") == [before, closed, after]
-    assert _count(markets.engine, "ms_markets__accountholdingsts") == 2
+    assert _count(markets.engine, "account_holdings") == 2
 
     reopened = _publish(account, DAYS[1], OPEN, overwrite=True)
 
@@ -252,7 +252,7 @@ def test_a_missing_account_an_unobserved_one_and_missing_positions(markets) -> N
         AccountHoldingsSnapshots.publish(account_uid=account, holdings_date=DAYS[0])
     with pytest.raises(TypeError):
         _publish(account, DAYS[0], None)
-    assert _count(markets.engine, "ms_markets__accountholdingsset") == 0
+    assert _count(markets.engine, "account_holdings_set") == 0
 
 
 def test_the_row_api_does_not_accept_is_flat(markets) -> None:
@@ -350,7 +350,7 @@ def test_the_snapshot_reads_search_the_sets_and_the_rows_by_index(markets) -> No
         reads = table_reads(
             markets.engine,
             operation,
-            ("ms_markets__accountholdingsset", "ms_markets__accountholdingsts", "snapshot_rows"),
+            ("account_holdings_set", "account_holdings", "snapshot_rows"),
         )
         for steps in reads.values():
             assert steps

@@ -50,7 +50,7 @@ attachment or verification:
 ```python
 import msm
 
-runtime = msm.start_engine(models=["Asset"])
+runtime = msm.start_engine(models=["asset"])
 ```
 
 Runtime attachment does not take labels. Use `runtime.meta_tables` and
@@ -115,9 +115,10 @@ Asset identity is the stable contract consumed by holdings, target positions,
 pricing details, and portfolio workflows.
 
 ```python
-from msm.api.assets import Asset
-from msm.constants import ASSET_TYPE_CRYPTO
+from msm.api.assets import Asset, AssetType
+from msm.constants import ASSET_TYPE_CRYPTO, ASSET_TYPE_CRYPTO_DEFINITION
 
+AssetType.upsert(**ASSET_TYPE_CRYPTO_DEFINITION.as_payload())  # before the assets that have it
 btc = Asset.upsert(
     unique_identifier="example-asset-btc",
     asset_type=ASSET_TYPE_CRYPTO,
@@ -181,10 +182,11 @@ calendar through the asset's `AssetCalendar` link. Link the asset when you
 register it:
 
 ```python
-from msm.api.assets import Asset, AssetCalendar
+from msm.api.assets import Asset, AssetCalendar, AssetType
 from msm.api.calendars import Calendar
 
 calendar = Calendar.create_from_pandas_calendar("24/7", "CRYPTO_24_7", display_name="Crypto 24/7")
+AssetType.upsert(asset_type="crypto", display_name="Crypto")
 btc = Asset.upsert(
     unique_identifier="example-asset-btc",
     asset_type="crypto",
@@ -222,13 +224,9 @@ spot-pair asset and `CurrencySpotAssetDetailsTable` write:
 
 ```python
 from msm.api.assets import Asset, CurrencySpot
-from msm.constants import ASSET_TYPE_CURRENCY
 
-USD = {"code": "USD", "currency_name": "US Dollar"}
-EUR = {"code": "EUR", "currency_name": "Euro"}
-
-usd = Asset.upsert(unique_identifier=USD["code"], asset_type=ASSET_TYPE_CURRENCY)
-eur = Asset.upsert(unique_identifier=EUR["code"], asset_type=ASSET_TYPE_CURRENCY)
+usd = Asset.get_or_create_currency("USD")
+eur = Asset.get_or_create_currency("EUR")
 
 eur_usd = CurrencySpot.upsert(
     unique_identifier="BBG0013HGRV5",
@@ -309,17 +307,16 @@ snapshot_node = AssetSnapshot().set_snapshots(
 snapshot_frame = snapshot_node.run()
 ```
 
-Markets updaters use the same identifier rule as MetaTables. In the Markets namespace,
-logical identifiers stay bare, such as `Asset` and `AssetSnapshotsTS`, and the default
-TimeIndexTableUpdater `hash_namespace` is `mainsequence.markets`. A project's own tables
-take the project's namespace as their prefix, such as `my-provider.BarsTS`. Pass an
+A table's identity is its namespace and its name: `mainsequence_markets.asset_snapshots`
+here, and `my_provider.daily_bars` for a project's own table. The default
+TimeIndexTableUpdater `hash_namespace` is `mainsequence_markets`. Pass an
 explicit `hash_namespace` only when a test or experiment needs separate update
 identities: it isolates no data.
 
 Asset snapshot source tables have a canonical foreign key from
 `asset_identifier` to `AssetTable.unique_identifier`, so the `Asset` MetaTable
 must exist before a snapshot TimeIndexTableUpdater initializes its source table. In examples
-that perform source-table initialization, run `msm.start_engine(models=["Asset"])`
+that perform source-table initialization, run `msm.start_engine(models=["asset"])`
 before creating the TimeIndexTableUpdater.
 
 Before the write path persists rows, `AssetSnapshot` checks the backend for the

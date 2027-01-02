@@ -50,6 +50,7 @@ from metatables.api.backend.backends.adapters.postgresql_time_index_stats import
     rebuild_index_statistics,
 )
 from metatables.api.backend.backends.restricted_sql import json_value, parameters_for
+from msm.base import MARKETS_NAMESPACE
 from msm.models import AccountTable
 from msm.services import delete_account
 from msm.services.accounts import deletion
@@ -89,87 +90,87 @@ WRITTEN_RELATIONS = (
 )
 
 SEED = [
-    "INSERT INTO ms_markets__asset (uid, unique_identifier) "
+    "INSERT INTO mainsequence_markets.asset (uid, unique_identifier) "
     "SELECT gen_random_uuid(), 'ASSET-' || g FROM generate_series(1, :positions) AS g",
-    "INSERT INTO ms_markets__calendar (uid, unique_identifier, display_name, calendar_type, timezone) "
+    "INSERT INTO mainsequence_markets.calendar (uid, unique_identifier, display_name, calendar_type, timezone) "
     "VALUES (gen_random_uuid(), 'volume-calendar', 'Volume calendar', 'exchange', 'UTC')",
-    "INSERT INTO ms_markets__portfolio (uid, unique_identifier, calendar_uid, backtest_table_price_column_name) "
+    "INSERT INTO mainsequence_markets.portfolio (uid, unique_identifier, calendar_uid, backtest_table_price_column_name) "
     "SELECT gen_random_uuid(), 'volume-portfolio-' || g, c.uid, 'close' "
-    "FROM ms_markets__calendar AS c, generate_series(1, 2) AS g",
-    "INSERT INTO ms_markets__accountallocationmodel (uid, allocation_model_name) "
+    "FROM mainsequence_markets.calendar AS c, generate_series(1, 2) AS g",
+    "INSERT INTO mainsequence_markets.account_allocation_model (uid, allocation_model_name) "
     "VALUES (gen_random_uuid(), 'volume-model')",
-    "INSERT INTO ms_markets__account (uid, unique_identifier, account_name, is_paper, account_is_active) "
+    "INSERT INTO mainsequence_markets.account (uid, unique_identifier, account_name, is_paper, account_is_active) "
     "SELECT gen_random_uuid(), 'volume-account-' || a, 'Volume account ' || a, true, true "
     "FROM generate_series(1, :accounts) AS a",
     # One holdings set per sync, five minutes apart.
-    "INSERT INTO ms_markets__accountholdingsset (uid, account_uid, time_index) "
+    "INSERT INTO mainsequence_markets.account_holdings_set (uid, account_uid, time_index) "
     "SELECT gen_random_uuid(), a.uid, timestamptz '2026-10-01' + s * interval '5 minutes' "
-    "FROM ms_markets__account AS a, generate_series(1, :holdings_sets) AS s",
-    "INSERT INTO ms_markets__accountholdingsts "
+    "FROM mainsequence_markets.account AS a, generate_series(1, :holdings_sets) AS s",
+    "INSERT INTO mainsequence_markets.account_holdings "
     "(time_index, account_uid, asset_identifier, holdings_set_uid, direction, quantity) "
     "SELECT h.time_index, h.account_uid, 'ASSET-' || g, h.uid, 1, 100 "
-    "FROM ms_markets__accountholdingsset AS h, generate_series(1, :positions) AS g",
-    "INSERT INTO ms_markets__accounttargetallocation "
+    "FROM mainsequence_markets.account_holdings_set AS h, generate_series(1, :positions) AS g",
+    "INSERT INTO mainsequence_markets.account_target_allocation "
     "(uid, unique_identifier, account_uid, account_allocation_model_uid, is_active) "
     "SELECT gen_random_uuid(), a.uid::text, a.uid, m.uid, true "
-    "FROM ms_markets__account AS a, ms_markets__accountallocationmodel AS m",
+    "FROM mainsequence_markets.account AS a, mainsequence_markets.account_allocation_model AS m",
     # Each account's funds belong to its target allocation.
-    "INSERT INTO ms_markets__virtualfund "
+    "INSERT INTO mainsequence_markets.virtual_fund "
     "(uid, unique_identifier, account_uid, account_target_allocation_uid, target_portfolio_uid) "
     "SELECT gen_random_uuid(), a.unique_identifier || '-' || p.unique_identifier, a.uid, t.uid, p.uid "
-    "FROM ms_markets__account AS a "
-    "JOIN ms_markets__accounttargetallocation AS t ON t.account_uid = a.uid, ms_markets__portfolio AS p",
+    "FROM mainsequence_markets.account AS a "
+    "JOIN mainsequence_markets.account_target_allocation AS t ON t.account_uid = a.uid, mainsequence_markets.portfolio AS p",
     "CREATE TEMPORARY TABLE allocated_set ON COMMIT DROP AS "
     "SELECT uid, account_uid, time_index FROM ("
     "  SELECT h.*, row_number() OVER (PARTITION BY account_uid ORDER BY time_index DESC) AS n "
-    "  FROM ms_markets__accountholdingsset AS h"
+    "  FROM mainsequence_markets.account_holdings_set AS h"
     ") AS ranked WHERE n <= :allocated_sets",
-    "INSERT INTO ms_markets__virtualfundholdingsset "
+    "INSERT INTO mainsequence_markets.virtual_fund_holdings_set "
     "(uid, virtual_fund_uid, source_account_holdings_set_uid, time_index) "
     "SELECT gen_random_uuid(), f.uid, s.uid, s.time_index "
-    "FROM allocated_set AS s JOIN ms_markets__virtualfund AS f ON f.account_uid = s.account_uid",
-    "INSERT INTO ms_markets__virtualfundholdingsts (time_index, virtual_fund_uid, asset_identifier, "
+    "FROM allocated_set AS s JOIN mainsequence_markets.virtual_fund AS f ON f.account_uid = s.account_uid",
+    "INSERT INTO mainsequence_markets.virtual_fund_holdings (time_index, virtual_fund_uid, asset_identifier, "
     "virtual_fund_holdings_set_uid, source_account_holdings_set_uid, allocated_quantity, "
     "allocation_strategy, direction) "
     "SELECT s.time_index, s.virtual_fund_uid, 'ASSET-' || g, s.uid, s.source_account_holdings_set_uid, "
     "10, 'proportional_attribution', 1 "
-    "FROM ms_markets__virtualfundholdingsset AS s, generate_series(1, :fund_positions) AS g",
-    "INSERT INTO ms_markets__accountallocationlinests (time_index, holdings_set_uid, owner_type, "
+    "FROM mainsequence_markets.virtual_fund_holdings_set AS s, generate_series(1, :fund_positions) AS g",
+    "INSERT INTO mainsequence_markets.account_allocation_lines (time_index, holdings_set_uid, owner_type, "
     "owner_uid, asset_identifier, account_uid, virtual_fund_uid, target_quantity, target_direction, "
     "assigned_quantity, assigned_direction, allocation_strategy) "
     "SELECT s.time_index, s.uid, 'fund', f.uid, 'ASSET-' || g, s.account_uid, f.uid, 10, 1, 10, 1, "
     "'proportional_attribution' "
-    "FROM allocated_set AS s JOIN ms_markets__virtualfund AS f ON f.account_uid = s.account_uid, "
+    "FROM allocated_set AS s JOIN mainsequence_markets.virtual_fund AS f ON f.account_uid = s.account_uid, "
     "generate_series(1, :positions) AS g "
     "UNION ALL "
     "SELECT s.time_index, s.uid, 'direct', s.account_uid, 'ASSET-' || g, s.account_uid, NULL, 80, 1, "
     "80, 1, 'proportional_attribution' "
     "FROM allocated_set AS s, generate_series(1, :positions) AS g",
-    "INSERT INTO ms_markets__positionset (uid, account_target_allocation_uid, position_set_time) "
+    "INSERT INTO mainsequence_markets.position_set (uid, account_target_allocation_uid, position_set_time) "
     "SELECT gen_random_uuid(), t.uid, timestamptz '2026-10-01' + s * interval '1 hour' "
-    "FROM ms_markets__accounttargetallocation AS t, generate_series(1, :target_sets) AS s",
-    "INSERT INTO ms_markets__targetpositionsts "
+    "FROM mainsequence_markets.account_target_allocation AS t, generate_series(1, :target_sets) AS s",
+    "INSERT INTO mainsequence_markets.target_positions "
     "(time_index, position_set_uid, target_type, target_uid, portfolio_uid, weight_notional_exposure) "
     "SELECT s.position_set_time, s.uid, 'portfolio', p.uid, p.uid, 0.5 "
-    "FROM ms_markets__positionset AS s, ms_markets__portfolio AS p",
-    "INSERT INTO ms_markets__ordermanager (uid, unique_identifier, target_account_uid, target_time) "
+    "FROM mainsequence_markets.position_set AS s, mainsequence_markets.portfolio AS p",
+    "INSERT INTO mainsequence_markets.order_manager (uid, unique_identifier, target_account_uid, target_time) "
     "SELECT gen_random_uuid(), 'manager-' || a.unique_identifier, a.uid, timestamptz '2026-10-01' "
-    "FROM ms_markets__account AS a",
-    "INSERT INTO ms_markets__order (uid, account_identifier, asset_identifier, order_manager_identifier) "
+    "FROM mainsequence_markets.account AS a",
+    "INSERT INTO mainsequence_markets.order (uid, account_identifier, asset_identifier, order_manager_identifier) "
     "SELECT gen_random_uuid(), a.unique_identifier, 'ASSET-' || (1 + o % :positions), "
     "'manager-' || a.unique_identifier "
-    "FROM ms_markets__account AS a, generate_series(1, :orders) AS o",
-    "INSERT INTO ms_markets__ordersts (order_time, order_uid) "
+    "FROM mainsequence_markets.account AS a, generate_series(1, :orders) AS o",
+    "INSERT INTO mainsequence_markets.order_state (order_time, order_uid) "
     "SELECT timestamptz '2026-10-01' + row_number() OVER (PARTITION BY account_identifier "
-    "ORDER BY uid) * interval '1 minute', uid FROM ms_markets__order",
-    "INSERT INTO ms_markets__tradests "
+    "ORDER BY uid) * interval '1 minute', uid FROM mainsequence_markets.order",
+    "INSERT INTO mainsequence_markets.trades "
     "(trade_time, trade_identifier, account_identifier, asset_identifier, order_uid) "
     "SELECT s.order_time + interval '1 second', o.uid::text || '-trade', o.account_identifier, "
     "o.asset_identifier, o.uid "
-    "FROM ms_markets__ordersts AS s JOIN ms_markets__order AS o ON o.uid = s.order_uid",
-    "INSERT INTO ms_markets__ordereventsts (event_time, order_uid) "
+    "FROM mainsequence_markets.order_state AS s JOIN mainsequence_markets.order AS o ON o.uid = s.order_uid",
+    "INSERT INTO mainsequence_markets.order_events (event_time, order_uid) "
     "SELECT s.order_time + e * interval '1 second', s.order_uid "
-    "FROM ms_markets__ordersts AS s, generate_series(1, 3) AS e",
+    "FROM mainsequence_markets.order_state AS s, generate_series(1, 3) AS e",
 ]
 
 
@@ -282,7 +283,7 @@ def _run(dsn: str, statements, *, guarded: bool, log: list[dict], request: str) 
                     try:
                         rebuild_index_statistics(
                             cursor,
-                            sql.Identifier(table),
+                            sql.Identifier(MARKETS_NAMESPACE, table),
                             time_name,
                             dimensions,
                             error=_RebuildRefused,
@@ -313,10 +314,10 @@ def _counts(engine, account_uid) -> Mapping[str, int]:
     with engine.connect() as connection:
         return {
             table: connection.execute(
-                sa.text(f"SELECT count(*) FROM {table} WHERE account_uid = :uid"),
+                sa.text(f"SELECT count(*) FROM mainsequence_markets.{table} WHERE account_uid = :uid"),
                 {"uid": account_uid},
             ).scalar_one()
-            for table in ("ms_markets__accountholdingsts", "ms_markets__accountallocationlinests")
+            for table in ("account_holdings", "account_allocation_lines")
         }
 
 
@@ -327,13 +328,13 @@ def test_one_account_delete_with_months_of_history(history) -> None:
             row.uid
             for row in connection.execute(
                 sa.text(
-                    "SELECT uid FROM ms_markets__account WHERE unique_identifier IN "
+                    "SELECT uid FROM mainsequence_markets.account WHERE unique_identifier IN "
                     "('volume-account-1', 'volume-account-2') ORDER BY unique_identifier"
                 )
             )
         )
         sizes = {
-            table: connection.execute(sa.text(f"SELECT count(*) FROM {table}")).scalar_one()
+            table: connection.execute(sa.text(f"SELECT count(*) FROM mainsequence_markets.{table}")).scalar_one()
             for table in TIME_INDEX_TABLES
         }
     kept_before = _counts(engine, kept)
@@ -359,8 +360,8 @@ def test_one_account_delete_with_months_of_history(history) -> None:
     assert answer["deleted_rows"]["holdings"] == HOLDINGS_SETS * POSITIONS
     assert answer["deleted_rows"]["orders"] == ORDERS
     assert _counts(engine, deleted) == {
-        "ms_markets__accountholdingsts": 0,
-        "ms_markets__accountallocationlinests": 0,
+        "account_holdings": 0,
+        "account_allocation_lines": 0,
     }
     assert _counts(engine, kept) == kept_before
     assert requests < BUDGET_SECONDS

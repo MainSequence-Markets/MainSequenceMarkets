@@ -37,14 +37,12 @@ class ProviderBase(DeclarativeBase):
 
 class EngineRebalanceState(PortfolioRebalanceStateInstance, ProviderBase):
     __instance_key__ = "engine"
-    __metatable_namespace__ = "my-app"
-    __markets_storage_app__ = "my_app"
+    __metatable_namespace__ = "my_app"
 
 
 class EngineEventLedger(PortfolioEventLedgerInstance, ProviderBase):
     __instance_key__ = "engine"
-    __metatable_namespace__ = "my-app"
-    __markets_storage_app__ = "my_app"
+    __metatable_namespace__ = "my_app"
 
 
 def _engine(values: PortfolioValues):

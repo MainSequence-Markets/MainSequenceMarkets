@@ -8,7 +8,7 @@ keeps owning the storage contract: the instance has the core storage's columns,
 dtypes, nullability, time index, index names and foreign keys to the Markets
 registries. Portfolio values and weights are never instances: they are published
 to Markets' own tables (ADR 0060). A computed signal writes an instance of
-``SignalWeightsTS``, its node's own table, and publishes the same rows to Markets'.
+``signal_weights``, its node's own table, and publishes the same rows to Markets'.
 
 The owner declares each instance with a ``class`` statement at the top level of a
 module of its repository (ADR 0066). The class inherits the contract's base, named
@@ -19,8 +19,13 @@ attributes say which instance it is:
 
 - ``__instance_key__``: the instance's key, 1-63 lowercase letters, digits or
   underscores (an Index-value table is keyed by its cadence instead);
-- ``__metatable_namespace__``: the owner's MetaTables namespace;
-- ``__markets_storage_app__``: the owner's app segment of the table name;
+- ``__metatable_namespace__``: the owner's MetaTables namespace, which is the schema the
+  table is in;
+- ``__metatable_concept_name__`` and ``__metatable_description__``: what the owner calls
+  one row, such as ``Acme Trade``, and what it holds. Two projects cannot use the same
+  concept name, so an instance never takes Markets'; without a description it has the
+  contract's;
+- ``__metatable_labels__``: the contract's when the owner states none;
 - ``__cadence__``: only where the core declares none and the instance has one, as
   an interpolated-price table's upsample frequency.
 
@@ -29,10 +34,9 @@ has that module's import address (``module:qualname``), which a node Job run in
 another process imports (MetaTables ADR 0032). Nothing builds a table class while
 a run is going.
 
-The table is named ``<storage_app>__<core table>__<instance_key>`` and identified
-as ``<CoreIdentifier>.<instance_key>``, namespace-prefixed outside the default
-Markets namespace. MetaTables' ``schema_table_name`` writes the name: it puts
-``t_`` before a key that starts with a digit and shortens a name longer than 63
+The table is named ``<core table>__<instance_key>`` in the owner's namespace:
+``my_provider.trades__main``. MetaTables' ``bounded_identifier`` writes the name: it
+puts ``t_`` before a key that starts with a digit and shortens a name longer than 63
 characters. Its foreign keys point at Markets' own ``Column`` objects, so no
 Markets table is copied into the owner's metadata, and ``target_metadata=<its
 base>.metadata`` migrates the owner's tables only.
@@ -40,8 +44,9 @@ base>.metadata`` migrates the owner's tables only.
 ```python
 class MyTrades(TradesInstance, MyBase):
     __instance_key__ = "main"
-    __metatable_namespace__ = "my-provider"
-    __markets_storage_app__ = "my_provider"
+    __metatable_namespace__ = "my_provider"  # my_provider.trades__main
+    __metatable_description__ = "One row per trade My Provider executed."
+    __metatable_concept_name__ = "My Provider Trade"
 ```
 """
 
@@ -51,23 +56,21 @@ import re
 from typing import Any, ClassVar
 
 from sqlalchemy import ForeignKeyConstraint, Index, MetaData, Table
+from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.orm import DeclarativeBase
 
 from metatables import (
     PlatformManagedMetaTable,
     PlatformTimeIndexMetaTable,
+    bounded_identifier,
     schema_index_name,
-    schema_table_name,
 )
 from msm.base import MarketsTimeIndexMetaTableMixin
-from msm.settings import markets_identifier
 
 INSTANCE_KEY_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_]{0,62}$")
-STORAGE_CONTRACT_COMPONENT = "storage_contract"
-INSTANCE_KEY_COMPONENT = "instance_key"
 
 # Defaults that Markets' and MetaTables' own bases give every table. An instance never
-# takes its owner from them (#95): the owner states its namespace and app segment.
+# takes its owner from them (#95): the owner states its namespace.
 _LIBRARY_BASES = (
     MarketsTimeIndexMetaTableMixin,
     PlatformTimeIndexMetaTable,
@@ -77,8 +80,6 @@ _LIBRARY_BASES = (
 _CONTRACT_ATTRIBUTES = (
     "__table__",
     "__tablename__",
-    "__metatable_identifier__",
-    "__metatable_extra_hash_components__",
     "__time_index_name__",
     "__index_names__",
     "__storage_layout__",
@@ -122,37 +123,21 @@ class TimeIndexInstance(MarketsTimeIndexMetaTableMixin):
         cadence = normalized_cadence(requested)
         if declared and normalized_cadence(declared) != cadence:
             raise ValueError(
-                f"{cls.__name__}: {core_identifier(core)} declares cadence {declared!r}, which "
+                f"{cls.__name__}: {core.__name__} declares cadence {declared!r}, which "
                 f"its instances keep; got __cadence__ = {requested!r}."
             )
         return declared or cadence
 
     @classmethod
-    def _instance_table_name(cls, key: str, storage_app: str) -> str:
-        concept = cls.__core_storage__.__table__.name.split("__", 1)[-1]
-        return schema_table_name(storage_app, concept, suffix=key)
+    def _instance_table_name(cls, key: str) -> str:
+        return bounded_identifier(cls.__core_storage__.__table__.name, key)
 
     @classmethod
-    def _instance_identifier(cls, key: str) -> str:
-        return f"{core_identifier(cls.__core_storage__)}.{key}"
+    def _instance_description(cls) -> str:
+        return str(getattr(cls.__core_storage__, "__metatable_description__", None) or "")
 
     @classmethod
-    def _instance_hash_components(cls, key: str) -> dict[str, str]:
-        return {
-            STORAGE_CONTRACT_COMPONENT: core_identifier(cls.__core_storage__),
-            INSTANCE_KEY_COMPONENT: key,
-        }
-
-    @classmethod
-    def _instance_description(cls, key: str) -> str:
-        core = cls.__core_storage__
-        return (
-            f"{getattr(core, '__metatable_description__', '')} Instance "
-            f"{key!r} of {core_identifier(core)}."
-        ).strip()
-
-    @classmethod
-    def _instance_table(cls, table_name: str, metadata: MetaData, info: dict[str, Any]) -> Table:
+    def _instance_table(cls, table_name: str, metadata: MetaData) -> Table:
         """The core's columns and foreign keys, with the unique index on its index names."""
 
         core_table: Table = cls.__core_storage__.__table__
@@ -169,16 +154,26 @@ class TimeIndexInstance(MarketsTimeIndexMetaTableMixin):
                 core_table.foreign_key_constraints, key=lambda item: list(item.column_keys)
             )
         ]
-        table = Table(
-            table_name,
-            metadata,
-            *(column._copy() for column in core_table.columns),
-            *constraints,
-            schema=core_table.schema,
-            info=dict(info),
-        )
-        add_unique_index(table, list(cls.__core_storage__.__index_names__))
-        return table
+        return cls._new_table(table_name, metadata, constraints)
+
+    @classmethod
+    def _new_table(
+        cls, table_name: str, metadata: MetaData, constraints: list[ForeignKeyConstraint]
+    ) -> Table:
+        """A table of the core's columns, in the schema MetaTables gives the owner's namespace."""
+
+        try:
+            return cls.__table_cls__(
+                table_name,
+                metadata,
+                *(column._copy() for column in cls.__core_storage__.__table__.columns),
+                *constraints,
+            )
+        except InvalidRequestError as exc:
+            raise ValueError(
+                f"{table_name} is already declared on this base, and one table has one "
+                "declaration. Use that class, or give another table another instance key."
+            ) from exc
 
     @classmethod
     def _instance_attributes(cls) -> dict[str, Any]:
@@ -198,15 +193,15 @@ def _declare_instance(cls: type[TimeIndexInstance]) -> None:
     if stated:
         raise TypeError(
             f"{cls.__name__} states {', '.join(stated)}, which its contract gives. Declare "
-            "only __instance_key__, __metatable_namespace__, __markets_storage_app__ and, "
-            "where the contract has none, __cadence__."
+            "only __instance_key__, __metatable_namespace__, its concept name, description and "
+            "labels and, where the contract has none, __cadence__."
         )
-    namespace = _required(
-        cls, "__metatable_namespace__", "the MetaTables namespace of the table's owner"
-    )
-    storage_app = _required(
-        cls, "__markets_storage_app__", "the owner's app segment of the table name"
-    )
+    namespace = str(owner_attribute(cls, "__metatable_namespace__") or "").strip()
+    if not namespace:
+        raise ValueError(
+            f"{cls.__name__} must declare __metatable_namespace__: the MetaTables namespace of "
+            "the table's owner."
+        )
     if not issubclass(cls, DeclarativeBase):
         raise TypeError(
             f"{cls.__name__} must also inherit the owner's declarative base, whose metadata its "
@@ -220,30 +215,13 @@ def _declare_instance(cls: type[TimeIndexInstance]) -> None:
         for klass in cls.__mro__
         if isinstance(klass.__dict__.get("metadata"), MetaData)
     )
-    table_name = cls._instance_table_name(key, storage_app)
-    if table_name in metadata.tables:
-        raise ValueError(
-            f"{table_name} is already declared on this base, and one table has one declaration. "
-            "Use that class, or give another table another instance key or storage app."
-        )
-    authored_identifier = cls._instance_identifier(key)
-    table = cls._instance_table(
-        table_name,
-        metadata,
-        {
-            "namespace": namespace,
-            "identifier": markets_identifier(authored_identifier, namespace=namespace),
-            "markets_storage_app": storage_app,
-        },
-    )
     attributes: dict[str, Any] = {
-        "__table__": table,
-        "__metatable_identifier__": authored_identifier,
+        "__instance_key__": key,
         "__metatable_namespace__": namespace,
-        "__markets_storage_app__": storage_app,
         "__metatable_description__": cls.__dict__.get("__metatable_description__")
-        or cls._instance_description(key),
-        "__metatable_extra_hash_components__": cls._instance_hash_components(key),
+        or cls._instance_description(),
+        "__metatable_labels__": owner_attribute(cls, "__metatable_labels__")
+        or core.__metatable_labels__,
         "__time_index_name__": core.__time_index_name__,
         "__index_names__": list(core.__index_names__),
         **cls._instance_attributes(),
@@ -252,6 +230,7 @@ def _declare_instance(cls: type[TimeIndexInstance]) -> None:
         attributes["__cadence__"] = cadence
     for name, value in attributes.items():
         setattr(cls, name, value)
+    cls.__table__ = cls._instance_table(cls._instance_table_name(key), metadata)
 
 
 def owner_attribute(cls: type, name: str) -> Any:
@@ -265,13 +244,6 @@ def owner_attribute(cls: type, name: str) -> Any:
         if klass not in _LIBRARY_BASES and name in klass.__dict__:
             return klass.__dict__[name]
     return None
-
-
-def _required(cls: type, name: str, meaning: str) -> str:
-    value = str(owner_attribute(cls, name) or "").strip()
-    if not value:
-        raise ValueError(f"{cls.__name__} must declare {name}: {meaning}.")
-    return value
 
 
 def instance_key(value: Any) -> str:
@@ -295,31 +267,22 @@ def normalized_cadence(cadence: str | None, *, argument: str = "cadence") -> str
     return value
 
 
-def core_identifier(core_storage: type[Any]) -> str:
-    """The authored MetaTable identifier of a Markets core storage."""
+def add_lookup_index(table: Table, column_names: tuple[str, ...]) -> None:
+    """An index on ``column_names``, named as Markets names its own.
 
-    return str(
-        getattr(core_storage, "__markets_authored_identifier__", None)
-        or core_storage.__metatable_identifier__
-    )
-
-
-def add_unique_index(table: Table, index_names: list[str]) -> None:
-    """The grain index every instance has on its index names."""
+    The owner's base may have no naming convention, so the name is written here. It names
+    the namespace, because SQLite has one set of index names for the whole file.
+    """
 
     Index(
-        schema_index_name(table.name, index_names, unique=True),
-        *(table.c[column_name] for column_name in index_names),
-        unique=True,
+        schema_index_name(f"{table.schema}__{table.name}", column_names),
+        *(table.c[column_name] for column_name in column_names),
     )
 
 
 __all__ = [
-    "INSTANCE_KEY_COMPONENT",
-    "STORAGE_CONTRACT_COMPONENT",
     "TimeIndexInstance",
-    "add_unique_index",
-    "core_identifier",
+    "add_lookup_index",
     "instance_key",
     "normalized_cadence",
     "owner_attribute",

@@ -113,8 +113,7 @@ PricingMarketDataSet(set_key="default")
 ```
 
 Those UIDs are read from the attached backend `TimeIndexMetaTable` objects. They
-are not rebuilt from authored names such as `DiscountCurvesTS` or from namespace
-helpers. The optional `storage_table_identifier` is diagnostic metadata only.
+are not rebuilt from table names such as `discount_curves`. The optional `storage_table_identifier` is diagnostic metadata only.
 
 Deployments can add or replace market-data sets for `eod`, `live`,
 `risk_manager`, or other application workflows:

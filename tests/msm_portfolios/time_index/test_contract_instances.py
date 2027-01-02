@@ -22,7 +22,6 @@ from msm.time_index.utils.storage_schema import (
     storage_time_index_name,
 )
 from msm.models import AssetTable, CalendarTable, PortfolioTable
-from msm.settings import DEFAULT_MARKETS_NAMESPACE
 from msm_portfolios.time_index.contract_instances import (
     PORTFOLIO_CONTRACT_INSTANCES,
     PortfolioCalendarEventsInstance,
@@ -37,17 +36,12 @@ from msm_portfolios.time_index.portfolios.storage import (
 from msm_portfolios.models import portfolio_sqlalchemy_models
 
 
-class OwnerBase(DeclarativeBase):
-    metadata = MetaData(naming_convention=sqlalchemy_naming_convention())
-
-
 class ProviderBase(DeclarativeBase):
     metadata = MetaData(naming_convention=sqlalchemy_naming_convention())
 
 
 class Provider:
-    __metatable_namespace__ = "my-provider"
-    __markets_storage_app__ = "my_provider"
+    __metatable_namespace__ = "my_provider"
 
 
 class ProviderRebalanceState(PortfolioRebalanceStateInstance, Provider, ProviderBase):
@@ -62,21 +56,15 @@ class ProviderEventLedger(PortfolioEventLedgerInstance, Provider, ProviderBase):
     __instance_key__ = "main"
 
 
-class MarketsNamespaceRebalanceState(PortfolioRebalanceStateInstance, OwnerBase):
-    __instance_key__ = "second_engine"
-    __metatable_namespace__ = DEFAULT_MARKETS_NAMESPACE
-    __markets_storage_app__ = "second_app"
-
-
 @pytest.mark.parametrize(
-    ("instance", "contract", "core"),
+    ("instance", "core"),
     [
-        (ProviderRebalanceState, "PortfolioRebalanceStateTS", PortfolioRebalanceStateStorage),
-        (ProviderCalendarEvents, "PortfolioCalendarEventsTS", PortfolioCalendarEventsStorage),
-        (ProviderEventLedger, "PortfolioEventLedgerTS", PortfolioEventLedgerStorage),
+        (ProviderRebalanceState, PortfolioRebalanceStateStorage),
+        (ProviderCalendarEvents, PortfolioCalendarEventsStorage),
+        (ProviderEventLedger, PortfolioEventLedgerStorage),
     ],
 )
-def test_instances_share_the_contract_schema_under_a_provider_namespace(instance, contract, core):
+def test_instances_share_the_contract_schema_under_a_provider_namespace(instance, core):
     assert issubclass(instance, PlatformTimeIndexMetaTable)
     assert instance is not core
     assert storage_column_dtypes_map(instance) == storage_column_dtypes_map(core)
@@ -86,19 +74,11 @@ def test_instances_share_the_contract_schema_under_a_provider_namespace(instance
     assert [column.name for column in instance.__table__.columns] == [
         column.name for column in core.__table__.columns
     ]
-    assert instance.__table__.name == f"my_provider__{contract.lower()}__main"
-    assert instance.__metatable_identifier__ == f"my-provider.{contract}.main"
-    assert instance.metatable_identifier() == f"my-provider.{contract}.main"
-    assert instance.__metatable_namespace__ == "my-provider"
-    assert instance.__table__.info == {
-        "namespace": "my-provider",
-        "identifier": f"my-provider.{contract}.main",
-        "markets_storage_app": "my_provider",
-    }
-    assert instance.__metatable_extra_hash_components__ == {
-        "storage_contract": contract,
-        "instance_key": "main",
-    }
+    assert instance.__table__.fullname == f"my_provider.{core.__table__.name}__main"
+    assert instance.__metatable_namespace__ == "my_provider"
+    assert instance.__metatable_labels__ == core.__metatable_labels__
+    # Two tables cannot share a concept name, so the owner gives its own.
+    assert instance.__metatable_concept_name__ is None
     unique = [index for index in instance.__table__.indexes if index.unique]
     assert [[column.name for column in index.columns] for index in unique] == [
         list(core.__index_names__)
@@ -192,29 +172,15 @@ def test_every_contract_declares_the_core_table_foreign_keys() -> None:
         assert declared == core, contract.__name__
 
 
-def test_identifier_is_stable_and_derived_from_contract_and_instance_key() -> None:
-    class Stable(PortfolioRebalanceStateInstance, OwnerBase):
-        __instance_key__ = "Stable"
-        __metatable_namespace__ = "ns-b"
-        __markets_storage_app__ = "app_b"
-
-    assert Stable.__metatable_identifier__ == "ns-b.PortfolioRebalanceStateTS.stable"
-    # The default Markets namespace keeps the bare identifier, as every Markets table does.
-    markets = MarketsNamespaceRebalanceState
-    assert markets.__metatable_identifier__ == "PortfolioRebalanceStateTS.second_engine"
-    assert markets.__table__.name == "second_app__portfoliorebalancestatets__second_engine"
-    assert markets.__table__.name != PortfolioRebalanceStateStorage.__table__.name
-
-
 def test_provider_base_receives_only_the_instances_keyed_to_markets_columns() -> None:
     assert issubclass(ProviderRebalanceState, ProviderBase)
     assert ProviderRebalanceState.__table__.metadata is ProviderBase.metadata
     assert set(ProviderBase.metadata.tables) == {
-        "my_provider__portfoliorebalancestatets__main",
-        "my_provider__portfoliocalendareventsts__main",
-        "my_provider__portfolioeventledgerts__main",
+        "my_provider.portfolio_rebalance_state__main",
+        "my_provider.portfolio_calendar_events__main",
+        "my_provider.portfolio_event_ledger__main",
     }
-    assert "my_provider__portfoliorebalancestatets__main" not in MarketsBase.metadata.tables
+    assert "my_provider.portfolio_rebalance_state__main" not in MarketsBase.metadata.tables
     targets = {key.parent.name: key.column for key in ProviderRebalanceState.__table__.foreign_keys}
     assert targets["asset_identifier"] is AssetTable.__table__.c.unique_identifier
     assert targets["portfolio_identifier"] is PortfolioTable.__table__.c.unique_identifier

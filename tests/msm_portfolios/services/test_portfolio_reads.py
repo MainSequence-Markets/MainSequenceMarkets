@@ -160,7 +160,7 @@ def test_portfolio_reads_name_only_markets_own_tables() -> None:
     signal_weights("sig", executor=executor)
 
     assert executor.tables == [
-        {"ms_markets__portfolioweightsts", PortfolioTable.__table__.name},
+        {"portfolio_weights", PortfolioTable.__table__.name},
         {PortfoliosStorage.__table__.name, PortfolioTable.__table__.name},
         {SignalWeightsStorage.__table__.name},
     ]

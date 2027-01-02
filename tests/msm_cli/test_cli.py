@@ -94,7 +94,7 @@ def test_calendar_workflow_skill_defines_the_contract_other_projects_build_on() 
         "A read outside `valid_from`..`valid_to` is an error, not an empty result",
         "win for their date, and survive every later write from the library",
         "the Markets API never does it by itself",
-        'models=["Calendar", "CalendarSessionRule", "CalendarException"]',
+        'models=["calendar", "calendar_session_rule", "calendar_exception"]',
     ):
         assert rule in text
 

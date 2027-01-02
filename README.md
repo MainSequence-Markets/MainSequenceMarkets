@@ -56,7 +56,7 @@ Main package areas:
   applications and examples
 - `msm.client`: client for the Markets API (ADR 0047, decision 2). Its remote
   backend runs the same `msm.api` row calls through the API, so an application
-  needs no MetaTables grant on `mainsequence.markets`
+  needs no MetaTables grant on `mainsequence_markets`
 - `msm.time_index`: market TimeIndexTableUpdater contracts, including account holdings,
   execution events, asset snapshots, and asset pricing details
 - `msm.api.execution`: order managers, target quantities, orders, events,

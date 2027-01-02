@@ -58,9 +58,9 @@ def links(markets) -> dict[str, str]:
         for row in _rows(
             markets.engine,
             "SELECT a.unique_identifier AS asset, c.unique_identifier AS calendar "
-            "FROM ms_markets__assetcalendar l "
-            "JOIN ms_markets__asset a ON a.uid = l.asset_uid "
-            "JOIN ms_markets__calendar c ON c.uid = l.calendar_uid ORDER BY 1",
+            "FROM mainsequence_markets__asset_calendar l "
+            "JOIN mainsequence_markets__asset a ON a.uid = l.asset_uid "
+            "JOIN mainsequence_markets__calendar c ON c.uid = l.calendar_uid ORDER BY 1",
         )
     }
 
@@ -374,7 +374,7 @@ def test_account_registration_refuses_an_unknown_calendar_before_any_write(marke
         register_account(markets.context, request)
 
     assert writes(markets) == before
-    assert _rows(markets.engine, "SELECT uid FROM ms_markets__account") == []
+    assert _rows(markets.engine, "SELECT uid FROM mainsequence_markets__account") == []
 
 
 def test_a_calendar_in_use_cannot_be_deleted(markets) -> None:

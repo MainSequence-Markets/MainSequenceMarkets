@@ -20,7 +20,7 @@ from msm.services.calendars import (
     read_calendar_session_records,
     sync_pandas_market_calendar,
 )
-from tests.support.sqlite_markets import serve_row_operations
+from tests.support.sqlite_markets import reflected_table, serve_row_operations
 
 UTC = dt.UTC
 
@@ -79,7 +79,7 @@ def _exception(local_date, exception_type, session_label="", *, closes=None, nam
 
 def rows(markets, table: str) -> list[dict]:
     with markets.engine.connect() as connection:
-        reflected = sa.Table(table, sa.MetaData(), autoload_with=connection)
+        reflected = reflected_table(connection, table)
         return [dict(row) for row in connection.execute(sa.select(reflected)).mappings()]
 
 
@@ -94,7 +94,7 @@ def test_the_header_the_rules_and_the_exceptions_are_written_together(markets) -
 
     assert (result.created, result.changed, result.dry_run) == (True, True, False)
     assert len(result.exceptions_added) == 3
-    calendar = rows(markets, "ms_markets__calendar")[0]
+    calendar = rows(markets, "calendar")[0]
     assert (calendar["unique_identifier"], calendar["display_name"]) == ("NYSE", "NYSE")
     assert (calendar["source"], calendar["source_identifier"]) == (
         PANDAS_MARKET_CALENDARS_SOURCE,
@@ -102,8 +102,8 @@ def test_the_header_the_rules_and_the_exceptions_are_written_together(markets) -
     )
     assert (str(calendar["valid_from"]), str(calendar["valid_to"])) == ("1990-01-01", "2200-12-31")
     assert calendar["metadata_json"] == {SOURCE_VERSION_KEY: "1.0"}
-    assert len(rows(markets, "ms_markets__calendarsessionrule")) == 1
-    assert len(rows(markets, "ms_markets__calendarexception")) == 3
+    assert len(rows(markets, "calendar_session_rule")) == 1
+    assert len(rows(markets, "calendar_exception")) == 3
     # One transaction: the header insert, the rule delete and insert, the exception insert.
     assert len(writes(markets)) == 4
 
@@ -125,7 +125,7 @@ def test_a_new_library_version_changes_only_what_differs(markets) -> None:
     apply_calendar_source_definition(markets.context, definition=library(), unique_identifier="NYSE")
     unchanged = {
         row["uid"]
-        for row in rows(markets, "ms_markets__calendarexception")
+        for row in rows(markets, "calendar_exception")
         if str(row["local_date"]) != "2024-11-29"
     }
     newer = library(
@@ -146,11 +146,11 @@ def test_a_new_library_version_changes_only_what_differs(markets) -> None:
     assert [str(row["local_date"]) for row in result.exceptions_added] == ["2025-01-09"]
     assert [str(row["local_date"]) for row in result.exceptions_removed] == ["2024-11-29"]
     assert not result.rules_changed
-    stored = rows(markets, "ms_markets__calendarexception")
+    stored = rows(markets, "calendar_exception")
     assert sorted(str(row["local_date"]) for row in stored) == ["2024-11-28", "2024-12-25", "2025-01-09"]
     # A row that did not change keeps its uid: it was not rewritten.
     assert unchanged <= {row["uid"] for row in stored}
-    assert rows(markets, "ms_markets__calendar")[0]["metadata_json"][SOURCE_VERSION_KEY] == "2.0"
+    assert rows(markets, "calendar")[0]["metadata_json"][SOURCE_VERSION_KEY] == "2.0"
 
 
 def test_a_dry_run_reports_and_writes_nothing(markets) -> None:
@@ -166,7 +166,7 @@ def test_a_dry_run_reports_and_writes_nothing(markets) -> None:
     assert len(result.exceptions_added) == 1
     assert len(result.exceptions_removed) == 3
     assert len(writes(markets)) == before
-    assert len(rows(markets, "ms_markets__calendarexception")) == 3
+    assert len(rows(markets, "calendar_exception")) == 3
 
 
 def test_a_users_exception_survives_the_adapter_and_wins(markets) -> None:
@@ -191,7 +191,7 @@ def test_a_users_exception_survives_the_adapter_and_wins(markets) -> None:
     )
 
     assert len(again.exceptions_removed) == 2
-    stored = rows(markets, "ms_markets__calendarexception")
+    stored = rows(markets, "calendar_exception")
     assert sorted((str(row["local_date"]), row["source"]) for row in stored) == [
         ("2024-11-28", PANDAS_MARKET_CALENDARS_SOURCE),
         ("2024-11-29", "user"),
@@ -215,11 +215,11 @@ def test_one_library_calendar_backs_several_stored_calendars(markets) -> None:
     )
 
     assert first.calendar["uid"] != second.calendar["uid"]
-    assert sorted(row["unique_identifier"] for row in rows(markets, "ms_markets__calendar")) == [
+    assert sorted(row["unique_identifier"] for row in rows(markets, "calendar")) == [
         "CustomNYSE",
         "NYSE",
     ]
-    assert len(rows(markets, "ms_markets__calendarexception")) == 6
+    assert len(rows(markets, "calendar_exception")) == 6
     assert Calendar.get_by_unique_identifier("CustomNYSE").display_name == "Desk NYSE"
 
 
@@ -347,7 +347,7 @@ def test_session_rules_are_rows_a_user_can_write(markets) -> None:
     )
     # Deleting the calendar deletes its rules and exceptions.
     Calendar.delete(calendar.uid)
-    assert rows(markets, "ms_markets__calendarsessionrule") == []
+    assert rows(markets, "calendar_session_rule") == []
 
 
 def test_create_from_pandas_calendar_writes_the_library_to_its_horizon(markets) -> None:
@@ -363,9 +363,9 @@ def test_create_from_pandas_calendar_writes_the_library_to_its_horizon(markets) 
     assert calendar.calendar_type == "TRADING"
     assert calendar.timezone == "America/New_York"
     assert calendar.metadata_json[SOURCE_VERSION_KEY]
-    exceptions = rows(markets, "ms_markets__calendarexception")
+    exceptions = rows(markets, "calendar_exception")
     assert 2000 < len(exceptions) < 3000
-    assert len(rows(markets, "ms_markets__calendarsessionrule")) == 1
+    assert len(rows(markets, "calendar_session_rule")) == 1
     # Calling it again with the same library writes nothing.
     assert again.uid == calendar.uid
     assert len(writes(markets)) == before
@@ -386,7 +386,7 @@ def test_a_library_calendar_with_no_holidays_has_no_last_date(markets) -> None:
     # A calendar with no holidays has nothing to project: it has no last date.
     assert (first.calendar["valid_from"], first.calendar["valid_to"]) == (dt.date(1990, 1, 1), None)
     assert not second.changed
-    assert rows(markets, "ms_markets__calendarexception") == []
+    assert rows(markets, "calendar_exception") == []
 
 
 def test_writing_a_calendar_again_keeps_or_extends_its_start() -> None:

@@ -9,7 +9,6 @@ from sqlalchemy.types import JSON, Uuid
 from msm.base import (
     MarketsBase,
     MarketsMetaTableMixin,
-    markets_table_args,
     new_markets_uid,
 )
 
@@ -19,13 +18,13 @@ from .core import AssetTable
 class AssetCategoryTable(MarketsMetaTableMixin, MarketsBase):
     """Client-owned category used to group assets in the markets catalog."""
 
-    __metatable_identifier__ = "AssetCategory"
+    __tablename__ = "asset_category"
     __metatable_description__ = (
-        "Asset category registry keyed by unique_identifier. Stores client-owned "
-        "category names, descriptions, and metadata used to group canonical assets."
+        "One row per category of assets, such as an investment universe, a sector or a watch list."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
+    __metatable_concept_name__ = "Asset Category"
+    __metatable_labels__ = ["assets", "reference-data"]
+    __table_args__ = (
         Index(
             None,
             "unique_identifier",
@@ -43,23 +42,25 @@ class AssetCategoryTable(MarketsMetaTableMixin, MarketsBase):
         default=new_markets_uid,
         info={
             "label": "UID",
-            "description": "Canonical UUID primary key for this MetaTable row.",
+            "description": "Permanent ID of the asset category.",
         },
     )
     unique_identifier: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
         info={
-            "label": "Unique Identifier",
-            "description": "Stable business identifier used for idempotent upserts, lookup, and joins.",
+            "label": "Unique identifier",
+            "description": (
+                "Business key of the category, unique and permanent, used to find and join it."
+            ),
         },
     )
     display_name: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
         info={
-            "label": "Display Name",
-            "description": "Human-readable display name for UI, logs, and operator workflows.",
+            "label": "Display name",
+            "description": "Name of the category shown to people.",
         },
     )
     description: Mapped[str | None] = mapped_column(
@@ -67,15 +68,17 @@ class AssetCategoryTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Description",
-            "description": "Human-readable description of the registry row and its intended use.",
+            "description": "Which assets belong in the category; null when not described.",
         },
     )
     metadata_json: Mapped[dict | None] = mapped_column(
         JSON,
         nullable=True,
         info={
-            "label": "Metadata JSON",
-            "description": "Structured metadata JSON for provider, application, or workflow-specific attributes.",
+            "label": "Metadata",
+            "description": (
+                "Further attributes of the category, as JSON; null when there are none."
+            ),
         },
     )
 
@@ -83,14 +86,14 @@ class AssetCategoryTable(MarketsMetaTableMixin, MarketsBase):
 class AssetCategoryMembershipTable(MarketsMetaTableMixin, MarketsBase):
     """Many-to-many membership row between assets and asset categories."""
 
-    __metatable_identifier__ = "AssetCategoryMembership"
+    __tablename__ = "asset_category_membership"
     __metatable_description__ = (
-        "Asset category membership table keyed by category_uid and asset_uid. Stores "
-        "the many-to-many relationship between AssetCategory rows and canonical "
-        "Asset rows."
+        "One row per asset in a category. Which assets belong to which categories; an asset can "
+        "be in several."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
+    __metatable_concept_name__ = "Asset Category Member"
+    __metatable_labels__ = ["assets", "reference-data"]
+    __table_args__ = (
         Index(
             None,
             "category_uid",
@@ -109,7 +112,7 @@ class AssetCategoryMembershipTable(MarketsMetaTableMixin, MarketsBase):
         default=new_markets_uid,
         info={
             "label": "UID",
-            "description": "Canonical UUID primary key for this MetaTable row.",
+            "description": "Permanent ID of the membership.",
         },
     )
     category_uid: Mapped[uuid.UUID] = mapped_column(
@@ -121,7 +124,7 @@ class AssetCategoryMembershipTable(MarketsMetaTableMixin, MarketsBase):
         nullable=False,
         info={
             "label": "Category UID",
-            "description": "Foreign key to the AssetCategoryTable.uid for this membership row.",
+            "description": "Category the asset belongs to.",
         },
     )
     asset_uid: Mapped[uuid.UUID] = mapped_column(
@@ -133,7 +136,7 @@ class AssetCategoryMembershipTable(MarketsMetaTableMixin, MarketsBase):
         nullable=False,
         info={
             "label": "Asset UID",
-            "description": "Foreign key to the canonical AssetTable.uid for the referenced asset.",
+            "description": "Asset that is in the category.",
         },
     )
 

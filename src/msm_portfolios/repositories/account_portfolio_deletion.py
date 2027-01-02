@@ -179,7 +179,7 @@ def build_read_account_with_portfolios_operation(
     manager, and its rows in each dataset. ``together`` are accounts deleted in the same
     transaction: their history is not another account's (issue 128). Each
     dataset count reads only that portfolio's rows, through the dataset's
-    ``(portfolio_identifier, time_index)`` index (revisions 0026 and 0031, issue 96).
+    ``(portfolio_identifier, time_index)`` index (issue 96).
     """
 
     filters = account_history_filters(uid)

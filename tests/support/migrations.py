@@ -2,19 +2,15 @@
 
 from __future__ import annotations
 
-import datetime as dt
 import shutil
-import uuid
-from decimal import Decimal
 from pathlib import Path
 
 import sqlalchemy as sa
 from alembic import command
 
+from metatables.compiled_sql.sqlite import DRIVER
 from metatables.migrations import alembic_config_for_provider
-from msm.services.accounts.account_virtual_allocations import (
-    virtual_fund_unique_identifier_for_target,
-)
+from msm.base import MARKETS_NAMESPACE
 from msm_migrations import migration
 
 
@@ -24,69 +20,14 @@ def _config(connection):
     return config
 
 
-def _seed_every_table(connection, *, expected_tables: int = 62):
-    metadata = sa.MetaData()
-    metadata.reflect(connection)
-    rows = {}
-    for table in metadata.sorted_tables:
-        if table.name == migration.version_table:
-            continue
-        row = {}
-        for column in table.columns:
-            if column.nullable:
-                row[column.name] = None
-            elif isinstance(column.type, sa.Uuid):
-                row[column.name] = uuid.uuid5(uuid.NAMESPACE_URL, f"{table.name}.{column.name}")
-            elif isinstance(column.type, sa.Boolean):
-                row[column.name] = True
-            elif isinstance(column.type, sa.DateTime):
-                row[column.name] = dt.datetime(2026, 1, 1, tzinfo=dt.UTC)
-            elif isinstance(column.type, sa.Date):
-                row[column.name] = dt.date(2026, 1, 1)
-            elif isinstance(column.type, sa.Integer):
-                row[column.name] = 1
-            elif isinstance(column.type, sa.Float):
-                row[column.name] = 123.5
-            elif isinstance(column.type, sa.Numeric):
-                row[column.name] = Decimal("123.5")
-            elif isinstance(column.type, sa.JSON):
-                row[column.name] = {"migration": "preserve"}
-            else:
-                row[column.name] = f"seed-{column.name}"[:getattr(column.type, "length", None) or 255]
-        for column in table.columns:
-            if row[column.name] is not None and column.foreign_keys:
-                target = next(iter(column.foreign_keys)).column
-                row[column.name] = rows[target.table.name][target.name]
-        if table.name == "ms_markets__index":
-            row.update(calculation_method="custom", value_format="decimal")
-        elif table.name in (
-            "ms_markets__indexdatasetavailability",
-            "ms_markets__portfoliodatasetavailability",
-        ):
-            row["population_state"] = "unavailable"
-        elif table.name == "ms_markets__indexformuladefinition":
-            row.update(alignment_policy="exact", missing_data_policy="fail", status="draft")
-        elif table.name == "ms_markets__indexformulainput":
-            row["asset_uid"] = rows["ms_markets__asset"]["uid"]
-        elif table.name == "ms_markets__targetpositionsts":
-            row.update(target_type="asset", target_uid=rows["ms_markets__asset"]["uid"],
-                       asset_uid=rows["ms_markets__asset"]["uid"], single_asset_quantity=123.5)
-        connection.execute(table.insert(), row)
-        rows[table.name] = row
-    fund, allocation = rows["ms_markets__virtualfund"], rows["ms_markets__accounttargetallocation"]
-    # The fund's key names its account's allocation, as every fund's does (revision 0040).
-    funds = metadata.tables["ms_markets__virtualfund"]
-    connection.execute(
-        funds.update().values(
-            unique_identifier=virtual_fund_unique_identifier_for_target(
-                account_uid=fund["account_uid"],
-                target_portfolio_uid=fund["target_portfolio_uid"],
-                account_target_allocation_uid=allocation["uid"],
-            )
-        )
-    )
-    connection.commit()
-    assert len(rows) == expected_tables
+def sqlite_engine(path) -> sa.Engine:
+    """An engine on a SQLite file that knows MetaTables' namespaces.
+
+    ``mainsequence_markets.asset`` is the file's table ``mainsequence_markets__asset``:
+    SQLAlchemy names it with its schema, and SQL written as text by its name in the file.
+    """
+
+    return sa.create_engine(f"{DRIVER}:///{path}", namespaces=(MARKETS_NAMESPACE,))
 
 
 class SQLiteRevisions:
@@ -106,7 +47,7 @@ class SQLiteRevisions:
 
         if revision not in self._files:
             path = self._directory / f"{revision}.sqlite"
-            engine = sa.create_engine(f"sqlite:///{path}")
+            engine = sqlite_engine(path)
             with engine.connect() as connection:
                 command.upgrade(_config(connection), revision)
                 connection.commit()
@@ -119,4 +60,4 @@ class SQLiteRevisions:
         """An engine on ``path``, a new copy of the file migrated to ``revision``."""
 
         shutil.copyfile(self.file(revision), path)
-        return sa.create_engine(f"sqlite:///{path}")
+        return sqlite_engine(path)

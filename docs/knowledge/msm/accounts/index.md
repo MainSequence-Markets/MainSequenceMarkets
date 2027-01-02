@@ -55,7 +55,7 @@ from msm.api.accounts import (
     AccountTargetAllocation,
     PositionSet,
 )
-from msm.api.assets import Asset
+from msm.api.assets import Asset, AssetType
 from msm.api.calendars import Calendar
 from msm.api.portfolios import Portfolio
 from msm.services import build_target_positions_frame
@@ -78,6 +78,7 @@ account = Account.upsert(
     account_group_uid=account_group.uid,
 )
 
+AssetType.upsert(asset_type="crypto", display_name="Crypto")
 btc_asset = Asset.upsert(unique_identifier="BTC-USD", asset_type="crypto")
 calendar = Calendar.create_from_pandas_calendar(
     "24/7",
@@ -325,7 +326,7 @@ storage class with a fixed index and column contract.
 
 +-------------------------------+       uses registered     +-----------------------------+
 | AccountHoldings               |-------------------------->| AccountHoldingsStorage      |
-| TimeIndexTableUpdater class                |                           | AccountHoldingsTS           |
+| TimeIndexTableUpdater class                |                           | account_holdings            |
 |-------------------------------|                           |-----------------------------|
 | identifier, index contract,   |                           | time_index_name=time_index  |
 | and dtype contract derive     |                           | index_names:                |
@@ -483,7 +484,7 @@ uses:
 ```python
 import msm
 
-msm.start_engine(models=["Asset", "AccountAllocationModel", "AccountGroup", "Account"])
+msm.start_engine(models=["asset", "account_allocation_model", "account_group", "account"])
 ```
 
 Target portfolios and target position storage attach through core
@@ -495,13 +496,13 @@ import msm
 
 msm.start_engine(
     models=[
-        "AccountAllocationModel",
-        "AccountGroup",
-        "Account",
-        "AccountTargetAllocation",
-        "PositionSet",
-        "Portfolio",
-        "TargetPositionsStorage",
+        "account_allocation_model",
+        "account_group",
+        "account",
+        "account_target_allocation",
+        "position_set",
+        "portfolio",
+        "target_positions",
     ]
 )
 ```

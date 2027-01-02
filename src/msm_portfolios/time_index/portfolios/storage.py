@@ -32,13 +32,14 @@ from msm_portfolios.time_index.constants import (
 class PortfolioWeightsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     """Executed portfolio weights keyed by portfolio identity and held asset."""
 
-    __metatable_identifier__ = "PortfolioWeightsTS"
+    __tablename__ = "portfolio_weights"
     __metatable_description__ = (
-        "Timestamped portfolio weight storage keyed by time_index, "
-        "portfolio_identifier, and asset_identifier. Stores "
-        "the weights of the assets each ledger event changed, with their prices and "
-        "volumes (ADR 0065)."
+        "One row per portfolio, asset and time at which the asset's weight changed. The share of "
+        "each asset in the net asset value of an investment portfolio, before and after the "
+        "change. Added when the portfolio is calculated."
     )
+    __metatable_concept_name__ = "Portfolio Weight"
+    __metatable_labels__ = ["portfolios", "positions"]
     # The unique index leads with time, so it cannot find one portfolio's rows or
     # its last time without walking other portfolios' rows. This one can (issue 77).
     __table_args__ = (Index(None, PORTFOLIO_IDENTIFIER_DIMENSION, "time_index"),)
@@ -53,8 +54,8 @@ class PortfolioWeightsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         DateTime(timezone=True),
         nullable=False,
         info={
-            "label": "Time Index",
-            "description": "UTC timestamp for the executed portfolio weight row.",
+            "label": "Time index",
+            "description": "UTC time at which the weight changed.",
         },
     )
     portfolio_identifier: Mapped[str] = mapped_column(
@@ -65,11 +66,8 @@ class PortfolioWeightsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         ),
         nullable=False,
         info={
-            "label": "Portfolio Identifier",
-            "description": (
-                "Stable PortfolioTable unique_identifier for the portfolio that "
-                "owns this executed weight row."
-            ),
+            "label": "Portfolio identifier",
+            "description": "Portfolio that holds the asset.",
         },
     )
     asset_identifier: Mapped[str] = mapped_column(
@@ -80,8 +78,8 @@ class PortfolioWeightsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         ),
         nullable=False,
         info={
-            "label": "Asset Identifier",
-            "description": "AssetTable unique_identifier for the weighted instrument.",
+            "label": "Asset identifier",
+            "description": "Asset that has the weight.",
         },
     )
     weight: Mapped[float | None] = mapped_column(
@@ -90,7 +88,8 @@ class PortfolioWeightsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         info={
             "label": "Weight",
             "description": (
-                "The asset's position value over the NAV after the ledger event (ADR 0065)."
+                "Value of the asset divided by the portfolio's net asset value after the change, "
+                "as a decimal; null when not known."
             ),
         },
     )
@@ -98,40 +97,46 @@ class PortfolioWeightsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         Float,
         nullable=True,
         info={
-            "label": "Weight Before",
-            "description": "The asset's position value over the NAV before the ledger event.",
+            "label": "Weight before",
+            "description": "The same share before the change, as a decimal; null when not known.",
         },
     )
     price_current: Mapped[float | None] = mapped_column(
         Float,
         nullable=True,
         info={
-            "label": "Price Current",
-            "description": "The price the ledger booked the asset at, in its own currency.",
+            "label": "Price current",
+            "description": (
+                "Price the asset was booked at, in its own currency; null when not known."
+            ),
         },
     )
     price_before: Mapped[float | None] = mapped_column(
         Float,
         nullable=True,
         info={
-            "label": "Price Before",
-            "description": "The asset's price on its previous weights row.",
+            "label": "Price before",
+            "description": "Price at the change before this one; null when there is none.",
         },
     )
     volume_current: Mapped[float | None] = mapped_column(
         Float,
         nullable=True,
         info={
-            "label": "Volume Current",
-            "description": "The bar volume the rebalance observed at the fill, if its strategy reads one.",
+            "label": "Volume current",
+            "description": (
+                "Market volume seen at the trade; null when the strategy does not look at volume."
+            ),
         },
     )
     volume_before: Mapped[float | None] = mapped_column(
         Float,
         nullable=True,
         info={
-            "label": "Volume Before",
-            "description": "The asset's volume on its previous weights row.",
+            "label": "Volume before",
+            "description": (
+                "Market volume at the change before this one; null when there is none."
+            ),
         },
     )
 
@@ -139,12 +144,13 @@ class PortfolioWeightsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
 class PortfolioCalendarEventsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     """Published calendar events that strategies may declare as observed inputs."""
 
-    __metatable_identifier__ = "PortfolioCalendarEventsTS"
+    __tablename__ = "portfolio_calendar_events"
     __metatable_description__ = (
-        "Persisted calendar session events projected onto their actual UTC open or "
-        "close timestamps. Rows are keyed by time, calendar, session label, and event "
-        "type for explicit use as a rebalance-strategy dependency."
+        "One row per opening or closing of a market's trading session, with its exact time. "
+        "Portfolios use it to decide when to rebalance."
     )
+    __metatable_concept_name__ = "Trading Session Event"
+    __metatable_labels__ = ["portfolios", "calendars"]
     __time_index_name__: ClassVar[str] = "time_index"
     __index_names__: ClassVar[list[str]] = [
         "time_index",
@@ -157,8 +163,8 @@ class PortfolioCalendarEventsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase
         DateTime(timezone=True),
         nullable=False,
         info={
-            "label": "Calendar Event Time",
-            "description": "Actual UTC timestamp of the persisted session open or close.",
+            "label": "Calendar event time",
+            "description": "UTC time of the opening or closing.",
         },
     )
     calendar_identifier: Mapped[str] = mapped_column(
@@ -169,32 +175,32 @@ class PortfolioCalendarEventsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase
         ),
         nullable=False,
         info={
-            "label": "Calendar Identifier",
-            "description": "CalendarTable unique_identifier that owns this session event.",
+            "label": "Calendar identifier",
+            "description": "Calendar that the session belongs to.",
         },
     )
     session_label: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
         info={
-            "label": "Session Label",
-            "description": "Persisted session category from which this event was projected.",
+            "label": "Session label",
+            "description": "Name of the session, such as regular.",
         },
     )
     event_type: Mapped[str] = mapped_column(
         String(32),
         nullable=False,
         info={
-            "label": "Event Type",
-            "description": "Session boundary represented by the row: market_open or market_close.",
+            "label": "Event type",
+            "description": "What happens: market_open or market_close.",
         },
     )
     local_date: Mapped[str] = mapped_column(
         String(10),
         nullable=False,
         info={
-            "label": "Local Session Date",
-            "description": "Calendar-local ISO date used for weekly event selection.",
+            "label": "Local session date",
+            "description": "Date of the session in the calendar's timezone, as YYYY-MM-DD.",
         },
     )
 
@@ -202,12 +208,14 @@ class PortfolioCalendarEventsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase
 class PortfolioRebalanceStateStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     """Auditable rebalance intent and execution progress by portfolio asset."""
 
-    __metatable_identifier__ = "PortfolioRebalanceStateTS"
+    __tablename__ = "portfolio_rebalance_state"
     __metatable_description__ = (
-        "Event-driven portfolio rebalance state keyed by event timestamp, portfolio, "
-        "target intent, and asset. Rows record target activation, partial execution, "
-        "remaining weight, observed execution capacity, and strategy-owned restart state."
+        "One row per portfolio, asset and step of a rebalance. How far a portfolio has traded "
+        "towards its target weights, with the price and quantity of each step. Added when the "
+        "portfolio is calculated."
     )
+    __metatable_concept_name__ = "Portfolio Rebalance Progress"
+    __metatable_labels__ = ["portfolios", "execution"]
     # The unique index leads with time, so it cannot find one portfolio's rows without
     # walking other portfolios' rows. This one can: counts, reads and deletes of one
     # portfolio, and the RESTRICT check of a portfolio row's delete (issue 96).
@@ -224,10 +232,8 @@ class PortfolioRebalanceStateStorage(MarketsTimeIndexMetaTableMixin, MarketsBase
         DateTime(timezone=True),
         nullable=False,
         info={
-            "label": "Execution Event Time",
-            "description": (
-                "UTC timestamp of the observed event that caused this state transition."
-            ),
+            "label": "Execution event time",
+            "description": "UTC time of the step.",
         },
     )
     portfolio_identifier: Mapped[str] = mapped_column(
@@ -238,19 +244,17 @@ class PortfolioRebalanceStateStorage(MarketsTimeIndexMetaTableMixin, MarketsBase
         ),
         nullable=False,
         info={
-            "label": "Portfolio Identifier",
-            "description": (
-                "Stable PortfolioTable unique_identifier for the rebalance state machine."
-            ),
+            "label": "Portfolio identifier",
+            "description": "Portfolio that is rebalanced.",
         },
     )
     rebalance_intent_id: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
         info={
-            "label": "Rebalance Intent ID",
+            "label": "Rebalance intent ID",
             "description": (
-                "Deterministic hash of the selected signal timestamp and target weights."
+                "Key of the rebalance, calculated from the signal's time and target weights."
             ),
         },
     )
@@ -262,38 +266,34 @@ class PortfolioRebalanceStateStorage(MarketsTimeIndexMetaTableMixin, MarketsBase
         ),
         nullable=False,
         info={
-            "label": "Asset Identifier",
-            "description": "AssetTable unique_identifier whose target progress is recorded.",
+            "label": "Asset identifier",
+            "description": "Asset that is traded towards its target.",
         },
     )
     target_signal_time_index: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
         info={
-            "label": "Target Signal Time",
-            "description": (
-                "UTC observation timestamp of the signal target active for this transition."
-            ),
+            "label": "Target signal time",
+            "description": "UTC time of the signal that set the targets.",
         },
     )
     event_source: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
         info={
-            "label": "Event Source",
-            "description": (
-                "Declared strategy input whose observed timestamp triggered the transition."
-            ),
+            "label": "Event source",
+            "description": "Input whose new data caused the step, such as prices.",
         },
     )
     execution_status: Mapped[str] = mapped_column(
         String(32),
         nullable=False,
         info={
-            "label": "Execution Status",
+            "label": "Execution status",
             "description": (
-                "Lifecycle state: pending, partial, complete, superseded, cancelled, "
-                "expired (the signal passed the strategy's signal_lifetime), or rejected."
+                "State of the rebalance: pending, partial, complete, superseded, cancelled, "
+                "expired or rejected."
             ),
         },
     )
@@ -301,90 +301,96 @@ class PortfolioRebalanceStateStorage(MarketsTimeIndexMetaTableMixin, MarketsBase
         Float,
         nullable=False,
         info={
-            "label": "Target Weight",
-            "description": "Signal target weight selected for this asset and intent.",
+            "label": "Target weight",
+            "description": "Weight the asset should reach, as a decimal.",
         },
     )
     weight_before: Mapped[float] = mapped_column(
         Float,
         nullable=False,
         info={
-            "label": "Weight Before",
-            "description": "Executed portfolio weight immediately before this transition.",
+            "label": "Weight before",
+            "description": "Weight of the asset before the step, as a decimal.",
         },
     )
     weight_after: Mapped[float] = mapped_column(
         Float,
         nullable=False,
         info={
-            "label": "Weight After",
-            "description": "Executed portfolio weight immediately after this transition.",
+            "label": "Weight after",
+            "description": "Weight of the asset after the step, as a decimal.",
         },
     )
     executed_weight_delta: Mapped[float] = mapped_column(
         Float,
         nullable=False,
         info={
-            "label": "Executed Weight Delta",
-            "description": "Signed weight change executed at this observed event.",
+            "label": "Executed weight delta",
+            "description": (
+                "Change of weight in this step, as a decimal: positive buys, negative sells."
+            ),
         },
     )
     remaining_weight_delta: Mapped[float] = mapped_column(
         Float,
         nullable=False,
         info={
-            "label": "Remaining Weight Delta",
-            "description": "Signed target weight still unexecuted after this transition.",
+            "label": "Remaining weight delta",
+            "description": "Change of weight still to do after the step, as a decimal.",
         },
     )
     execution_price: Mapped[float | None] = mapped_column(
         Float,
         nullable=True,
         info={
-            "label": "Execution Price",
-            "description": "Observed price used by the strategy for this asset transition.",
+            "label": "Execution price",
+            "description": "Price the asset was traded at; null when nothing was traded.",
         },
     )
     executed_quantity: Mapped[float | None] = mapped_column(
         Float,
         nullable=True,
         info={
-            "label": "Executed Quantity",
-            "description": "Signed asset quantity implied or reported for this transition.",
+            "label": "Executed quantity",
+            "description": (
+                "Units traded: positive buys, negative sells; null when nothing was traded."
+            ),
         },
     )
     executed_notional: Mapped[float | None] = mapped_column(
         Float,
         nullable=True,
         info={
-            "label": "Executed Notional",
-            "description": "Absolute notional capacity consumed by this asset transition.",
+            "label": "Executed notional",
+            "description": "Value traded, always positive; null when nothing was traded.",
         },
     )
     observed_volume: Mapped[float | None] = mapped_column(
         Float,
         nullable=True,
         info={
-            "label": "Observed Volume",
-            "description": "Source bar volume observed by a volume-aware strategy.",
+            "label": "Observed volume",
+            "description": (
+                "Market volume the strategy saw; null when it does not look at volume."
+            ),
         },
     )
     observed_available_liquidity: Mapped[float | None] = mapped_column(
         Float,
         nullable=True,
         info={
-            "label": "Observed Available Liquidity",
-            "description": "Source liquidity capacity observed by a liquidity-aware strategy.",
+            "label": "Observed available liquidity",
+            "description": (
+                "Market liquidity the strategy saw; null when it does not look at liquidity."
+            ),
         },
     )
     strategy_state: Mapped[str] = mapped_column(
         Text,
         nullable=False,
         info={
-            "label": "Strategy State",
-            "description": (
-                "Versioned JSON state owned by the strategy and used for deterministic restart."
-            ),
+            "label": "Strategy state",
+            "description": "What the strategy needs to continue from here, as JSON.",
         },
     )
 
@@ -392,12 +398,13 @@ class PortfolioRebalanceStateStorage(MarketsTimeIndexMetaTableMixin, MarketsBase
 class PortfoliosStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     """Canonical portfolio value series keyed by portfolio unique identifier."""
 
-    __metatable_identifier__ = "PortfoliosTS"
+    __tablename__ = "portfolio_values"
     __metatable_description__ = (
-        "Timestamped portfolio value storage keyed by (time_index, "
-        "portfolio_identifier). Stores close, return, calculated close, and close "
-        "timestamp for canonical portfolio value series."
+        "One row per portfolio and time. The value and return of an investment portfolio over "
+        "time, calculated from its accounting ledger. Added when the portfolio is calculated."
     )
+    __metatable_concept_name__ = "Portfolio Value"
+    __metatable_labels__ = ["portfolios", "performance"]
     # The unique index leads with time, so it cannot find one portfolio's rows without
     # walking other portfolios' rows. This one can: counts, reads and deletes of one
     # portfolio, and the RESTRICT check of a portfolio row's delete (issue 96).
@@ -408,7 +415,10 @@ class PortfoliosStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     time_index: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        info={"label": "Time Index", "description": "UTC timestamp for the portfolio value row."},
+        info={
+            "label": "Time index",
+            "description": "UTC time the value is for.",
+        },
     )
     portfolio_identifier: Mapped[str] = mapped_column(
         String(255),
@@ -418,8 +428,8 @@ class PortfoliosStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         ),
         nullable=False,
         info={
-            "label": "Portfolio Identifier",
-            "description": "Stable PortfolioTable unique_identifier for the value series.",
+            "label": "Portfolio identifier",
+            "description": "Portfolio that has this value.",
         },
     )
     close: Mapped[float | None] = mapped_column(
@@ -427,41 +437,45 @@ class PortfoliosStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Close",
-            "description": "Published portfolio close value for the timestamp.",
+            "description": "Published value of the portfolio; null when not known.",
         },
     )
     return_: Mapped[float | None] = mapped_column(
         "return",
         Float,
         nullable=True,
-        info={"label": "Return", "description": "Portfolio period return for the timestamp."},
+        info={
+            "label": "Return",
+            "description": "Return since the row before, as a decimal; null on the first row.",
+        },
     )
     calculated_close: Mapped[float | None] = mapped_column(
         Float,
         nullable=True,
         info={
-            "label": "Calculated Close",
-            "description": "Internally calculated close before any price override.",
+            "label": "Calculated close",
+            "description": (
+                "Value as calculated, before any published price replaces it; null when not "
+                "calculated."
+            ),
         },
     )
     close_time: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
         info={
-            "label": "Close Time",
-            "description": "UTC close timestamp represented by this portfolio value row.",
+            "label": "Close time",
+            "description": "UTC time of the market close the value is for; null when not stated.",
         },
     )
     valuation_stale: Mapped[bool | None] = mapped_column(
         Boolean,
         nullable=True,
         info={
-            "label": "Valuation Stale",
+            "label": "Valuation stale",
             "description": (
-                "True when the ledger valued a held asset at its last observed price and "
-                "that price was older than the valuation model's maximum_staleness (ADR "
-                "0058). A held asset is always valued, however old its price; null on "
-                "rows written before the marking existed."
+                "True when an asset was valued at a price older than the portfolio allows. The "
+                "asset still counts at that price. Null when it was not checked."
             ),
         },
     )
@@ -470,12 +484,14 @@ class PortfoliosStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
 class PortfolioAnalyticsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     """Derived portfolio observations with explicit period and source lineage."""
 
-    __metatable_identifier__ = "PortfolioAnalyticsTS"
+    __tablename__ = "portfolio_analytics"
     __metatable_description__ = (
-        "Derived portfolio analytics keyed by time_index, portfolio_identifier, "
-        "and analysis_identifier. Each time_index is the actual final canonical "
-        "portfolio observation selected for the analytical period."
+        "One row per portfolio, period and kind of analysis. The closing value and return of an "
+        "investment portfolio per day, week, month or other period, calculated from the "
+        "portfolio's values."
     )
+    __metatable_concept_name__ = "Portfolio Performance"
+    __metatable_labels__ = ["portfolios", "performance"]
     # The unique index leads with time, so it cannot find one portfolio's rows without
     # walking other portfolios' rows. This one can: counts, reads and deletes of one
     # portfolio, and the RESTRICT check of a portfolio row's delete (issue 96).
@@ -491,8 +507,8 @@ class PortfolioAnalyticsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         DateTime(timezone=True),
         nullable=False,
         info={
-            "label": "Time Index",
-            "description": "Actual canonical portfolio observation selected for this period.",
+            "label": "Time index",
+            "description": "UTC time of the last portfolio value in the period.",
         },
     )
     portfolio_identifier: Mapped[str] = mapped_column(
@@ -503,16 +519,18 @@ class PortfolioAnalyticsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         ),
         nullable=False,
         info={
-            "label": "Portfolio Identifier",
-            "description": "Stable PortfolioTable identifier for the analyzed value series.",
+            "label": "Portfolio identifier",
+            "description": "Portfolio that is analyzed.",
         },
     )
     analysis_identifier: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
         info={
-            "label": "Analysis Identifier",
-            "description": "Hash identity of the frequency, timezone, and aggregation contract.",
+            "label": "Analysis identifier",
+            "description": (
+                "Key of the kind of analysis: its frequency, timezone and way of grouping."
+            ),
         },
     )
     close: Mapped[float | None] = mapped_column(
@@ -520,7 +538,7 @@ class PortfolioAnalyticsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Close",
-            "description": "Last canonical portfolio close selected in the analytical period.",
+            "description": "Last value of the portfolio in the period; null when there is none.",
         },
     )
     return_: Mapped[float | None] = mapped_column(
@@ -529,31 +547,33 @@ class PortfolioAnalyticsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Return",
-            "description": "Return between consecutive derived analytical observations.",
+            "description": (
+                "Return since the period before, as a decimal; null for the first period."
+            ),
         },
     )
     source_time_index: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
         info={
-            "label": "Source Time Index",
-            "description": "Canonical portfolio observation timestamp selected for this row.",
+            "label": "Source time index",
+            "description": "UTC time of the portfolio value that was used.",
         },
     )
     period_start: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
         info={
-            "label": "Period Start",
-            "description": "Configured analytical bucket start, distinct from time_index.",
+            "label": "Period start",
+            "description": "UTC start of the period.",
         },
     )
     period_end: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
         info={
-            "label": "Period End",
-            "description": "Configured analytical bucket end, distinct from time_index.",
+            "label": "Period end",
+            "description": "UTC end of the period.",
         },
     )
 
@@ -569,11 +589,14 @@ _PORTFOLIO_EVENT_LEDGER_DIMENSIONS = [
 class PortfolioEventLedgerStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     """Authoritative typed records for position-aware portfolio accounting."""
 
-    __metatable_identifier__ = "PortfolioEventLedgerTS"
+    __tablename__ = "portfolio_event_ledger"
     __metatable_description__ = (
-        "Versioned portfolio accounting event records. Complete event envelopes and "
-        "typed economic records support deterministic restart and corrected replay."
+        "One row per entry in a portfolio's accounting ledger: each trade, dividend, split, cost "
+        "and other event, and the net asset value before and after it. A correction adds a new "
+        "revision. Added when the portfolio is calculated."
     )
+    __metatable_concept_name__ = "Portfolio Ledger Entry"
+    __metatable_labels__ = ["portfolios", "accounting", "transactions"]
     # The unique index leads with time, so it cannot find one portfolio's rows without
     # walking other portfolios' rows. This one can: counts, reads and deletes of one
     # portfolio, and the RESTRICT check of a portfolio row's delete (issue 96).
@@ -609,251 +632,323 @@ class PortfolioEventLedgerStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     time_index: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        info={"label": "Economic Time", "description": "UTC economic effective time."},
+        info={
+            "label": "Economic time",
+            "description": "UTC time at which the event takes effect.",
+        },
     )
     portfolio_identifier: Mapped[str] = mapped_column(
         String(255),
         ForeignKey(f"{PortfolioTable.__table__.fullname}.unique_identifier", ondelete="RESTRICT"),
         nullable=False,
         info={
-            "label": "Portfolio Identifier",
-            "description": "Owning PortfolioTable unique_identifier.",
+            "label": "Portfolio identifier",
+            "description": "Portfolio that the entry belongs to.",
         },
     )
     event_identifier: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
-        info={"label": "Event Identifier", "description": "Stable economic event identity."},
+        info={
+            "label": "Event identifier",
+            "description": (
+                "Key of the event, such as one trade or one dividend; an event has one or more "
+                "entries."
+            ),
+        },
     )
     event_revision: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
-        info={"label": "Event Revision", "description": "Deterministic calculated event revision."},
+        info={
+            "label": "Event revision",
+            "description": "Revision of the event; a correction adds a new one.",
+        },
     )
     record_identifier: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
         info={
-            "label": "Record Identifier",
-            "description": "Stable record identity within the revision.",
+            "label": "Record identifier",
+            "description": "Key of the entry within its revision.",
         },
     )
     observed_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
         info={
-            "label": "Observed At",
-            "description": "UTC time the source revision became available.",
+            "label": "Observed at",
+            "description": "UTC time at which the revision became known.",
         },
     )
     event_type: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
-        info={"label": "Event Type", "description": "Economic event semantic type."},
+        info={
+            "label": "Event type",
+            "description": (
+                "Kind of event, such as execution for a trade, entitlement or settlement."
+            ),
+        },
     )
     event_status: Mapped[str] = mapped_column(
         String(32),
         nullable=False,
         info={
-            "label": "Event Status",
-            "description": "Active or cancellation status of the revision.",
+            "label": "Event status",
+            "description": "Whether the revision is active or cancels the event.",
         },
     )
     phase: Mapped[str] = mapped_column(
         String(32),
         nullable=False,
         info={
-            "label": "Event Phase",
-            "description": "Pre-execution, execution, or post-execution phase.",
+            "label": "Event phase",
+            "description": (
+                "Whether the event comes before, with or after the trades of the same time."
+            ),
         },
     )
     event_sequence: Mapped[int] = mapped_column(
         BigInteger,
         nullable=False,
         info={
-            "label": "Event Sequence",
-            "description": "Resolved deterministic order at economic times.",
+            "label": "Event sequence",
+            "description": "Order of the event among those of the same time.",
         },
     )
     record_sequence: Mapped[int] = mapped_column(
         BigInteger,
         nullable=False,
-        info={"label": "Record Sequence", "description": "Stable record order inside the event."},
+        info={
+            "label": "Record sequence",
+            "description": "Order of the entry within its event.",
+        },
     )
     event_record_count: Mapped[int] = mapped_column(
         Integer,
         nullable=False,
         info={
-            "label": "Event Record Count",
-            "description": "Expected complete record count for the event.",
+            "label": "Event record count",
+            "description": "Number of entries a complete event has.",
         },
     )
     event_digest: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
-        info={"label": "Event Digest", "description": "Digest proving event group completeness."},
+        info={
+            "label": "Event digest",
+            "description": (
+                "Digest of all entries of the event, used to check that it is complete."
+            ),
+        },
     )
     source_identifier: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
-        info={"label": "Source Identifier", "description": "Upstream economic event identity."},
+        info={
+            "label": "Source identifier",
+            "description": "Key of the event at its source.",
+        },
     )
     source_revision: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
-        info={"label": "Source Revision", "description": "Immutable upstream source revision."},
+        info={
+            "label": "Source revision",
+            "description": "Revision of the event at its source.",
+        },
     )
     model_identifier: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
         info={
-            "label": "Model Identifier",
-            "description": "Lifecycle, execution, or valuation producer identity.",
+            "label": "Model identifier",
+            "description": "Model that produced the event.",
         },
     )
     model_version: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
-        info={"label": "Model Version", "description": "Producer semantics version."},
+        info={
+            "label": "Model version",
+            "description": "Version of that model.",
+        },
     )
     supersedes_event_revision: Mapped[str | None] = mapped_column(
         String(64),
         nullable=True,
         info={
-            "label": "Superseded Revision",
-            "description": "Prior revision replaced by this correction.",
+            "label": "Superseded revision",
+            "description": "Revision that this one corrects; null when it corrects none.",
         },
     )
     causal_event_identifiers: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,
         info={
-            "label": "Causal Events",
-            "description": "Canonical JSON list of predecessor event identifiers.",
+            "label": "Causal events",
+            "description": (
+                "Events that led to this one, as a JSON list; null when there are none."
+            ),
         },
     )
     input_state_identifier: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
         info={
-            "label": "Input State Identifier",
-            "description": "Exact accounting state consumed by the event.",
+            "label": "Input state identifier",
+            "description": "Key of the state of the ledger before the event.",
         },
     )
     ledger_state_identifier: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
         info={
-            "label": "Ledger State Identifier",
-            "description": "Accounting state after the complete event.",
+            "label": "Ledger state identifier",
+            "description": "Key of the state of the ledger after the event.",
         },
     )
     terms_version: Mapped[str | None] = mapped_column(
         String(255),
         nullable=True,
         info={
-            "label": "Terms Version",
-            "description": "Versioned instrument economics consumed by the event.",
+            "label": "Terms version",
+            "description": "Version of the instrument's terms that was used; null when none was.",
         },
     )
     valuation_references: Mapped[str] = mapped_column(
         Text,
         nullable=False,
         info={
-            "label": "Valuation References",
-            "description": "Canonical JSON source observations used to value state.",
+            "label": "Valuation references",
+            "description": "Prices that the portfolio was valued with, as JSON.",
         },
     )
     record_kind: Mapped[str] = mapped_column(
         String(32),
         nullable=False,
         info={
-            "label": "Record Kind",
-            "description": "Typed economic or valuation record discriminator.",
+            "label": "Record kind",
+            "description": "What the entry records, such as a change of position, cash or value.",
         },
     )
     position_identifier: Mapped[str | None] = mapped_column(
         String(255),
         nullable=True,
         info={
-            "label": "Position Identifier",
-            "description": "Position state affected by this record.",
+            "label": "Position identifier",
+            "description": "Key of the position that changes; null when none does.",
         },
     )
     obligation_identifier: Mapped[str | None] = mapped_column(
         String(255),
         nullable=True,
         info={
-            "label": "Obligation Identifier",
-            "description": "Receivable, payable, or deliverable state identity.",
+            "label": "Obligation identifier",
+            "description": (
+                "Key of the receivable, payable or delivery that changes; null when none does."
+            ),
         },
     )
     state_identifier: Mapped[str | None] = mapped_column(
         String(255),
         nullable=True,
         info={
-            "label": "State Identifier",
-            "description": "Lifecycle-state namespace entry affected by this record.",
+            "label": "State identifier",
+            "description": (
+                "Key of the further state that changes, such as a corporate event in progress; "
+                "null when none does."
+            ),
         },
     )
     asset_identifier: Mapped[str | None] = mapped_column(
         String(255),
         ForeignKey(f"{AssetTable.__table__.fullname}.unique_identifier", ondelete="RESTRICT"),
         nullable=True,
-        info={"label": "Asset Identifier", "description": "Asset of a position or balance record."},
+        info={
+            "label": "Asset identifier",
+            "description": "Asset whose position or balance changes; null when none does.",
+        },
     )
     balance_role: Mapped[str | None] = mapped_column(
         String(64),
         nullable=True,
         info={
-            "label": "Balance Role",
-            "description": "Instrument, settled cash, collateral, receivable, or payable role.",
+            "label": "Balance role",
+            "description": (
+                "What the balance is: instrument, settled cash, collateral, receivable or "
+                "payable; null when no balance changes."
+            ),
         },
     )
     quantity_delta: Mapped[float | None] = mapped_column(
         Float,
         nullable=True,
         info={
-            "label": "Quantity Delta",
-            "description": "Signed change in the declared quantity unit.",
+            "label": "Quantity delta",
+            "description": (
+                "Change in quantity, in the quantity unit: positive adds, negative removes; null "
+                "when there is none."
+            ),
         },
     )
     quantity_unit: Mapped[str | None] = mapped_column(
         String(64),
         nullable=True,
-        info={"label": "Quantity Unit", "description": "Explicit unit for quantity_delta."},
+        info={
+            "label": "Quantity unit",
+            "description": "Unit of the change in quantity; null when there is none.",
+        },
     )
     amount_delta: Mapped[float | None] = mapped_column(
         Float,
         nullable=True,
         info={
-            "label": "Amount Delta",
-            "description": "Optional signed monetary amount separate from quantity.",
+            "label": "Amount delta",
+            "description": (
+                "Change in money, in the amount asset: positive adds, negative removes; null when "
+                "there is none."
+            ),
         },
     )
     amount_asset_identifier: Mapped[str | None] = mapped_column(
         String(255),
         ForeignKey(f"{AssetTable.__table__.fullname}.unique_identifier", ondelete="RESTRICT"),
         nullable=True,
-        info={"label": "Amount Asset", "description": "Asset unit of amount_delta."},
+        info={
+            "label": "Amount asset",
+            "description": "Currency of the change in money; null when there is none.",
+        },
     )
     price: Mapped[float | None] = mapped_column(
         Float,
         nullable=True,
-        info={"label": "Price", "description": "Execution or event price when applicable."},
+        info={
+            "label": "Price",
+            "description": (
+                "Price of the trade or event, in the price asset; null when it has none."
+            ),
+        },
     )
     price_asset_identifier: Mapped[str | None] = mapped_column(
         String(255),
         ForeignKey(f"{AssetTable.__table__.fullname}.unique_identifier", ondelete="RESTRICT"),
         nullable=True,
-        info={"label": "Price Asset", "description": "Asset in which price is quoted."},
+        info={
+            "label": "Price asset",
+            "description": "Currency the price is in; null when there is no price.",
+        },
     )
     eligible_quantity: Mapped[float | None] = mapped_column(
         Float,
         nullable=True,
         info={
-            "label": "Eligible Quantity",
-            "description": "Historical position quantity qualifying for the event.",
+            "label": "Eligible quantity",
+            "description": (
+                "Units held that the event applies to, such as those with a right to a dividend; "
+                "null when it does not matter."
+            ),
         },
     )
     recognized_pnl: Mapped[float | None] = mapped_column(
@@ -861,42 +956,59 @@ class PortfolioEventLedgerStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Recognized PnL",
-            "description": "Event-level PnL in the valuation Asset, summary record only.",
+            "description": (
+                "Profit or loss of the event, in the portfolio's currency; null on entries that "
+                "do not sum up the event."
+            ),
         },
     )
     nav_before: Mapped[float | None] = mapped_column(
         Float,
         nullable=True,
         info={
-            "label": "NAV Before",
-            "description": "NAV before applying the event at consistent marks.",
+            "label": "NAV before",
+            "description": (
+                "Net asset value of the portfolio before the event, in its currency; null on "
+                "entries that do not sum up the event."
+            ),
         },
     )
     nav_after: Mapped[float | None] = mapped_column(
         Float,
         nullable=True,
-        info={"label": "NAV After", "description": "NAV after applying the complete event."},
+        info={
+            "label": "NAV after",
+            "description": (
+                "Net asset value of the portfolio after the event, in its currency; null on "
+                "entries that do not sum up the event."
+            ),
+        },
     )
     valuation_asset_identifier: Mapped[str | None] = mapped_column(
         String(255),
         ForeignKey(f"{AssetTable.__table__.fullname}.unique_identifier", ondelete="RESTRICT"),
         nullable=True,
-        info={"label": "Valuation Asset", "description": "Asset unit of NAV and recognized PnL."},
+        info={
+            "label": "Valuation asset",
+            "description": (
+                "Currency the portfolio is valued in; null on entries without a value."
+            ),
+        },
     )
     state_schema_version: Mapped[int | None] = mapped_column(
         Integer,
         nullable=True,
         info={
-            "label": "State Schema Version",
-            "description": "Version of optional lifecycle extension state.",
+            "label": "State schema version",
+            "description": "Version of the format of the further state; null when there is none.",
         },
     )
     extension_payload: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,
         info={
-            "label": "Extension Payload",
-            "description": "Schema-versioned cold-path lifecycle state only.",
+            "label": "Extension payload",
+            "description": "Further state of the event, as JSON; null when there is none.",
         },
     )
 
@@ -904,8 +1016,14 @@ class PortfolioEventLedgerStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
 class PortfolioStateStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     """Rebuildable valued position, cash, and obligation state projection."""
 
-    __metatable_identifier__ = "PortfolioStateTS"
-    __metatable_description__ = "Ledger-derived valued portfolio state by stable state identity."
+    __tablename__ = "portfolio_state"
+    __metatable_description__ = (
+        "One row per portfolio, time and balance, such as a position, cash or a receivable. What "
+        "an investment portfolio holds and what it is worth, calculated from its accounting "
+        "ledger."
+    )
+    __metatable_concept_name__ = "Portfolio Balance"
+    __metatable_labels__ = ["portfolios", "positions", "accounting"]
     # The unique index leads with time, so it cannot find one portfolio's rows without
     # walking other portfolios' rows. This one can: counts, reads and deletes of one
     # portfolio, and the RESTRICT check of a portfolio row's delete (issue 96).
@@ -920,44 +1038,54 @@ class PortfolioStateStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     time_index: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        info={"label": "Time Index", "description": "UTC projection timestamp."},
+        info={
+            "label": "Time index",
+            "description": "UTC time at which the portfolio had the balance.",
+        },
     )
     portfolio_identifier: Mapped[str] = mapped_column(
         String(255),
         ForeignKey(f"{PortfolioTable.__table__.fullname}.unique_identifier", ondelete="RESTRICT"),
         nullable=False,
-        info={"label": "Portfolio Identifier", "description": "Owning portfolio identity."},
+        info={
+            "label": "Portfolio identifier",
+            "description": "Portfolio that has the balance.",
+        },
     )
     state_identifier: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
         info={
-            "label": "State Identifier",
-            "description": "Stable position, cash, obligation, or lifecycle state identity.",
+            "label": "State identifier",
+            "description": (
+                "Key of the position, cash balance or other state, the same over time."
+            ),
         },
     )
     ledger_state_identifier: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
         info={
-            "label": "Ledger State Identifier",
-            "description": "Active ledger revision-set identity represented by this row.",
+            "label": "Ledger state identifier",
+            "description": "Key of the state of the ledger that the row was calculated from.",
         },
     )
     originating_event_identifier: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
         info={
-            "label": "Originating Event",
-            "description": "Latest event responsible for this state observation.",
+            "label": "Originating event",
+            "description": "Last ledger event that changed the balance.",
         },
     )
     state_kind: Mapped[str] = mapped_column(
         String(32),
         nullable=False,
         info={
-            "label": "State Kind",
-            "description": "Position, cash, obligation, or lifecycle state.",
+            "label": "State kind",
+            "description": (
+                "What it is: a position, cash, an obligation or further state of an instrument."
+            ),
         },
     )
     asset_identifier: Mapped[str | None] = mapped_column(
@@ -965,50 +1093,73 @@ class PortfolioStateStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         ForeignKey(f"{AssetTable.__table__.fullname}.unique_identifier", ondelete="RESTRICT"),
         nullable=True,
         info={
-            "label": "Asset Identifier",
-            "description": "Asset represented by the state when applicable.",
+            "label": "Asset identifier",
+            "description": "Asset that is held or owed; null when the state is about no asset.",
         },
     )
     balance_role: Mapped[str | None] = mapped_column(
         String(64),
         nullable=True,
-        info={"label": "Balance Role", "description": "Accounting role of the state."},
+        info={
+            "label": "Balance role",
+            "description": (
+                "Role in the accounts, such as instrument, settled cash, collateral, receivable "
+                "or payable; null when it is no balance."
+            ),
+        },
     )
     quantity: Mapped[float | None] = mapped_column(
         Float,
         nullable=True,
-        info={"label": "Quantity", "description": "Ending signed state quantity."},
+        info={
+            "label": "Quantity",
+            "description": (
+                "Quantity held, in the quantity unit: negative when short or owed; null when it "
+                "has none."
+            ),
+        },
     )
     quantity_unit: Mapped[str | None] = mapped_column(
         String(64),
         nullable=True,
-        info={"label": "Quantity Unit", "description": "Explicit state quantity unit."},
+        info={
+            "label": "Quantity unit",
+            "description": "Unit of the quantity; null when there is none.",
+        },
     )
     value: Mapped[float | None] = mapped_column(
         Float,
         nullable=True,
-        info={"label": "Value", "description": "State value in the valuation Asset."},
+        info={
+            "label": "Value",
+            "description": (
+                "Value of the balance in the portfolio's currency; null when it has none."
+            ),
+        },
     )
     valuation_asset_identifier: Mapped[str | None] = mapped_column(
         String(255),
         ForeignKey(f"{AssetTable.__table__.fullname}.unique_identifier", ondelete="RESTRICT"),
         nullable=True,
-        info={"label": "Valuation Asset", "description": "Asset unit of value."},
+        info={
+            "label": "Valuation asset",
+            "description": "Currency the portfolio is valued in; null when there is no value.",
+        },
     )
     is_closed: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,
         info={
-            "label": "Is Closed",
-            "description": "True when an explicit zero row terminates the state.",
+            "label": "Is closed",
+            "description": "True on the last row of a balance that went to zero.",
         },
     )
     extension_payload: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,
         info={
-            "label": "Extension Payload",
-            "description": "Typed lifecycle state payload when applicable.",
+            "label": "Extension payload",
+            "description": "Further state of an instrument, as JSON; null when there is none.",
         },
     )
 
@@ -1016,10 +1167,13 @@ class PortfolioStateStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
 class PortfolioCashFlowsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     """Rebuildable projection of completed cash movements only."""
 
-    __metatable_identifier__ = "PortfolioCashFlowsTS"
+    __tablename__ = "portfolio_cash_flows"
     __metatable_description__ = (
-        "Ledger-derived settled portfolio cash movements with event lineage."
+        "One row per completed cash movement of a portfolio, such as cash from trades, dividends "
+        "and coupons, or costs paid. Added when the portfolio is calculated."
     )
+    __metatable_concept_name__ = "Portfolio Cash Flow"
+    __metatable_labels__ = ["portfolios", "accounting", "transactions"]
     # The unique index leads with time, so it cannot find one portfolio's rows without
     # walking other portfolios' rows. This one can: counts, reads and deletes of one
     # portfolio, and the RESTRICT check of a portfolio row's delete (issue 96).
@@ -1034,44 +1188,54 @@ class PortfolioCashFlowsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     time_index: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        info={"label": "Time Index", "description": "UTC completed cash movement time."},
+        info={
+            "label": "Time index",
+            "description": "UTC time at which the cash moved.",
+        },
     )
     portfolio_identifier: Mapped[str] = mapped_column(
         String(255),
         ForeignKey(f"{PortfolioTable.__table__.fullname}.unique_identifier", ondelete="RESTRICT"),
         nullable=False,
-        info={"label": "Portfolio Identifier", "description": "Owning portfolio identity."},
+        info={
+            "label": "Portfolio identifier",
+            "description": "Portfolio whose cash moved.",
+        },
     )
     cash_flow_identifier: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
         info={
-            "label": "Cash Flow Identifier",
-            "description": "Deterministic ledger cash-record identity.",
+            "label": "Cash flow identifier",
+            "description": (
+                "Key of the cash movement, the same each time the portfolio is calculated."
+            ),
         },
     )
     ledger_state_identifier: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
         info={
-            "label": "Ledger State Identifier",
-            "description": "Active ledger revision-set identity represented by this row.",
+            "label": "Ledger state identifier",
+            "description": "Key of the state of the ledger that the row was calculated from.",
         },
     )
     event_identifier: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
         info={
-            "label": "Event Identifier",
-            "description": "Economic event that caused the completed movement.",
+            "label": "Event identifier",
+            "description": "Ledger event that moved the cash, such as a trade or a dividend.",
         },
     )
     cash_flow_type: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
         info={
-            "label": "Cash Flow Type",
-            "description": "Trade, income, expense, cost, premium, principal, or settlement classification.",
+            "label": "Cash flow type",
+            "description": (
+                "Kind of movement: trade, income, expense, cost, premium, principal or settlement."
+            ),
         },
     )
     asset_identifier: Mapped[str] = mapped_column(
@@ -1079,28 +1243,40 @@ class PortfolioCashFlowsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         ForeignKey(f"{AssetTable.__table__.fullname}.unique_identifier", ondelete="RESTRICT"),
         nullable=False,
         info={
-            "label": "Cash Asset",
-            "description": "Asset transferred by the completed cash movement.",
+            "label": "Cash asset",
+            "description": "Currency or other asset that moved.",
         },
     )
     amount: Mapped[float] = mapped_column(
         Float,
         nullable=False,
-        info={"label": "Amount", "description": "Signed completed cash amount."},
+        info={
+            "label": "Amount",
+            "description": (
+                "Amount that moved, in that asset: positive when received, negative when paid."
+            ),
+        },
     )
     valuation_amount: Mapped[float | None] = mapped_column(
         Float,
         nullable=True,
         info={
-            "label": "Valuation Amount",
-            "description": "Cash movement converted to the valuation Asset.",
+            "label": "Valuation amount",
+            "description": (
+                "The amount in the portfolio's currency; null when it was not converted."
+            ),
         },
     )
     valuation_asset_identifier: Mapped[str | None] = mapped_column(
         String(255),
         ForeignKey(f"{AssetTable.__table__.fullname}.unique_identifier", ondelete="RESTRICT"),
         nullable=True,
-        info={"label": "Valuation Asset", "description": "Asset unit of valuation_amount."},
+        info={
+            "label": "Valuation asset",
+            "description": (
+                "Currency the portfolio is valued in; null when the amount was not converted."
+            ),
+        },
     )
 
 

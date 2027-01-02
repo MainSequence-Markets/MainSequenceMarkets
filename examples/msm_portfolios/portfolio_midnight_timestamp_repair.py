@@ -41,11 +41,11 @@ def main(argv: list[str] | None = None) -> int:
 
     runtime = msm_portfolios.start_engine(
         models=[
-            "Calendar",
-            "CalendarSessionRule",
-            "CalendarException",
-            "Portfolio",
-            "PortfoliosStorage",
+            "calendar",
+            "calendar_session_rule",
+            "calendar_exception",
+            "portfolio",
+            "portfolio_values",
         ]
     )
     plan = plan_legacy_midnight_portfolio_timestamp_repair(

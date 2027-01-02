@@ -39,7 +39,7 @@ def markets(postgresql_markets, monkeypatch):
 def _retired_at(engine, portfolio: uuid.UUID):
     with engine.connect() as connection:
         return connection.execute(
-            sa.text("SELECT retired_at FROM ms_markets__portfolio WHERE uid = :uid"),
+            sa.text("SELECT retired_at FROM mainsequence_markets.portfolio WHERE uid = :uid"),
             {"uid": portfolio},
         ).scalar_one()
 
@@ -47,7 +47,7 @@ def _retired_at(engine, portfolio: uuid.UUID):
 def test_the_selection_is_retired_in_one_update_and_one_read(markets) -> None:
     engine, context, operations = markets
     (live, _), (targeted, _) = _portfolio(engine), _portfolio(engine)
-    account = _insert(engine, "ms_markets__account", is_paper=True, account_is_active=True)
+    account = _insert(engine, "account", is_paper=True, account_is_active=True)
     replace_account_target_positions_snapshot(
         context,
         account_allocation_model_uid=uuid.uuid4(),
@@ -85,7 +85,7 @@ def test_a_target_and_a_retirement_at_the_same_time(markets, monkeypatch, first)
 
     engine, context, _operations = markets
     portfolio, _ = _portfolio(engine)
-    account = _insert(engine, "ms_markets__account", is_paper=True, account_is_active=True)
+    account = _insert(engine, "account", is_paper=True, account_is_active=True)
 
     def target():
         return add_account_target_positions_snapshot_response(
@@ -107,7 +107,7 @@ def test_a_target_and_a_retirement_at_the_same_time(markets, monkeypatch, first)
     second = contextvars.copy_context()
     with engine.connect() as connection, ThreadPoolExecutor(1) as pool:
         if first == "retirement":
-            connection.exec_driver_sql("UPDATE ms_markets__portfolio SET retired_at = now()")
+            connection.exec_driver_sql("UPDATE mainsequence_markets.portfolio SET retired_at = now()")
         else:
             with monkeypatch.context() as patch:
                 patch.setattr(MetaTable, "execute_transaction", left_open(connection))
@@ -122,6 +122,6 @@ def test_a_target_and_a_retirement_at_the_same_time(markets, monkeypatch, first)
             assert [item["uid"] for item in waiting.result(timeout=30)["failed"]] == [str(portfolio)]
 
     written = 0 if first == "retirement" else 1
-    for table in ("accounttargetallocation", "positionset", "targetpositionsts"):
-        assert _scalar_rows(engine, f"SELECT count(*) FROM ms_markets__{table}") == [(written,)]
+    for table in ("account_target_allocation", "position_set", "target_positions"):
+        assert _scalar_rows(engine, f"SELECT count(*) FROM mainsequence_markets.{table}") == [(written,)]
     assert (_retired_at(engine, portfolio) is None) is (first == "target")

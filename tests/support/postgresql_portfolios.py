@@ -11,6 +11,7 @@ import uuid
 
 import sqlalchemy as sa
 
+from msm.base import MARKETS_NAMESPACE
 from msm_portfolios.time_index.portfolios.storage import PORTFOLIO_DATASET_TABLES
 from tests.support.postgresql_markets import _insert  # noqa: F401  (the portfolio tests' helper)
 
@@ -19,12 +20,12 @@ DATASETS = {table.key: table.table_name for table in PORTFOLIO_DATASET_TABLES}
 
 
 def _portfolio(engine) -> tuple[uuid.UUID, str]:
-    calendar = _insert(engine, "ms_markets__calendar")
+    calendar = _insert(engine, "calendar")
     portfolio = uuid.uuid4()
     identifier = f"portfolio-{portfolio.hex[:8]}"
     _insert(
         engine,
-        "ms_markets__portfolio",
+        "portfolio",
         uid=portfolio,
         unique_identifier=identifier,
         calendar_uid=calendar["uid"],
@@ -37,8 +38,10 @@ def _datasets(engine, identifier: str) -> None:
     for table_name in DATASETS.values():
         assets = {
             foreign_key["constrained_columns"][0]: "AAA"
-            for foreign_key in sa.inspect(engine).get_foreign_keys(table_name)
-            if foreign_key["referred_table"] == "ms_markets__asset"
+            for foreign_key in sa.inspect(engine).get_foreign_keys(
+                table_name, schema=MARKETS_NAMESPACE
+            )
+            if foreign_key["referred_table"] == "asset"
         }
         _insert(engine, table_name, time_index=WHEN, portfolio_identifier=identifier, **assets)
 
@@ -49,8 +52,10 @@ def _rows_in(engine, identifier: str, **rows: int) -> None:
     for key, count in rows.items():
         assets = {
             foreign_key["constrained_columns"][0]: "AAA"
-            for foreign_key in sa.inspect(engine).get_foreign_keys(DATASETS[key])
-            if foreign_key["referred_table"] == "ms_markets__asset"
+            for foreign_key in sa.inspect(engine).get_foreign_keys(
+                DATASETS[key], schema=MARKETS_NAMESPACE
+            )
+            if foreign_key["referred_table"] == "asset"
         }
         for day in range(count):
             _insert(
@@ -60,6 +65,23 @@ def _rows_in(engine, identifier: str, **rows: int) -> None:
                 portfolio_identifier=identifier,
                 **assets,
             )
+
+
+def lengthen_ledgers(engine) -> None:
+    """Repeat each ledger row at 500 later times, and take the table's statistics.
+
+    On a handful of rows the ledger's two indexes cost the planner the same, and it takes
+    the one that was created last.
+    """
+
+    ledger = f"{MARKETS_NAMESPACE}.{DATASETS['event_ledger']}"
+    with engine.begin() as connection:
+        connection.exec_driver_sql(
+            f"INSERT INTO {ledger} SELECT (jsonb_populate_record(l, jsonb_build_object("
+            "'time_index', l.time_index + n * interval '1 minute'))).* "
+            f"FROM {ledger} l, generate_series(1, 500) n"
+        )
+        connection.exec_driver_sql(f"ANALYZE {ledger}")
 
 
 def explain(engine, operation) -> list:
@@ -118,7 +140,7 @@ def _dataset_rows(engine, identifier: str) -> dict[str, int]:
     with engine.connect() as connection:
         return {
             key: connection.execute(
-                sa.text(f"SELECT count(*) FROM {table_name} WHERE portfolio_identifier = :identifier"),
+                sa.text(f"SELECT count(*) FROM {MARKETS_NAMESPACE}.{table_name} WHERE portfolio_identifier = :identifier"),
                 {"identifier": identifier},
             ).scalar_one()
             for key, table_name in DATASETS.items()
@@ -131,4 +153,4 @@ def _count(engine, sql: str, **parameters) -> int:
 
 
 def _exists(engine, portfolio: uuid.UUID) -> bool:
-    return bool(_count(engine, "SELECT count(*) FROM ms_markets__portfolio WHERE uid = :uid", uid=portfolio))
+    return bool(_count(engine, "SELECT count(*) FROM mainsequence_markets.portfolio WHERE uid = :uid", uid=portfolio))

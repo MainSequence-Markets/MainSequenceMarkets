@@ -9,7 +9,6 @@ from sqlalchemy.types import JSON, Uuid
 from msm.base import (
     MarketsBase,
     MarketsMetaTableMixin,
-    markets_table_args,
     new_markets_uid,
 )
 
@@ -17,14 +16,14 @@ from msm.base import (
 class AccountGroupTable(MarketsMetaTableMixin, MarketsBase):
     """Account grouping metadata used by market workflows."""
 
-    __metatable_identifier__ = "AccountGroup"
+    __tablename__ = "account_group"
     __metatable_description__ = (
-        "Account group registry keyed by group_name. Defines reusable account "
-        "sets such as risk buckets or operational groups; membership is stored "
-        "on AccountTable.account_group_uid."
+        "One row per group of accounts, such as a risk bucket or an operating desk. An account is "
+        "in at most one."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
+    __metatable_concept_name__ = "Account Group"
+    __metatable_labels__ = ["accounts", "reference-data"]
+    __table_args__ = (
         Index(
             None,
             "group_name",
@@ -38,23 +37,25 @@ class AccountGroupTable(MarketsMetaTableMixin, MarketsBase):
         default=new_markets_uid,
         info={
             "label": "UID",
-            "description": "Stable account group identity referenced by AccountTable.account_group_uid.",
+            "description": "Permanent ID of the account group.",
         },
     )
     group_name: Mapped[str | None] = mapped_column(
         String(100),
         nullable=True,
         info={
-            "label": "Group Name",
-            "description": "Unique account group name such as a risk bucket or operating desk.",
+            "label": "Group name",
+            "description": (
+                "Name of the group, such as a risk bucket or an operating desk; unique."
+            ),
         },
     )
     group_description: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,
         info={
-            "label": "Group Description",
-            "description": "Free-form description of the account group membership intent.",
+            "label": "Group description",
+            "description": "Which accounts belong in the group; null when not described.",
         },
     )
     metadata_json: Mapped[dict | None] = mapped_column(
@@ -62,7 +63,7 @@ class AccountGroupTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Metadata",
-            "description": "JSON metadata for group provenance, labels, or operational hints.",
+            "description": "Further attributes of the group, as JSON; null when there are none.",
         },
     )
 

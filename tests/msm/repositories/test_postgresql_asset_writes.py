@@ -16,7 +16,7 @@ import pytest
 from mainsequence.client.exceptions import BadRequestError
 
 from metatables import MetaTable
-from msm.api.assets import Asset, Bond, CurrencySpot
+from msm.api.assets import Asset, AssetType, Bond, CurrencySpot
 from msm.api.calendars import Calendar
 from msm.api.derivatives import Future
 from msm.api.issuers import Issuer
@@ -33,7 +33,7 @@ def markets(postgresql_markets, monkeypatch):
     engine, context, operations = postgresql_markets
     with engine.begin() as connection:
         connection.exec_driver_sql(
-            "ALTER TABLE ms_markets__futureassetdetails "
+            "ALTER TABLE mainsequence_markets.future_asset_details "
             f"ADD CONSTRAINT refused_unit CHECK (contract_unit <> '{REFUSED}')"
         )
     run = MetaTable.execute_transaction
@@ -49,7 +49,7 @@ def markets(postgresql_markets, monkeypatch):
     for name in ("NYSE", "DESK"):
         Calendar.create(unique_identifier=name, display_name=name, calendar_type="CUSTOM")
     index = _insert(
-        engine, "ms_markets__index", calculation_method="custom", value_format="decimal"
+        engine, "index", calculation_method="custom", value_format="decimal"
     )
     return SimpleNamespace(
         engine=engine,
@@ -80,9 +80,9 @@ def future(markets, identifier: str, **values) -> dict:
 
 VERSIONS = (
     "SELECT a.unique_identifier, a.uid, a.xmin::text, d.xmin::text, l.xmin::text, c.unique_identifier "
-    "FROM ms_markets__asset a JOIN ms_markets__futureassetdetails d ON d.asset_uid = a.uid "
-    "LEFT JOIN ms_markets__assetcalendar l ON l.asset_uid = a.uid "
-    "LEFT JOIN ms_markets__calendar c ON c.uid = l.calendar_uid ORDER BY 1"
+    "FROM mainsequence_markets.asset a JOIN mainsequence_markets.future_asset_details d ON d.asset_uid = a.uid "
+    "LEFT JOIN mainsequence_markets.asset_calendar l ON l.asset_uid = a.uid "
+    "LEFT JOIN mainsequence_markets.calendar c ON c.uid = l.calendar_uid ORDER BY 1"
 )
 
 
@@ -117,7 +117,7 @@ def test_a_long_mixed_list_writes_every_valid_future(markets) -> None:
     stored = _scalar_rows(markets.engine, VERSIONS)
     assert [(row[0], row[-1]) for row in stored] == [(name, "NYSE") for name in valid]
     # No refused item left an asset.
-    assert _scalar_rows(markets.engine, "SELECT count(*) FROM ms_markets__asset") == [(1497 + 2,)]
+    assert _scalar_rows(markets.engine, "SELECT count(*) FROM mainsequence_markets.asset") == [(1497 + 2,)]
 
     # The same call again, corrected, adds the refused ones and rewrites no other row.
     markets.operations.clear()
@@ -179,6 +179,7 @@ def test_assets_spots_and_bonds_are_inserted_updated_and_left_alone(markets) -> 
     )
     first = Bond.upsert(bond)
     matured = Bond.upsert({**bond, "maturity_date": dt.date(2030, 1, 1)})
+    AssetType.upsert(asset_type="equity", display_name="Equity")
     plain = Asset.upsert_many(
         [
             {"unique_identifier": "EURUSD"},

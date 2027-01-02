@@ -193,7 +193,7 @@ attach only this dependency set explicitly:
 ```python
 import msm
 
-msm.start_engine(models=["AssetType", "Asset", "IndexType", "Index", "FutureAssetDetails"])
+msm.start_engine(models=["asset_type", "asset", "index_type", "index", "future_asset_details"])
 ```
 
 A process that also writes the underlying `Index`, as both workflows above do,

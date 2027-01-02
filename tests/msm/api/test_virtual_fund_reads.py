@@ -45,12 +45,12 @@ def test_the_funds_of_the_stored_target_allocation_are_one_read(markets) -> None
         ],
     )
     (stored,) = _rows(
-        engine, "SELECT uid, account_allocation_model_uid FROM ms_markets__accounttargetallocation"
+        engine, "SELECT uid, account_allocation_model_uid FROM mainsequence_markets__account_target_allocation"
     )
     # Another allocation of the same account, with a fund of the first portfolio.
     other = _insert(
         engine,
-        "ms_markets__accounttargetallocation",
+        "account_target_allocation",
         uid=uuid.uuid4().hex,
         unique_identifier="another-allocation",
         account_uid=account.hex,
@@ -58,7 +58,7 @@ def test_the_funds_of_the_stored_target_allocation_are_one_read(markets) -> None
     )
     _insert(
         engine,
-        "ms_markets__virtualfund",
+        "virtual_fund",
         uid=uuid.uuid4().hex,
         unique_identifier="fund-of-another-allocation",
         account_uid=account.hex,

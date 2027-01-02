@@ -158,7 +158,7 @@ Rules:
 ## Runtime Attachment
 
 An application reaches accounts through the Markets API. It selects the remote
-backend once at startup, attaches nothing and holds no role on `mainsequence.markets`
+backend once at startup, attaches nothing and holds no role on `mainsequence_markets`
 (`.agents/skills/ms_markets/start_here/SKILL.md`):
 
 ```python

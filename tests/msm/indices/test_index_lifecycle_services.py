@@ -8,7 +8,13 @@ from sqlalchemy import ForeignKey, MetaData, String
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import Uuid
 
-from msm.base import MarketsBase, MarketsMetaTableMixin, markets_table_args, new_markets_uid
+from msm.base import (
+    MARKETS_NAMESPACE,
+    MarketsMetaTableMixin,
+    new_markets_uid,
+    table_identifier,
+    table_relation,
+)
 from msm.time_index.indices.storage import IndexValues1d
 from msm.models import IndexTable
 from msm.services.indices import (
@@ -41,8 +47,10 @@ def test_formula_input_mapper_exposes_exact_public_source_binding() -> None:
 def _fake_canonical_meta_table(storage_model, *, meta_table_uid: uuid.UUID) -> SimpleNamespace:
     return SimpleNamespace(
         uid=meta_table_uid,
-        identifier=storage_model.__metatable_identifier__,
-        namespace="mainsequence.markets",
+        identifier=table_identifier(storage_model),
+        namespace=MARKETS_NAMESPACE,
+        physical_schema=MARKETS_NAMESPACE,
+        relation=table_relation(storage_model),
         cadence="1d",
         physical_table_name=storage_model.__table__.name,
         table_index_names=["time_index", "index_identifier"],
@@ -105,10 +113,12 @@ def test_canonical_dataset_access_does_not_infer_edit_from_the_registering_user(
 
 
 def test_extension_provider_rejects_column_name_without_foreign_key() -> None:
-    class LooksLikeIndexValues(MarketsMetaTableMixin, MarketsBase):
-        __metatable_identifier__ = "TestLooksLikeIndexValues"
-        __metatable_description__ = "Test table with a misleading column name."
-        __table_args__ = markets_table_args(__metatable_identifier__)
+    class ExtensionBase(DeclarativeBase):
+        metadata = MetaData()
+
+    class LooksLikeIndexValues(MarketsMetaTableMixin, ExtensionBase):
+        __tablename__ = "looks_like_index_values"
+        __metatable_namespace__ = "my_extension"
 
         uid: Mapped[uuid.UUID] = mapped_column(
             Uuid(as_uuid=True), primary_key=True, default=new_markets_uid
@@ -132,9 +142,8 @@ def test_extension_provider_requires_no_core_updater_inheritance() -> None:
         metadata = MetaData()
 
     class ExtensionOwnedIndexStorage(MarketsMetaTableMixin, ExtensionBase):
-        __metatable_identifier__ = "TestExtensionOwnedIndexStorage"
-        __metatable_description__ = "Extension-owned Index observations for registry testing."
-        __table_args__ = markets_table_args(__metatable_identifier__)
+        __tablename__ = "index_observations"
+        __metatable_namespace__ = "my_extension"
 
         uid: Mapped[uuid.UUID] = mapped_column(
             Uuid(as_uuid=True), primary_key=True, default=new_markets_uid

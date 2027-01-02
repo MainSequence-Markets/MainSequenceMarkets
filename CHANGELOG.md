@@ -16,12 +16,38 @@ and this project follows versioned releases.
     no holdings, and agree on the latest snapshot. Flat snapshots count in `limit`.
   - With `overwrite=True`, an empty list replaces the positions stored at that time, and positions
     replace a flat snapshot. The set keeps its UID.
-  - Migration `0041` adds the column, false on every stored set. Apply it before running this
-    release. A close already stored as a set without rows counts as unfinished until it is published
-    again with an empty list and `overwrite=True`.
+  - A set that is not marked and has no rows counts as unfinished.
 
 ### Changed
 
+- **Breaking change**. Every Markets table has a new name, in the schema `mainsequence_markets`, and
+  the migration history starts again
+  ([ADR 0070](https://mainsequence-markets.github.io/MainSequenceMarkets/ADR/0070-markets-tables-are-named-by-hand-in-their-own-schema/)).
+  - **Names.** `public.ms_markets__accountallocationlinests` is
+    `mainsequence_markets.account_allocation_lines`. The
+    [list of the 66 tables](https://mainsequence-markets.github.io/MainSequenceMarkets/planning/implementation_tasks/table_names_and_concepts_plan/)
+    has each old and new name. Change them in your SQL, your revisions and your lookups.
+  - **Existing databases are not upgraded.** One revision, `0001_markets_tables`, replaces the 25
+    earlier ones and creates every table. A database that holds Markets tables of 6.6 or earlier
+    must be emptied of them, and of the tables with foreign keys to them, before this release
+    migrates it, and then loaded again. Nothing does that by itself.
+  - **Concepts.** Every table has a business concept name, labels, and a description that says what
+    one row is. The descriptions of the foreign keys say what each relationship means.
+  - **Three new foreign keys.** Register an `AssetType` before an asset has it, and an `IndexType`
+    before an index has it: a type that is not registered is refused, and a type in use cannot be
+    deleted. A portfolio's description is deleted with the portfolio.
+  - **Your own tables.** `__metatable_identifier__`, `__markets_base_identifier__` and
+    `__markets_storage_app__` are gone. State `__tablename__`, and a `__metatable_namespace__` that
+    is a schema name: `my_project`, not `my-project` or `com.my_project`. An instance of a
+    Markets contract is `<contract>__<instance_key>` in your schema, such as
+    `my_provider.trades__main`, and its class states its own `__metatable_concept_name__`.
+  - **`interpolated_prices_instance_key`** takes `source_table`, the source's namespace and name
+    (`my_project.daily_bars`), instead of `source_table_name`. Every key changes.
+  - **Text that selects a model is the table's name**: `msm.start_engine(models=["asset"])`, not
+    `"Asset"`.
+  - **Every updater starts a new update history**, because MetaTables hashes the namespace into the
+    update's identity.
+  - `msm.time_index.execution.upgrade`, which mapped orders from before 6.0.0, is removed.
 - **Breaking change**. The `msm.api.http` package has been removed. Install
   [ms-markets-connectors](https://github.com/MainSequence-Markets/ms-markets-connectors)
   to use the account sync contract. Generic HTTP helpers ship with
@@ -58,9 +84,8 @@ and this project follows versioned releases.
   `protect_from_deletion` (#187). The next MetaTables release removes the argument from the functions
   it calls, and every call would have failed. Tables that migrations create stay protected from a
   normal delete.
-- **Requires `mainsequence` 9.0.58 and `mainsequence-metatable` 0.1.102**
-  (`mainsequence>=9.0.58,<10`, `mainsequence-metatable>=0.1.102,<0.2`). With it a table declares a
-  concept name, and its skills say that every table needs one. No ms-markets table declares one yet.
+- **Requires `mainsequence` 9.0.58 and `mainsequence-metatable` 0.1.103**
+  (`mainsequence>=9.0.58,<10`, `mainsequence-metatable>=0.1.103,<0.2`).
 - `Future.filter` and `CurrencySpot.filter` send one MetaTables read for each page instead of two
   (#186). Their arguments, rows, order and paging are the same.
 

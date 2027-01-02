@@ -25,9 +25,9 @@ WHEN = dt.datetime(2026, 11, 23, 15, 42, tzinfo=dt.UTC)
 def test_a_batch_and_its_execution_rows_on_postgresql(postgresql_markets, monkeypatch) -> None:
     engine, context, operations = postgresql_markets
     serve_runtime(monkeypatch, lambda **_kwargs: SimpleNamespace(context=context))
-    account = insert(engine, "ms_markets__account", unique_identifier="account-1")
-    insert(engine, "ms_markets__asset", unique_identifier="AAPL")
-    insert(engine, "ms_markets__asset", unique_identifier="MSFT")
+    account = insert(engine, "account", unique_identifier="account-1")
+    insert(engine, "asset", unique_identifier="AAPL")
+    insert(engine, "asset", unique_identifier="MSFT")
     order = {
         "uid": uuid.uuid4(),
         "account_identifier": "account-1",
@@ -67,7 +67,7 @@ def test_a_batch_and_its_execution_rows_on_postgresql(postgresql_markets, monkey
     assert operations[:2] == ["transaction", "transaction"]
     assert "is not present in table" in refused.failed[0].detail
     with engine.connect() as connection:
-        quantity = connection.execute(sa.text("SELECT quantity FROM ms_markets__order")).scalar_one()
-        status = connection.execute(sa.text("SELECT status FROM ms_markets__ordersts")).scalar_one()
-        trades = connection.execute(sa.text("SELECT count(*) FROM ms_markets__tradests")).scalar_one()
+        quantity = connection.execute(sa.text("SELECT quantity FROM mainsequence_markets.order")).scalar_one()
+        status = connection.execute(sa.text("SELECT status FROM mainsequence_markets.order_state")).scalar_one()
+        trades = connection.execute(sa.text("SELECT count(*) FROM mainsequence_markets.trades")).scalar_one()
     assert (quantity, status, trades) == (10.0, "filled", 1)

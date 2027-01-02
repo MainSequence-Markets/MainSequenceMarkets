@@ -23,7 +23,12 @@ from msm.repositories.crud import (
     build_bulk_upsert_model_operation,
     bulk_upsert_model,
 )
-from tests.support.sqlite_markets import _count, _refuse_identical_rewrites, serve_row_operations
+from tests.support.sqlite_markets import (
+    _count,
+    _refuse_identical_rewrites,
+    register_asset_types,
+    serve_row_operations,
+)
 
 KEY = ("unique_identifier",)
 STATUSES = ("inserted", "updated", "unchanged")
@@ -245,13 +250,17 @@ def test_the_builder_refuses_a_statement_over_the_limit(offline_postgresql_runti
 
 @pytest.fixture
 def sqlite_markets_prepare():
-    return _refuse_identical_rewrites
+    def prepare(engine) -> None:
+        _refuse_identical_rewrites(engine)
+        register_asset_types(engine, "equity", "bond")
+
+    return prepare
 
 
 def _stored(markets, asset_type: str) -> int:
     with markets.engine.connect() as connection:
         return connection.exec_driver_sql(
-            "SELECT count(*) FROM ms_markets__asset WHERE asset_type = ?", (asset_type,)
+            "SELECT count(*) FROM mainsequence_markets__asset WHERE asset_type = ?", (asset_type,)
         ).scalar_one()
 
 
@@ -271,7 +280,7 @@ def test_a_long_list_is_upserted_on_sqlite(sqlite_markets) -> None:
         for index, row in enumerate(values)
     ]
     assert result["row_count"] == 7000
-    assert _count(sqlite_markets.engine, "ms_markets__asset") == 7000
+    assert _count(sqlite_markets.engine, "asset") == 7000
     assert _stored(sqlite_markets, "bond") == 1
     # Each batch reads its statuses, then runs a guard, the upsert and the read of its rows.
     assert len(sqlite_markets.statements) == 8
@@ -295,7 +304,7 @@ def test_more_statements_than_one_transaction_holds_run_on_sqlite(sqlite_markets
         (row["unique_identifier"], "unchanged" if 100 <= index < 103 else "inserted")
         for index, row in enumerate(values)
     ]
-    assert _count(sqlite_markets.engine, "ms_markets__asset") == 2000
+    assert _count(sqlite_markets.engine, "asset") == 2000
 
 
 def test_a_failure_keeps_the_batches_before_it_and_a_repeat_finishes(
@@ -317,7 +326,7 @@ def test_a_failure_keeps_the_batches_before_it_and_a_repeat_finishes(
     with pytest.raises(RuntimeError, match="went away"):
         _upsert(values, sqlite_markets.context)
 
-    written = _count(sqlite_markets.engine, "ms_markets__asset")
+    written = _count(sqlite_markets.engine, "asset")
     assert 0 < written < 120
 
     result = _upsert(values, sqlite_markets.context)
@@ -326,7 +335,7 @@ def test_a_failure_keeps_the_batches_before_it_and_a_repeat_finishes(
         *["unchanged"] * written,
         *["inserted"] * (120 - written),
     ]
-    assert _count(sqlite_markets.engine, "ms_markets__asset") == 120
+    assert _count(sqlite_markets.engine, "asset") == 120
 
 
 def test_the_row_api_upserts_a_list_longer_than_one_statement(sqlite_markets, monkeypatch) -> None:

@@ -134,6 +134,7 @@ nav:
       - Portfolio Runs In Parallel: ADR/0067-portfolio-runs-in-parallel.md
       - Progress Events On A Long Request: ADR/0068-connector-operation-progress.md
       - The Library And The Markets API Ship Separately: ADR/0069-the-library-and-the-markets-api-ship-separately.md
+      - Markets Tables Are Named By Hand In Their Own Schema: ADR/0070-markets-tables-are-named-by-hand-in-their-own-schema.md
       - Command Center Asset Monitor Helpers: ADR/0034-command-center-asset-monitor-helpers.md
       - Execution Engine:
           - Execution Engine Architecture: ADR/execution_engine/0001-execution-engine-architecture.md

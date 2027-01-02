@@ -1,7 +1,7 @@
 """Reusable read services for the published portfolio series (ADR 0060).
 
 Portfolio values, portfolio weights and signal weights are stored once, in the
-Markets-owned ``PortfoliosTS``, ``PortfolioWeightsTS`` and ``SignalWeightsTS``
+Markets-owned ``portfolio_values``, ``portfolio_weights`` and ``signal_weights``
 tables. The reads here run compiled SQL on those tables only; Markets reads no
 other application's table.
 """
@@ -68,7 +68,7 @@ def latest_portfolio_weights(
 
     ``portfolio_identifiers`` are ``PortfolioTable.unique_identifier`` values,
     which are also the storage-facing ``portfolio_identifier`` dimension of the
-    ``PortfolioWeightsTS`` contract. When ``weights_date`` is provided and
+    ``portfolio_weights`` contract. When ``weights_date`` is provided and
     ``as_of=True``, each portfolio resolves to its latest snapshot at or before
     that timestamp. When ``as_of=False``, rows must match ``weights_date``
     exactly. With no ``weights_date``, the latest snapshot for each portfolio is

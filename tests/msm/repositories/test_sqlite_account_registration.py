@@ -40,8 +40,8 @@ def _holdings(engine):
     return _rows(
         engine,
         "SELECT h.asset_identifier, h.quantity, h.direction, h.time_index, h.target_trade_time, "
-        "h.extra_details, h.account_uid, s.uid AS holdings_set_uid FROM ms_markets__accountholdingsts h "
-        "JOIN ms_markets__accountholdingsset s ON s.uid = h.holdings_set_uid "
+        "h.extra_details, h.account_uid, s.uid AS holdings_set_uid FROM mainsequence_markets__account_holdings h "
+        "JOIN mainsequence_markets__account_holdings_set s ON s.uid = h.holdings_set_uid "
         "ORDER BY h.time_index, h.asset_identifier",
     )
 
@@ -54,14 +54,14 @@ def test_a_first_registration_creates_everything_in_one_transaction(sqlite_marke
 
     assert operations == ["read", "transaction"]
     response = result.response
-    (account,) = _rows(engine, "SELECT * FROM ms_markets__account")
+    (account,) = _rows(engine, "SELECT * FROM mainsequence_markets__account")
     assert account["unique_identifier"] == "venue::account-1"
     assert account["account_name"] == "Venue account"
     assert uuid.UUID(str(response["account"]["uid"])).hex == account["uid"]
 
     assert _rows(
         engine,
-        "SELECT asset_type, display_name, description FROM ms_markets__assettype ORDER BY asset_type",
+        "SELECT asset_type, display_name, description FROM mainsequence_markets__asset_type ORDER BY asset_type",
     ) == [
         {
             "asset_type": "currency",
@@ -70,7 +70,7 @@ def test_a_first_registration_creates_everything_in_one_transaction(sqlite_marke
         },
         {"asset_type": "venue_equity", "display_name": "Venue equity", "description": None},
     ]
-    assets = _rows(engine, "SELECT uid, unique_identifier, asset_type FROM ms_markets__asset ORDER BY unique_identifier")
+    assets = _rows(engine, "SELECT uid, unique_identifier, asset_type FROM mainsequence_markets__asset ORDER BY unique_identifier")
     assert [(row["unique_identifier"], row["asset_type"]) for row in assets] == [
         ("USD", "currency"),
         ("venue::AAPL", "venue_equity"),
@@ -83,7 +83,7 @@ def test_a_first_registration_creates_everything_in_one_transaction(sqlite_marke
     assert _rows(
         engine,
         "SELECT asset_identifier, time_index, name, ticker, exchange_code "
-        "FROM ms_markets__assetsnapshotsts ORDER BY asset_identifier",
+        "FROM mainsequence_markets__asset_snapshots ORDER BY asset_identifier",
     ) == [
         {"asset_identifier": "venue::AAPL", "time_index": STORED_DAY_1, "name": "Apple Inc.", "ticker": "AAPL", "exchange_code": "XNAS"},
         {"asset_identifier": "venue::MSFT", "time_index": STORED_DAY_1, "name": "Microsoft", "ticker": "MSFT", "exchange_code": "XNAS"},
@@ -161,7 +161,7 @@ def test_a_sync_of_known_assets_costs_one_read_and_one_transaction(sqlite_market
     }
     assert [(write.resource, write.action) for write in result.writes] == [("account-holdings", "add")]
     engine = sqlite_markets.engine
-    assert _count(engine, "ms_markets__assetsnapshotsts") == 2
+    assert _count(engine, "asset_snapshots") == 2
     assert [
         (row["time_index"], row["asset_identifier"], row["quantity"]) for row in _holdings(engine)
     ] == [
@@ -212,8 +212,8 @@ def test_different_holdings_without_overwrite_are_refused_and_nothing_is_written
 
     assert operations == ["read"]
     assert _holdings(engine) == before
-    assert _rows(engine, "SELECT unique_identifier FROM ms_markets__asset WHERE unique_identifier = 'venue::NVDA'") == []
-    assert _rows(engine, "SELECT account_name FROM ms_markets__account") == [{"account_name": "Venue account"}]
+    assert _rows(engine, "SELECT unique_identifier FROM mainsequence_markets__asset WHERE unique_identifier = 'venue::NVDA'") == []
+    assert _rows(engine, "SELECT account_name FROM mainsequence_markets__account") == [{"account_name": "Venue account"}]
 
 
 def test_different_holdings_with_overwrite_replace_the_rows_of_the_same_set(sqlite_markets) -> None:
@@ -235,7 +235,7 @@ def test_different_holdings_with_overwrite_replace_the_rows_of_the_same_set(sqli
 def _sets(engine):
     return _rows(
         engine,
-        "SELECT uid, time_index, is_flat FROM ms_markets__accountholdingsset ORDER BY time_index",
+        "SELECT uid, time_index, is_flat FROM mainsequence_markets__account_holdings_set ORDER BY time_index",
     )
 
 
@@ -284,7 +284,7 @@ def test_an_empty_list_does_not_match_a_set_whose_rows_were_never_written(sqlite
     account = register_account(sqlite_markets.context, _request()).response["account"]["uid"]
     unfinished = _insert(
         engine,
-        "ms_markets__accountholdingsset",
+        "account_holdings_set",
         uid=uuid.uuid4().hex,
         account_uid=uuid.UUID(str(account)).hex,
         time_index=DAY_2,
@@ -331,7 +331,7 @@ def test_a_registration_without_positions_is_refused(sqlite_markets) -> None:
 
     with pytest.raises(ValidationError, match="positions\n  Field required"):
         register_account(sqlite_markets.context, request)
-    assert _count(sqlite_markets.engine, "ms_markets__account") == 0
+    assert _count(sqlite_markets.engine, "account") == 0
 
 
 def test_a_changed_account_field_updates_only_the_account(sqlite_markets) -> None:
@@ -342,18 +342,18 @@ def test_a_changed_account_field_updates_only_the_account(sqlite_markets) -> Non
         _request(account_name="Renamed", account_is_active=False, is_paper=None),
     )
 
-    (account,) = _rows(engine := sqlite_markets.engine, "SELECT * FROM ms_markets__account")
+    (account,) = _rows(engine := sqlite_markets.engine, "SELECT * FROM mainsequence_markets__account")
     assert (account["account_name"], account["account_is_active"], account["is_paper"]) == ("Renamed", 0, 1)
     assert result.response["account"]["uid"] == first.response["account"]["uid"]
     assert result.response["written"]["accounts"] == {"created": 0, "changed": 1}
     assert [(write.resource, write.action) for write in result.writes] == [("account", "update")]
-    assert _count(engine, "ms_markets__accountholdingsts") == 3
+    assert _count(engine, "account_holdings") == 3
 
 
 def test_an_existing_asset_of_another_type_refuses_the_registration(sqlite_markets, monkeypatch) -> None:
     engine = sqlite_markets.engine
-    _insert(engine, "ms_markets__asset", uid=uuid.uuid4().hex, unique_identifier="venue::AAPL", asset_type="equity")
-    _insert(engine, "ms_markets__asset", uid=uuid.uuid4().hex, unique_identifier="USD", asset_type=None)
+    _insert(engine, "asset", uid=uuid.uuid4().hex, unique_identifier="venue::AAPL", asset_type="equity")
+    _insert(engine, "asset", uid=uuid.uuid4().hex, unique_identifier="USD", asset_type=None)
     operations = _record_operations(monkeypatch)
 
     with pytest.raises(AssetTypeConflictError) as refused:
@@ -362,9 +362,9 @@ def test_an_existing_asset_of_another_type_refuses_the_registration(sqlite_marke
     assert "'venue::AAPL' is 'equity', not 'venue_equity'" in str(refused.value)
     assert "'USD' is None, not 'currency'" in str(refused.value)
     assert operations == ["read"]
-    assert _count(engine, "ms_markets__account") == 0
-    assert _count(engine, "ms_markets__assettype") == 0
-    assert _count(engine, "ms_markets__asset") == 2
+    assert _count(engine, "account") == 0
+    assert _count(engine, "asset_type") == 0
+    assert _count(engine, "asset") == 2
 
 
 def test_unknown_and_repeated_position_assets_are_refused_before_any_write(sqlite_markets, monkeypatch) -> None:
@@ -393,7 +393,7 @@ def test_unknown_and_repeated_position_assets_are_refused_before_any_write(sqlit
         )
 
     assert operations == ["read"]
-    assert _count(sqlite_markets.engine, "ms_markets__asset") == 0
+    assert _count(sqlite_markets.engine, "asset") == 0
 
 
 def test_a_position_may_name_an_existing_asset_not_listed_in_assets(sqlite_markets) -> None:
@@ -418,7 +418,7 @@ def test_snapshots_are_written_only_when_they_change_after_the_latest(sqlite_mar
     earlier = register_account(sqlite_markets.context, renamed)
 
     assert earlier.response["written"]["asset_snapshots"]["created"] == 0
-    assert _count(engine, "ms_markets__assetsnapshotsts") == 2
+    assert _count(engine, "asset_snapshots") == 2
 
     later = dict(renamed, holdings_date=(DAY_2 + dt.timedelta(days=1)).isoformat())
     result = register_account(sqlite_markets.context, later)
@@ -426,7 +426,7 @@ def test_snapshots_are_written_only_when_they_change_after_the_latest(sqlite_mar
     assert result.response["written"]["asset_snapshots"]["created"] == 1
     assert _rows(
         engine,
-        "SELECT asset_identifier, name FROM ms_markets__assetsnapshotsts ORDER BY time_index, asset_identifier",
+        "SELECT asset_identifier, name FROM mainsequence_markets__asset_snapshots ORDER BY time_index, asset_identifier",
     ) == [
         {"asset_identifier": "venue::AAPL", "name": "Apple Inc."},
         {"asset_identifier": "venue::MSFT", "name": "Microsoft"},
@@ -440,7 +440,7 @@ def test_holdings_take_the_account_uid_that_exists_when_another_call_created_it_
     engine = sqlite_markets.engine
     existing = _account(engine)
     _asset(engine, "AAA")
-    (row,) = _rows(engine, "SELECT unique_identifier FROM ms_markets__account")
+    (row,) = _rows(engine, "SELECT unique_identifier FROM mainsequence_markets__account")
     writes = AccountRegistrationWrites(
         account_identifier=row["unique_identifier"],
         holdings_date=DAY_1,
@@ -456,7 +456,7 @@ def test_holdings_take_the_account_uid_that_exists_when_another_call_created_it_
 
     assert uuid.UUID(answer["rows"][0]["uid"]) == existing
     assert {row["account_uid"] for row in _holdings(engine)} == {existing.hex}
-    assert _rows(engine, "SELECT account_name FROM ms_markets__account") == [{"account_name": "Second caller"}]
+    assert _rows(engine, "SELECT account_name FROM mainsequence_markets__account") == [{"account_name": "Second caller"}]
 
 
 def test_a_holdings_set_created_in_between_refuses_the_transaction(sqlite_markets) -> None:
@@ -474,8 +474,8 @@ def test_a_holdings_set_created_in_between_refuses_the_transaction(sqlite_market
     )
 
     assert run_registration_writes(sqlite_markets.context, writes)["rows"] == []
-    assert _rows(engine, "SELECT account_name FROM ms_markets__account") == [{"account_name": "Venue account"}]
-    assert _count(engine, "ms_markets__accountholdingsts") == 3
+    assert _rows(engine, "SELECT account_name FROM mainsequence_markets__account") == [{"account_name": "Venue account"}]
+    assert _count(engine, "account_holdings") == 3
 
 
 def test_currency_get_or_create_creates_once_and_refuses_another_type(sqlite_markets, monkeypatch) -> None:
@@ -488,12 +488,12 @@ def test_currency_get_or_create_creates_once_and_refuses_another_type(sqlite_mar
     assert operations == ["transaction", "transaction"]
     assert created["uid"] == again["uid"]
     assert (created["unique_identifier"], created["asset_type"]) == ("EUR", "currency")
-    assert _rows(engine, "SELECT asset_type FROM ms_markets__assettype") == [{"asset_type": "currency"}]
+    assert _rows(engine, "SELECT asset_type FROM mainsequence_markets__asset_type") == [{"asset_type": "currency"}]
 
-    _insert(engine, "ms_markets__asset", uid=uuid.uuid4().hex, unique_identifier="BTC", asset_type="crypto")
+    _insert(engine, "asset", uid=uuid.uuid4().hex, unique_identifier="BTC", asset_type="crypto")
     with pytest.raises(AssetTypeConflictError, match="'BTC' exists with an asset_type other than 'currency'"):
         get_or_create_currency_asset(sqlite_markets.context, code="BTC")
-    assert _rows(engine, "SELECT asset_type FROM ms_markets__asset WHERE unique_identifier = 'BTC'") == [
+    assert _rows(engine, "SELECT asset_type FROM mainsequence_markets__asset WHERE unique_identifier = 'BTC'") == [
         {"asset_type": "crypto"}
     ]
 
@@ -518,7 +518,7 @@ def test_a_new_asset_type_is_created_with_its_events(sqlite_markets) -> None:
 
     rows = _rows(
         sqlite_markets.engine,
-        "SELECT asset_type, event_types FROM ms_markets__assettype ORDER BY asset_type",
+        "SELECT asset_type, event_types FROM mainsequence_markets__asset_type ORDER BY asset_type",
     )
     assert {row["asset_type"]: json.loads(row["event_types"]) for row in rows} == {
         "currency": [],

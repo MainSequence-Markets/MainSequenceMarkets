@@ -1,0 +1,1265 @@
+{
+ "account_holdings": {
+  "cadence": null,
+  "contract_hash": "mt_my_app_43f6685bfa7e24cea7ff30c3f8972047",
+  "ddl_postgresql": [
+   "CREATE TABLE my_app.account_holdings__main (",
+   "time_index TIMESTAMP WITH TIME ZONE NOT NULL",
+   "account_uid UUID NOT NULL",
+   "asset_identifier VARCHAR(255) NOT NULL",
+   "holdings_set_uid UUID NOT NULL",
+   "is_trade_snapshot BOOLEAN",
+   "quantity FLOAT",
+   "direction SMALLINT NOT NULL",
+   "target_trade_time TIMESTAMP WITH TIME ZONE",
+   "extra_details JSONB",
+   "CONSTRAINT fk__my_app__account_holdings__main__account_uid__mai_480ebc6fe6 FOREIGN KEY(account_uid) REFERENCES mainsequence_markets.account (uid) ON DELETE RESTRICT",
+   "CONSTRAINT fk__my_app__account_holdings__main__asset_identifier_07880a7e54 FOREIGN KEY(asset_identifier) REFERENCES mainsequence_markets.asset (unique_identifier) ON DELETE RESTRICT",
+   "CONSTRAINT fk__my_app__account_holdings__main__holdings_set_uid_436ccfd976 FOREIGN KEY(holdings_set_uid) REFERENCES mainsequence_markets.account_holdings_set (uid) ON DELETE CASCADE",
+   "CREATE UNIQUE INDEX uix__my_app__account_holdings__main__time_index__acc_0a214ef6a6 ON my_app.account_holdings__main (time_index, account_uid, asset_identifier)"
+  ],
+  "ddl_sqlite": [
+   "CREATE TABLE my_app.account_holdings__main (",
+   "time_index DATETIME NOT NULL",
+   "account_uid CHAR(32) NOT NULL",
+   "asset_identifier VARCHAR(255) NOT NULL",
+   "holdings_set_uid CHAR(32) NOT NULL",
+   "is_trade_snapshot BOOLEAN",
+   "quantity FLOAT",
+   "direction SMALLINT NOT NULL",
+   "target_trade_time DATETIME",
+   "extra_details JSON",
+   "CREATE UNIQUE INDEX my_app.uix__my_app__account_holdings__main__time_index__acc_0a214ef6a6 ON account_holdings__main (time_index, account_uid, asset_identifier)"
+  ],
+  "description": "One row per account, asset and time. The positions an investment account holds: the quantity of each stock, bond, currency or other asset, and whether it is long or short. Added each time the account's holdings are recorded.",
+  "index_names": [
+   "time_index",
+   "account_uid",
+   "asset_identifier"
+  ],
+  "info": {},
+  "labels": [
+   "accounts",
+   "positions"
+  ],
+  "registration_request_sha256": "f61b1f2cc4eceb6b8e50fbf4057cfb8b4d425bbb44287ec62567a3d5db76b746",
+  "storage_layout": null,
+  "table": "my_app.account_holdings__main",
+  "time_index_name": "time_index"
+ },
+ "asset_pricing_details": {
+  "cadence": null,
+  "contract_hash": "mt_my_provider_753286d65c09515af9c23555ca117ca8",
+  "ddl_postgresql": [
+   "CREATE TABLE my_provider.asset_pricing_details__main (",
+   "time_index TIMESTAMP WITH TIME ZONE NOT NULL",
+   "asset_identifier VARCHAR(255) NOT NULL",
+   "instrument_dump JSONB NOT NULL",
+   "instrument_type VARCHAR(128) NOT NULL",
+   "serialization_format VARCHAR(128) NOT NULL",
+   "pricing_package_version VARCHAR(64)",
+   "source VARCHAR(255)",
+   "metadata JSONB",
+   "CONSTRAINT fk__my_provider__asset_pricing_details__main__asset_4f12c597a0 FOREIGN KEY(asset_identifier) REFERENCES mainsequence_markets.asset (unique_identifier) ON DELETE RESTRICT",
+   "CREATE UNIQUE INDEX uix__my_provider__asset_pricing_details__main__time_42d062ebfe ON my_provider.asset_pricing_details__main (time_index, asset_identifier)"
+  ],
+  "ddl_sqlite": [
+   "CREATE TABLE my_provider.asset_pricing_details__main (",
+   "time_index DATETIME NOT NULL",
+   "asset_identifier VARCHAR(255) NOT NULL",
+   "instrument_dump JSON NOT NULL",
+   "instrument_type VARCHAR(128) NOT NULL",
+   "serialization_format VARCHAR(128) NOT NULL",
+   "pricing_package_version VARCHAR(64)",
+   "source VARCHAR(255)",
+   "metadata JSON",
+   "CREATE UNIQUE INDEX my_provider.uix__my_provider__asset_pricing_details__main__time_42d062ebfe ON asset_pricing_details__main (time_index, asset_identifier)"
+  ],
+  "description": "One row per asset and time at which its terms were recorded. The past and present terms of a bond, swap or other instrument, stored so that it can be valued.",
+  "index_names": [
+   "time_index",
+   "asset_identifier"
+  ],
+  "info": {},
+  "labels": [
+   "fixed-income",
+   "pricing"
+  ],
+  "registration_request_sha256": "e813d9ddee47c8db16c33132531390d57bf24b73f4cdbcd52eb44bdc28d39829",
+  "storage_layout": null,
+  "table": "my_provider.asset_pricing_details__main",
+  "time_index_name": "time_index"
+ },
+ "discount_curves": {
+  "cadence": "1d",
+  "contract_hash": "mt_my_provider_f69aee2f5e04cc855a93d3be4d904858",
+  "ddl_postgresql": [
+   "CREATE TABLE my_provider.discount_curves__main (",
+   "time_index TIMESTAMP WITH TIME ZONE NOT NULL",
+   "curve_identifier VARCHAR(255) NOT NULL",
+   "curve VARCHAR NOT NULL",
+   "key_nodes TEXT",
+   "metadata_json JSONB",
+   "CONSTRAINT fk__my_provider__discount_curves__main__curve_identi_53d030c4c2 FOREIGN KEY(curve_identifier) REFERENCES mainsequence_markets.curve (unique_identifier) ON DELETE RESTRICT",
+   "CREATE UNIQUE INDEX uix__my_provider__discount_curves__main__time_index_0d9de85745 ON my_provider.discount_curves__main (time_index, curve_identifier)"
+  ],
+  "ddl_sqlite": [
+   "CREATE TABLE my_provider.discount_curves__main (",
+   "time_index DATETIME NOT NULL",
+   "curve_identifier VARCHAR(255) NOT NULL",
+   "curve VARCHAR NOT NULL",
+   "key_nodes TEXT",
+   "metadata_json JSON",
+   "CREATE UNIQUE INDEX my_provider.uix__my_provider__discount_curves__main__time_index_0d9de85745 ON discount_curves__main (time_index, curve_identifier)"
+  ],
+  "description": "One row per curve and time. The observed points of discount curves and other interest rate curves, compressed, and the quotes they were built from. Added when a curve is built.",
+  "index_names": [
+   "time_index",
+   "curve_identifier"
+  ],
+  "info": {},
+  "labels": [
+   "fixed-income",
+   "curves",
+   "market-data"
+  ],
+  "registration_request_sha256": "cc11395ab2667c8152e8635dc02a06e837db738e9393a235c18cd91f705231ae",
+  "storage_layout": null,
+  "table": "my_provider.discount_curves__main",
+  "time_index_name": "time_index"
+ },
+ "discount_curves_example_provider": {
+  "cadence": "1d",
+  "contract_hash": "mt_example_provider_24a57d0f3666888c3c0bbb738df83fe3",
+  "ddl_postgresql": [
+   "CREATE TABLE example_provider.discount_curves__main (",
+   "time_index TIMESTAMP WITH TIME ZONE NOT NULL",
+   "curve_identifier VARCHAR(255) NOT NULL",
+   "curve VARCHAR NOT NULL",
+   "key_nodes TEXT",
+   "metadata_json JSONB",
+   "CONSTRAINT fk__example_provider__discount_curves__main__curve_i_07b74d41a7 FOREIGN KEY(curve_identifier) REFERENCES mainsequence_markets.curve (unique_identifier) ON DELETE RESTRICT",
+   "CREATE UNIQUE INDEX uix__example_provider__discount_curves__main__time_i_1609e221e5 ON example_provider.discount_curves__main (time_index, curve_identifier)"
+  ],
+  "ddl_sqlite": [
+   "CREATE TABLE example_provider.discount_curves__main (",
+   "time_index DATETIME NOT NULL",
+   "curve_identifier VARCHAR(255) NOT NULL",
+   "curve VARCHAR NOT NULL",
+   "key_nodes TEXT",
+   "metadata_json JSON",
+   "CREATE UNIQUE INDEX example_provider.uix__example_provider__discount_curves__main__time_i_1609e221e5 ON discount_curves__main (time_index, curve_identifier)"
+  ],
+  "description": "One row per curve and time. The observed points of discount curves and other interest rate curves, compressed, and the quotes they were built from. Added when a curve is built.",
+  "index_names": [
+   "time_index",
+   "curve_identifier"
+  ],
+  "info": {},
+  "labels": [
+   "fixed-income",
+   "curves",
+   "market-data"
+  ],
+  "registration_request_sha256": "3e3723e9ebea9e9711f6910a82524ebfaf5599a50f00ac00abed9dc698a0bd4a",
+  "storage_layout": null,
+  "table": "example_provider.discount_curves__main",
+  "time_index_name": "time_index"
+ },
+ "external_prices": {
+  "cadence": "1d",
+  "contract_hash": "mt_ns_cadence_84e9548b0aef90eee3bcd6c4d7ad4f54",
+  "ddl_postgresql": [
+   "CREATE TABLE ns_cadence.external_prices__kept (",
+   "time_index TIMESTAMP WITH TIME ZONE NOT NULL",
+   "asset_identifier VARCHAR(255) NOT NULL",
+   "open_time TIMESTAMP WITH TIME ZONE",
+   "open FLOAT",
+   "high FLOAT",
+   "low FLOAT",
+   "close FLOAT",
+   "volume FLOAT",
+   "trade_count FLOAT",
+   "vwap FLOAT",
+   "interpolated BOOLEAN",
+   "CONSTRAINT fk__ns_cadence__external_prices__kept__asset_identif_c6a1805ef4 FOREIGN KEY(asset_identifier) REFERENCES mainsequence_markets.asset (unique_identifier) ON DELETE RESTRICT",
+   "CREATE UNIQUE INDEX uix__ns_cadence__external_prices__kept__time_index_73619123a1 ON ns_cadence.external_prices__kept (time_index, asset_identifier)"
+  ],
+  "ddl_sqlite": [
+   "CREATE TABLE ns_cadence.external_prices__kept (",
+   "time_index DATETIME NOT NULL",
+   "asset_identifier VARCHAR(255) NOT NULL",
+   "open_time DATETIME",
+   "open FLOAT",
+   "high FLOAT",
+   "low FLOAT",
+   "close FLOAT",
+   "volume FLOAT",
+   "trade_count FLOAT",
+   "vwap FLOAT",
+   "interpolated BOOLEAN",
+   "CREATE UNIQUE INDEX ns_cadence.uix__ns_cadence__external_prices__kept__time_index_73619123a1 ON external_prices__kept (time_index, asset_identifier)"
+  ],
+  "description": "One row per asset and day. Daily prices of stocks, currencies and other assets from outside data providers: open, high, low, close, volume and average price.",
+  "index_names": [
+   "time_index",
+   "asset_identifier"
+  ],
+  "info": {},
+  "labels": [
+   "prices",
+   "market-data"
+  ],
+  "registration_request_sha256": "506e41a6a6012ff59557704f80754b85ffa35a60f7d640ef014f7c615a6a8e52",
+  "storage_layout": null,
+  "table": "ns_cadence.external_prices__kept",
+  "time_index_name": "time_index"
+ },
+ "index_fixings": {
+  "cadence": "1d",
+  "contract_hash": "mt_my_provider_5cb1c53b7e6a5921d87fb5df065893f3",
+  "ddl_postgresql": [
+   "CREATE TABLE my_provider.index_fixings__main (",
+   "time_index TIMESTAMP WITH TIME ZONE NOT NULL",
+   "index_identifier VARCHAR(255) NOT NULL",
+   "rate FLOAT",
+   "CONSTRAINT fk__my_provider__index_fixings__main__index_identifi_a3344511cd FOREIGN KEY(index_identifier) REFERENCES mainsequence_markets.index (unique_identifier) ON DELETE RESTRICT",
+   "CREATE UNIQUE INDEX uix__my_provider__index_fixings__main__time_index__i_74622ef58f ON my_provider.index_fixings__main (time_index, index_identifier)"
+  ],
+  "ddl_sqlite": [
+   "CREATE TABLE my_provider.index_fixings__main (",
+   "time_index DATETIME NOT NULL",
+   "index_identifier VARCHAR(255) NOT NULL",
+   "rate FLOAT",
+   "CREATE UNIQUE INDEX my_provider.uix__my_provider__index_fixings__main__time_index__i_74622ef58f ON index_fixings__main (time_index, index_identifier)"
+  ],
+  "description": "One row per interest rate index and fixing date. The observed fixings of reference interest rates, used to value floating-rate bonds and swaps.",
+  "index_names": [
+   "time_index",
+   "index_identifier"
+  ],
+  "info": {},
+  "labels": [
+   "fixed-income",
+   "interest-rates",
+   "market-data"
+  ],
+  "registration_request_sha256": "70e96ae1db78bb1c487c83cb8f346c518e828bdb7f2e7cf972bef4ff79c2c906",
+  "storage_layout": null,
+  "table": "my_provider.index_fixings__main",
+  "time_index_name": "time_index"
+ },
+ "interpolated_prices_equal_weights_example": {
+  "cadence": "1d",
+  "contract_hash": "mt_equal_weight_example_6ffbdcea6937d73dd3360ab84b9a9389",
+  "ddl_postgresql": [
+   "CREATE TABLE equal_weight_example.interpolated_prices__t_3df3d78a58c0e03e (",
+   "time_index TIMESTAMP WITH TIME ZONE NOT NULL",
+   "asset_identifier VARCHAR(255) NOT NULL",
+   "open_time TIMESTAMP WITH TIME ZONE",
+   "open FLOAT",
+   "high FLOAT",
+   "low FLOAT",
+   "close FLOAT",
+   "volume FLOAT",
+   "trade_count FLOAT",
+   "vwap FLOAT",
+   "interpolated BOOLEAN",
+   "CONSTRAINT fk__equal_weight_example__interpolated_prices__t_3df_8da3b5be6e FOREIGN KEY(asset_identifier) REFERENCES mainsequence_markets.asset (unique_identifier) ON DELETE RESTRICT",
+   "CREATE UNIQUE INDEX uix__equal_weight_example__interpolated_prices__t_3d_0b1203f7a1 ON equal_weight_example.interpolated_prices__t_3df3d78a58c0e03e (time_index, asset_identifier)"
+  ],
+  "ddl_sqlite": [
+   "CREATE TABLE equal_weight_example.interpolated_prices__t_3df3d78a58c0e03e (",
+   "time_index DATETIME NOT NULL",
+   "asset_identifier VARCHAR(255) NOT NULL",
+   "open_time DATETIME",
+   "open FLOAT",
+   "high FLOAT",
+   "low FLOAT",
+   "close FLOAT",
+   "volume FLOAT",
+   "trade_count FLOAT",
+   "vwap FLOAT",
+   "interpolated BOOLEAN",
+   "CREATE UNIQUE INDEX equal_weight_example.uix__equal_weight_example__interpolated_prices__t_3d_0b1203f7a1 ON interpolated_prices__t_3df3d78a58c0e03e (time_index, asset_identifier)"
+  ],
+  "description": "One row per asset and price bar. Prices of stocks, currencies and other assets with the gaps between observations filled, used to value portfolios: open, high, low, close, volume and average price.",
+  "index_names": [
+   "time_index",
+   "asset_identifier"
+  ],
+  "info": {},
+  "labels": [
+   "prices",
+   "market-data"
+  ],
+  "registration_request_sha256": "a21dc2aed7e58a74cdb19a2a5db2bcc114aa1e3629702a3f0239ce2bd01aa133",
+  "storage_layout": null,
+  "table": "equal_weight_example.interpolated_prices__t_3df3d78a58c0e03e",
+  "time_index_name": "time_index"
+ },
+ "interpolated_prices_pinned": {
+  "cadence": "1d",
+  "contract_hash": "mt_pinned_app_d50b890ccad68f2f95356138ebf4e07c",
+  "ddl_postgresql": [
+   "CREATE TABLE pinned_app.interpolated_prices__a7b31d395f93934a (",
+   "time_index TIMESTAMP WITH TIME ZONE NOT NULL",
+   "asset_identifier VARCHAR(255) NOT NULL",
+   "open_time TIMESTAMP WITH TIME ZONE",
+   "open FLOAT",
+   "high FLOAT",
+   "low FLOAT",
+   "close FLOAT",
+   "volume FLOAT",
+   "trade_count FLOAT",
+   "vwap FLOAT",
+   "interpolated BOOLEAN",
+   "CONSTRAINT fk__pinned_app__interpolated_prices__a7b31d395f93934_882ef4c6ed FOREIGN KEY(asset_identifier) REFERENCES mainsequence_markets.asset (unique_identifier) ON DELETE RESTRICT",
+   "CREATE UNIQUE INDEX uix__pinned_app__interpolated_prices__a7b31d395f9393_c27e7aea69 ON pinned_app.interpolated_prices__a7b31d395f93934a (time_index, asset_identifier)"
+  ],
+  "ddl_sqlite": [
+   "CREATE TABLE pinned_app.interpolated_prices__a7b31d395f93934a (",
+   "time_index DATETIME NOT NULL",
+   "asset_identifier VARCHAR(255) NOT NULL",
+   "open_time DATETIME",
+   "open FLOAT",
+   "high FLOAT",
+   "low FLOAT",
+   "close FLOAT",
+   "volume FLOAT",
+   "trade_count FLOAT",
+   "vwap FLOAT",
+   "interpolated BOOLEAN",
+   "CREATE UNIQUE INDEX pinned_app.uix__pinned_app__interpolated_prices__a7b31d395f9393_c27e7aea69 ON interpolated_prices__a7b31d395f93934a (time_index, asset_identifier)"
+  ],
+  "description": "One row per asset and price bar. Prices of stocks, currencies and other assets with the gaps between observations filled, used to value portfolios: open, high, low, close, volume and average price.",
+  "index_names": [
+   "time_index",
+   "asset_identifier"
+  ],
+  "info": {},
+  "labels": [
+   "prices",
+   "market-data"
+  ],
+  "registration_request_sha256": "76405476d1fb16891fed984ca9f07563f10e8554703bf438013fd0c1ea993e99",
+  "storage_layout": null,
+  "table": "pinned_app.interpolated_prices__a7b31d395f93934a",
+  "time_index_name": "time_index"
+ },
+ "markets_index_values_1d": {
+  "cadence": "1d",
+  "contract_hash": "mt_mainsequence_markets_87a83c660eabd177917928261fe9effa",
+  "ddl_postgresql": [
+   "CREATE TABLE mainsequence_markets.index_values__t_1d (",
+   "time_index TIMESTAMP WITH TIME ZONE NOT NULL",
+   "index_identifier VARCHAR(255) NOT NULL",
+   "value FLOAT NOT NULL",
+   "definition_uid UUID",
+   "observation_status VARCHAR(32)",
+   "source_as_of TIMESTAMP WITH TIME ZONE",
+   "metadata_json JSON",
+   "CONSTRAINT fk__mainsequence_markets__index_values__t_1d__defini_5096c1e352 FOREIGN KEY(definition_uid) REFERENCES mainsequence_markets.index_formula_definition (uid) ON DELETE RESTRICT",
+   "CONSTRAINT fk__mainsequence_markets__index_values__t_1d__index_07125f2eb6 FOREIGN KEY(index_identifier) REFERENCES mainsequence_markets.index (unique_identifier) ON DELETE RESTRICT",
+   "CREATE INDEX ix__mainsequence_markets__index_values__t_1d__definition_uid ON mainsequence_markets.index_values__t_1d (definition_uid)",
+   "CREATE INDEX ix__mainsequence_markets__index_values__t_1d__index_6db8997aa2 ON mainsequence_markets.index_values__t_1d (index_identifier, time_index)",
+   "CREATE INDEX ix__mainsequence_markets__index_values__t_1d__observ_e6a0612fbf ON mainsequence_markets.index_values__t_1d (observation_status)",
+   "CREATE UNIQUE INDEX uix__mainsequence_markets__index_values__t_1d__time_cfea6878eb ON mainsequence_markets.index_values__t_1d (time_index, index_identifier)"
+  ],
+  "ddl_sqlite": [
+   "CREATE TABLE mainsequence_markets.index_values__t_1d (",
+   "time_index DATETIME NOT NULL",
+   "index_identifier VARCHAR(255) NOT NULL",
+   "value FLOAT NOT NULL",
+   "definition_uid CHAR(32)",
+   "observation_status VARCHAR(32)",
+   "source_as_of DATETIME",
+   "metadata_json JSON",
+   "CONSTRAINT fk__mainsequence_markets__index_values__t_1d__defini_5096c1e352 FOREIGN KEY(definition_uid) REFERENCES index_formula_definition (uid) ON DELETE RESTRICT",
+   "CONSTRAINT fk__mainsequence_markets__index_values__t_1d__index_07125f2eb6 FOREIGN KEY(index_identifier) REFERENCES \"index\" (unique_identifier) ON DELETE RESTRICT",
+   "CREATE INDEX mainsequence_markets.ix__mainsequence_markets__index_values__t_1d__definition_uid ON index_values__t_1d (definition_uid)",
+   "CREATE INDEX mainsequence_markets.ix__mainsequence_markets__index_values__t_1d__index_6db8997aa2 ON index_values__t_1d (index_identifier, time_index)",
+   "CREATE INDEX mainsequence_markets.ix__mainsequence_markets__index_values__t_1d__observ_e6a0612fbf ON index_values__t_1d (observation_status)",
+   "CREATE UNIQUE INDEX mainsequence_markets.uix__mainsequence_markets__index_values__t_1d__time_cfea6878eb ON index_values__t_1d (time_index, index_identifier)"
+  ],
+  "description": "One row per index and time, every 1d. The published values of market indices, spreads and other calculated or observed series.",
+  "index_names": [
+   "time_index",
+   "index_identifier"
+  ],
+  "info": {},
+  "labels": [
+   "indices",
+   "market-data"
+  ],
+  "registration_request_sha256": "844fb5abdf9c5eb21491f6a7ea3db46d31ebcbbf4d584c4cc4beec18026dd0d9",
+  "storage_layout": null,
+  "table": "mainsequence_markets.index_values__t_1d",
+  "time_index_name": "time_index"
+ },
+ "markets_index_values_1h": {
+  "cadence": "1h",
+  "contract_hash": "mt_mainsequence_markets_8c33c265b97b18bdf1ab53c354a6da77",
+  "ddl_postgresql": [
+   "CREATE TABLE mainsequence_markets.index_values__t_1h (",
+   "time_index TIMESTAMP WITH TIME ZONE NOT NULL",
+   "index_identifier VARCHAR(255) NOT NULL",
+   "value FLOAT NOT NULL",
+   "definition_uid UUID",
+   "observation_status VARCHAR(32)",
+   "source_as_of TIMESTAMP WITH TIME ZONE",
+   "metadata_json JSON",
+   "CONSTRAINT fk__mainsequence_markets__index_values__t_1h__defini_4f6e52779c FOREIGN KEY(definition_uid) REFERENCES mainsequence_markets.index_formula_definition (uid) ON DELETE RESTRICT",
+   "CONSTRAINT fk__mainsequence_markets__index_values__t_1h__index_ff2a328e18 FOREIGN KEY(index_identifier) REFERENCES mainsequence_markets.index (unique_identifier) ON DELETE RESTRICT",
+   "CREATE INDEX ix__mainsequence_markets__index_values__t_1h__definition_uid ON mainsequence_markets.index_values__t_1h (definition_uid)",
+   "CREATE INDEX ix__mainsequence_markets__index_values__t_1h__index_f0ff8369b6 ON mainsequence_markets.index_values__t_1h (index_identifier, time_index)",
+   "CREATE INDEX ix__mainsequence_markets__index_values__t_1h__observ_fcf01560f3 ON mainsequence_markets.index_values__t_1h (observation_status)",
+   "CREATE UNIQUE INDEX uix__mainsequence_markets__index_values__t_1h__time_4949a7d441 ON mainsequence_markets.index_values__t_1h (time_index, index_identifier)"
+  ],
+  "ddl_sqlite": [
+   "CREATE TABLE mainsequence_markets.index_values__t_1h (",
+   "time_index DATETIME NOT NULL",
+   "index_identifier VARCHAR(255) NOT NULL",
+   "value FLOAT NOT NULL",
+   "definition_uid CHAR(32)",
+   "observation_status VARCHAR(32)",
+   "source_as_of DATETIME",
+   "metadata_json JSON",
+   "CONSTRAINT fk__mainsequence_markets__index_values__t_1h__defini_4f6e52779c FOREIGN KEY(definition_uid) REFERENCES index_formula_definition (uid) ON DELETE RESTRICT",
+   "CONSTRAINT fk__mainsequence_markets__index_values__t_1h__index_ff2a328e18 FOREIGN KEY(index_identifier) REFERENCES \"index\" (unique_identifier) ON DELETE RESTRICT",
+   "CREATE INDEX mainsequence_markets.ix__mainsequence_markets__index_values__t_1h__definition_uid ON index_values__t_1h (definition_uid)",
+   "CREATE INDEX mainsequence_markets.ix__mainsequence_markets__index_values__t_1h__index_f0ff8369b6 ON index_values__t_1h (index_identifier, time_index)",
+   "CREATE INDEX mainsequence_markets.ix__mainsequence_markets__index_values__t_1h__observ_fcf01560f3 ON index_values__t_1h (observation_status)",
+   "CREATE UNIQUE INDEX mainsequence_markets.uix__mainsequence_markets__index_values__t_1h__time_4949a7d441 ON index_values__t_1h (time_index, index_identifier)"
+  ],
+  "description": "One row per index and time, every 1h. The published values of market indices, spreads and other calculated or observed series.",
+  "index_names": [
+   "time_index",
+   "index_identifier"
+  ],
+  "info": {},
+  "labels": [
+   "indices",
+   "market-data"
+  ],
+  "registration_request_sha256": "19bea2ad27d784890362250d4eaa4f6ebce8f66d66f1ce1e87fd940bbab5863a",
+  "storage_layout": null,
+  "table": "mainsequence_markets.index_values__t_1h",
+  "time_index_name": "time_index"
+ },
+ "markets_index_values_1m": {
+  "cadence": "1m",
+  "contract_hash": "mt_mainsequence_markets_a5fd967f16707b08f7e8808a975d0e67",
+  "ddl_postgresql": [
+   "CREATE TABLE mainsequence_markets.index_values__t_1m (",
+   "time_index TIMESTAMP WITH TIME ZONE NOT NULL",
+   "index_identifier VARCHAR(255) NOT NULL",
+   "value FLOAT NOT NULL",
+   "definition_uid UUID",
+   "observation_status VARCHAR(32)",
+   "source_as_of TIMESTAMP WITH TIME ZONE",
+   "metadata_json JSON",
+   "CONSTRAINT fk__mainsequence_markets__index_values__t_1m__defini_302d5b5682 FOREIGN KEY(definition_uid) REFERENCES mainsequence_markets.index_formula_definition (uid) ON DELETE RESTRICT",
+   "CONSTRAINT fk__mainsequence_markets__index_values__t_1m__index_2098290bd3 FOREIGN KEY(index_identifier) REFERENCES mainsequence_markets.index (unique_identifier) ON DELETE RESTRICT",
+   "CREATE INDEX ix__mainsequence_markets__index_values__t_1m__definition_uid ON mainsequence_markets.index_values__t_1m (definition_uid)",
+   "CREATE INDEX ix__mainsequence_markets__index_values__t_1m__index_35c9e0be98 ON mainsequence_markets.index_values__t_1m (index_identifier, time_index)",
+   "CREATE INDEX ix__mainsequence_markets__index_values__t_1m__observ_e3407f17ee ON mainsequence_markets.index_values__t_1m (observation_status)",
+   "CREATE UNIQUE INDEX uix__mainsequence_markets__index_values__t_1m__time_4a139054e2 ON mainsequence_markets.index_values__t_1m (time_index, index_identifier)"
+  ],
+  "ddl_sqlite": [
+   "CREATE TABLE mainsequence_markets.index_values__t_1m (",
+   "time_index DATETIME NOT NULL",
+   "index_identifier VARCHAR(255) NOT NULL",
+   "value FLOAT NOT NULL",
+   "definition_uid CHAR(32)",
+   "observation_status VARCHAR(32)",
+   "source_as_of DATETIME",
+   "metadata_json JSON",
+   "CONSTRAINT fk__mainsequence_markets__index_values__t_1m__defini_302d5b5682 FOREIGN KEY(definition_uid) REFERENCES index_formula_definition (uid) ON DELETE RESTRICT",
+   "CONSTRAINT fk__mainsequence_markets__index_values__t_1m__index_2098290bd3 FOREIGN KEY(index_identifier) REFERENCES \"index\" (unique_identifier) ON DELETE RESTRICT",
+   "CREATE INDEX mainsequence_markets.ix__mainsequence_markets__index_values__t_1m__definition_uid ON index_values__t_1m (definition_uid)",
+   "CREATE INDEX mainsequence_markets.ix__mainsequence_markets__index_values__t_1m__index_35c9e0be98 ON index_values__t_1m (index_identifier, time_index)",
+   "CREATE INDEX mainsequence_markets.ix__mainsequence_markets__index_values__t_1m__observ_e3407f17ee ON index_values__t_1m (observation_status)",
+   "CREATE UNIQUE INDEX mainsequence_markets.uix__mainsequence_markets__index_values__t_1m__time_4a139054e2 ON index_values__t_1m (time_index, index_identifier)"
+  ],
+  "description": "One row per index and time, every 1m. The published values of market indices, spreads and other calculated or observed series.",
+  "index_names": [
+   "time_index",
+   "index_identifier"
+  ],
+  "info": {},
+  "labels": [
+   "indices",
+   "market-data"
+  ],
+  "registration_request_sha256": "53db3f340181bc4abfb75eb6751f72b38ccd877695c8e17877174e63a74986cd",
+  "storage_layout": null,
+  "table": "mainsequence_markets.index_values__t_1m",
+  "time_index_name": "time_index"
+ },
+ "my_provider_index_values_1d": {
+  "cadence": "1d",
+  "contract_hash": "mt_my_provider_d9aefff779ae0eb19f0e7ec540ac2cc2",
+  "ddl_postgresql": [
+   "CREATE TABLE my_provider.index_values__t_1d (",
+   "time_index TIMESTAMP WITH TIME ZONE NOT NULL",
+   "index_identifier VARCHAR(255) NOT NULL",
+   "value FLOAT NOT NULL",
+   "definition_uid UUID",
+   "observation_status VARCHAR(32)",
+   "source_as_of TIMESTAMP WITH TIME ZONE",
+   "metadata_json JSON",
+   "CONSTRAINT fk__my_provider__index_values__t_1d__definition_uid_4471ec1a9e FOREIGN KEY(definition_uid) REFERENCES mainsequence_markets.index_formula_definition (uid) ON DELETE RESTRICT",
+   "CONSTRAINT fk__my_provider__index_values__t_1d__index_identifie_8fd96fd909 FOREIGN KEY(index_identifier) REFERENCES mainsequence_markets.index (unique_identifier) ON DELETE RESTRICT",
+   "CREATE INDEX ix__my_provider__index_values__t_1d__definition_uid ON my_provider.index_values__t_1d (definition_uid)",
+   "CREATE INDEX ix__my_provider__index_values__t_1d__index_identifie_4d3c6c6e7c ON my_provider.index_values__t_1d (index_identifier, time_index)",
+   "CREATE INDEX ix__my_provider__index_values__t_1d__observation_status ON my_provider.index_values__t_1d (observation_status)",
+   "CREATE UNIQUE INDEX uix__my_provider__index_values__t_1d__time_index__in_f43b2c7523 ON my_provider.index_values__t_1d (time_index, index_identifier)"
+  ],
+  "ddl_sqlite": [
+   "CREATE TABLE my_provider.index_values__t_1d (",
+   "time_index DATETIME NOT NULL",
+   "index_identifier VARCHAR(255) NOT NULL",
+   "value FLOAT NOT NULL",
+   "definition_uid CHAR(32)",
+   "observation_status VARCHAR(32)",
+   "source_as_of DATETIME",
+   "metadata_json JSON",
+   "CREATE INDEX my_provider.ix__my_provider__index_values__t_1d__definition_uid ON index_values__t_1d (definition_uid)",
+   "CREATE INDEX my_provider.ix__my_provider__index_values__t_1d__index_identifie_4d3c6c6e7c ON index_values__t_1d (index_identifier, time_index)",
+   "CREATE INDEX my_provider.ix__my_provider__index_values__t_1d__observation_status ON index_values__t_1d (observation_status)",
+   "CREATE UNIQUE INDEX my_provider.uix__my_provider__index_values__t_1d__time_index__in_f43b2c7523 ON index_values__t_1d (time_index, index_identifier)"
+  ],
+  "description": "One row per index and time, every 1d. The published values of market indices, spreads and other calculated or observed series.",
+  "index_names": [
+   "time_index",
+   "index_identifier"
+  ],
+  "info": {},
+  "labels": [
+   "indices",
+   "market-data"
+  ],
+  "registration_request_sha256": "70057a11d9434dea0f2d4379e243c7fbc9fbdf0540bfab0cbf9e9cd87c96ab34",
+  "storage_layout": null,
+  "table": "my_provider.index_values__t_1d",
+  "time_index_name": "time_index"
+ },
+ "order_events": {
+  "cadence": null,
+  "contract_hash": "mt_my_app_39608b8793821c298112303ae298a8e7",
+  "ddl_postgresql": [
+   "CREATE TABLE my_app.order_events__main (",
+   "event_time TIMESTAMP WITH TIME ZONE NOT NULL",
+   "order_uid UUID NOT NULL",
+   "order_status VARCHAR",
+   "event_metadata JSONB",
+   "CONSTRAINT fk__my_app__order_events__main__order_uid__mainseque_7808d32652 FOREIGN KEY(order_uid) REFERENCES mainsequence_markets.\"order\" (uid) ON DELETE RESTRICT",
+   "CREATE UNIQUE INDEX uix__my_app__order_events__main__event_time__order_uid ON my_app.order_events__main (event_time, order_uid)"
+  ],
+  "ddl_sqlite": [
+   "CREATE TABLE my_app.order_events__main (",
+   "event_time DATETIME NOT NULL",
+   "order_uid CHAR(32) NOT NULL",
+   "order_status VARCHAR",
+   "event_metadata JSON",
+   "CREATE UNIQUE INDEX my_app.uix__my_app__order_events__main__event_time__order_uid ON order_events__main (event_time, order_uid)"
+  ],
+  "description": "One row per order and event, such as accepted, partly filled or cancelled. The history of what happened to an order, added as the broker or exchange reports it.",
+  "index_names": [
+   "event_time",
+   "order_uid"
+  ],
+  "info": {},
+  "labels": [
+   "execution",
+   "transactions"
+  ],
+  "registration_request_sha256": "35fb900cda845a419536fc0cb6bb3d28e801c8cce8f5d0d7d832bba7b5f7248b",
+  "storage_layout": null,
+  "table": "my_app.order_events__main",
+  "time_index_name": "event_time"
+ },
+ "orders": {
+  "cadence": null,
+  "contract_hash": "mt_my_app_3ff132bd34fed77865cdfaef147fda9d",
+  "ddl_postgresql": [
+   "CREATE TABLE my_app.order_state__main (",
+   "order_time TIMESTAMP WITH TIME ZONE NOT NULL",
+   "order_uid UUID NOT NULL",
+   "order_remote_id VARCHAR",
+   "status VARCHAR",
+   "filled_quantity FLOAT",
+   "filled_price FLOAT",
+   "comments VARCHAR",
+   "venue_metadata JSONB",
+   "CONSTRAINT fk__my_app__order_state__main__order_uid__mainsequen_ad980219cc FOREIGN KEY(order_uid) REFERENCES mainsequence_markets.\"order\" (uid) ON DELETE RESTRICT",
+   "CREATE UNIQUE INDEX uix__my_app__order_state__main__order_time__order_uid ON my_app.order_state__main (order_time, order_uid)"
+  ],
+  "ddl_sqlite": [
+   "CREATE TABLE my_app.order_state__main (",
+   "order_time DATETIME NOT NULL",
+   "order_uid CHAR(32) NOT NULL",
+   "order_remote_id VARCHAR",
+   "status VARCHAR",
+   "filled_quantity FLOAT",
+   "filled_price FLOAT",
+   "comments VARCHAR",
+   "venue_metadata JSON",
+   "CREATE UNIQUE INDEX my_app.uix__my_app__order_state__main__order_time__order_uid ON order_state__main (order_time, order_uid)"
+  ],
+  "description": "One row per order and time at which the broker or exchange reported on it. The status of an order over time, how much of it is filled and at what price.",
+  "index_names": [
+   "order_time",
+   "order_uid"
+  ],
+  "info": {},
+  "labels": [
+   "execution",
+   "transactions"
+  ],
+  "registration_request_sha256": "a4c395ccfd4ce3623ae50fcde101a4c1c923a38bd38e94b2f0bacd3117b9de63",
+  "storage_layout": null,
+  "table": "my_app.order_state__main",
+  "time_index_name": "order_time"
+ },
+ "portfolio_calendar_events": {
+  "cadence": null,
+  "contract_hash": "mt_my_provider_96c881d2cade27a6b69b3587ec60a096",
+  "ddl_postgresql": [
+   "CREATE TABLE my_provider.portfolio_calendar_events__main (",
+   "time_index TIMESTAMP WITH TIME ZONE NOT NULL",
+   "calendar_identifier VARCHAR(255) NOT NULL",
+   "session_label VARCHAR(64) NOT NULL",
+   "event_type VARCHAR(32) NOT NULL",
+   "local_date VARCHAR(10) NOT NULL",
+   "CONSTRAINT fk__my_provider__portfolio_calendar_events__main__ca_ef79a0c675 FOREIGN KEY(calendar_identifier) REFERENCES mainsequence_markets.calendar (unique_identifier) ON DELETE RESTRICT",
+   "CREATE UNIQUE INDEX uix__my_provider__portfolio_calendar_events__main__t_f6dec619b3 ON my_provider.portfolio_calendar_events__main (time_index, calendar_identifier, session_label, event_type)"
+  ],
+  "ddl_sqlite": [
+   "CREATE TABLE my_provider.portfolio_calendar_events__main (",
+   "time_index DATETIME NOT NULL",
+   "calendar_identifier VARCHAR(255) NOT NULL",
+   "session_label VARCHAR(64) NOT NULL",
+   "event_type VARCHAR(32) NOT NULL",
+   "local_date VARCHAR(10) NOT NULL",
+   "CREATE UNIQUE INDEX my_provider.uix__my_provider__portfolio_calendar_events__main__t_f6dec619b3 ON portfolio_calendar_events__main (time_index, calendar_identifier, session_label, event_type)"
+  ],
+  "description": "One row per opening or closing of a market's trading session, with its exact time. Portfolios use it to decide when to rebalance.",
+  "index_names": [
+   "time_index",
+   "calendar_identifier",
+   "session_label",
+   "event_type"
+  ],
+  "info": {},
+  "labels": [
+   "portfolios",
+   "calendars"
+  ],
+  "registration_request_sha256": "04248dffeaf58dd51b8edf950532c13bbca15ce60c9ac9fcb204538646f5c804",
+  "storage_layout": null,
+  "table": "my_provider.portfolio_calendar_events__main",
+  "time_index_name": "time_index"
+ },
+ "portfolio_event_ledger": {
+  "cadence": null,
+  "contract_hash": "mt_my_provider_5a42150ef4ccf4b587c9fdadbb787600",
+  "ddl_postgresql": [
+   "CREATE TABLE my_provider.portfolio_event_ledger__main (",
+   "time_index TIMESTAMP WITH TIME ZONE NOT NULL",
+   "portfolio_identifier VARCHAR(255) NOT NULL",
+   "event_identifier VARCHAR(64) NOT NULL",
+   "event_revision VARCHAR(64) NOT NULL",
+   "record_identifier VARCHAR(64) NOT NULL",
+   "observed_at TIMESTAMP WITH TIME ZONE NOT NULL",
+   "event_type VARCHAR(64) NOT NULL",
+   "event_status VARCHAR(32) NOT NULL",
+   "phase VARCHAR(32) NOT NULL",
+   "event_sequence BIGINT NOT NULL",
+   "record_sequence BIGINT NOT NULL",
+   "event_record_count INTEGER NOT NULL",
+   "event_digest VARCHAR(64) NOT NULL",
+   "source_identifier VARCHAR(255) NOT NULL",
+   "source_revision VARCHAR(255) NOT NULL",
+   "model_identifier VARCHAR(255) NOT NULL",
+   "model_version VARCHAR(64) NOT NULL",
+   "supersedes_event_revision VARCHAR(64)",
+   "causal_event_identifiers TEXT",
+   "input_state_identifier VARCHAR(64) NOT NULL",
+   "ledger_state_identifier VARCHAR(64) NOT NULL",
+   "terms_version VARCHAR(255)",
+   "valuation_references TEXT NOT NULL",
+   "record_kind VARCHAR(32) NOT NULL",
+   "position_identifier VARCHAR(255)",
+   "obligation_identifier VARCHAR(255)",
+   "state_identifier VARCHAR(255)",
+   "asset_identifier VARCHAR(255)",
+   "balance_role VARCHAR(64)",
+   "quantity_delta FLOAT",
+   "quantity_unit VARCHAR(64)",
+   "amount_delta FLOAT",
+   "amount_asset_identifier VARCHAR(255)",
+   "price FLOAT",
+   "price_asset_identifier VARCHAR(255)",
+   "eligible_quantity FLOAT",
+   "recognized_pnl FLOAT",
+   "nav_before FLOAT",
+   "nav_after FLOAT",
+   "valuation_asset_identifier VARCHAR(255)",
+   "state_schema_version INTEGER",
+   "extension_payload TEXT",
+   "CONSTRAINT fk__my_provider__portfolio_event_ledger__main__amoun_e5dc4fd782 FOREIGN KEY(amount_asset_identifier) REFERENCES mainsequence_markets.asset (unique_identifier) ON DELETE RESTRICT",
+   "CONSTRAINT fk__my_provider__portfolio_event_ledger__main__asset_266aa3bafa FOREIGN KEY(asset_identifier) REFERENCES mainsequence_markets.asset (unique_identifier) ON DELETE RESTRICT",
+   "CONSTRAINT fk__my_provider__portfolio_event_ledger__main__portf_deda224ba5 FOREIGN KEY(portfolio_identifier) REFERENCES mainsequence_markets.portfolio (unique_identifier) ON DELETE RESTRICT",
+   "CONSTRAINT fk__my_provider__portfolio_event_ledger__main__price_b546905e0f FOREIGN KEY(price_asset_identifier) REFERENCES mainsequence_markets.asset (unique_identifier) ON DELETE RESTRICT",
+   "CONSTRAINT fk__my_provider__portfolio_event_ledger__main__valua_ec5b4af359 FOREIGN KEY(valuation_asset_identifier) REFERENCES mainsequence_markets.asset (unique_identifier) ON DELETE RESTRICT",
+   "CREATE INDEX ix__my_provider__portfolio_event_ledger__main__portf_70f3389253 ON my_provider.portfolio_event_ledger__main (portfolio_identifier, time_index)",
+   "CREATE UNIQUE INDEX uix__my_provider__portfolio_event_ledger__main__time_85668e685a ON my_provider.portfolio_event_ledger__main (time_index, portfolio_identifier, event_identifier, event_revision, record_identifier)"
+  ],
+  "ddl_sqlite": [
+   "CREATE TABLE my_provider.portfolio_event_ledger__main (",
+   "time_index DATETIME NOT NULL",
+   "portfolio_identifier VARCHAR(255) NOT NULL",
+   "event_identifier VARCHAR(64) NOT NULL",
+   "event_revision VARCHAR(64) NOT NULL",
+   "record_identifier VARCHAR(64) NOT NULL",
+   "observed_at DATETIME NOT NULL",
+   "event_type VARCHAR(64) NOT NULL",
+   "event_status VARCHAR(32) NOT NULL",
+   "phase VARCHAR(32) NOT NULL",
+   "event_sequence BIGINT NOT NULL",
+   "record_sequence BIGINT NOT NULL",
+   "event_record_count INTEGER NOT NULL",
+   "event_digest VARCHAR(64) NOT NULL",
+   "source_identifier VARCHAR(255) NOT NULL",
+   "source_revision VARCHAR(255) NOT NULL",
+   "model_identifier VARCHAR(255) NOT NULL",
+   "model_version VARCHAR(64) NOT NULL",
+   "supersedes_event_revision VARCHAR(64)",
+   "causal_event_identifiers TEXT",
+   "input_state_identifier VARCHAR(64) NOT NULL",
+   "ledger_state_identifier VARCHAR(64) NOT NULL",
+   "terms_version VARCHAR(255)",
+   "valuation_references TEXT NOT NULL",
+   "record_kind VARCHAR(32) NOT NULL",
+   "position_identifier VARCHAR(255)",
+   "obligation_identifier VARCHAR(255)",
+   "state_identifier VARCHAR(255)",
+   "asset_identifier VARCHAR(255)",
+   "balance_role VARCHAR(64)",
+   "quantity_delta FLOAT",
+   "quantity_unit VARCHAR(64)",
+   "amount_delta FLOAT",
+   "amount_asset_identifier VARCHAR(255)",
+   "price FLOAT",
+   "price_asset_identifier VARCHAR(255)",
+   "eligible_quantity FLOAT",
+   "recognized_pnl FLOAT",
+   "nav_before FLOAT",
+   "nav_after FLOAT",
+   "valuation_asset_identifier VARCHAR(255)",
+   "state_schema_version INTEGER",
+   "extension_payload TEXT",
+   "CREATE INDEX my_provider.ix__my_provider__portfolio_event_ledger__main__portf_70f3389253 ON portfolio_event_ledger__main (portfolio_identifier, time_index)",
+   "CREATE UNIQUE INDEX my_provider.uix__my_provider__portfolio_event_ledger__main__time_85668e685a ON portfolio_event_ledger__main (time_index, portfolio_identifier, event_identifier, event_revision, record_identifier)"
+  ],
+  "description": "One row per entry in a portfolio's accounting ledger: each trade, dividend, split, cost and other event, and the net asset value before and after it. A correction adds a new revision. Added when the portfolio is calculated.",
+  "index_names": [
+   "time_index",
+   "portfolio_identifier",
+   "event_identifier",
+   "event_revision",
+   "record_identifier"
+  ],
+  "info": {},
+  "labels": [
+   "portfolios",
+   "accounting",
+   "transactions"
+  ],
+  "registration_request_sha256": "bebca4b3eb67d44d6567ed1b7f6aa777fbe6254d86a0b72a1fca0731b63eb943",
+  "storage_layout": {
+   "identity_dimensions": [
+    "portfolio_identifier",
+    "event_identifier",
+    "event_revision",
+    "record_identifier"
+   ],
+   "index_progress": {
+    "grain": [
+     "portfolio_identifier",
+     "event_identifier",
+     "event_revision",
+     "record_identifier"
+    ]
+   },
+   "secondary_indexes": [
+    {
+     "columns": [
+      "portfolio_identifier",
+      "event_identifier",
+      "event_revision",
+      "record_identifier"
+     ],
+     "name": "portfolio_event_ledger_identity"
+    }
+   ],
+   "tail_delete": {
+    "scope_dimensions": [
+     "portfolio_identifier",
+     "event_identifier",
+     "event_revision",
+     "record_identifier"
+    ]
+   },
+   "time_index": {
+    "name": "time_index"
+   },
+   "uniqueness": {
+    "columns": [
+     "time_index",
+     "portfolio_identifier",
+     "event_identifier",
+     "event_revision",
+     "record_identifier"
+    ]
+   },
+   "version": 1
+  },
+  "table": "my_provider.portfolio_event_ledger__main",
+  "time_index_name": "time_index"
+ },
+ "portfolio_rebalance_state": {
+  "cadence": null,
+  "contract_hash": "mt_my_provider_4f7c341e0fb0498623648a592b22cfb0",
+  "ddl_postgresql": [
+   "CREATE TABLE my_provider.portfolio_rebalance_state__main (",
+   "time_index TIMESTAMP WITH TIME ZONE NOT NULL",
+   "portfolio_identifier VARCHAR(255) NOT NULL",
+   "rebalance_intent_id VARCHAR(64) NOT NULL",
+   "asset_identifier VARCHAR(255) NOT NULL",
+   "target_signal_time_index TIMESTAMP WITH TIME ZONE NOT NULL",
+   "event_source VARCHAR(255) NOT NULL",
+   "execution_status VARCHAR(32) NOT NULL",
+   "target_weight FLOAT NOT NULL",
+   "weight_before FLOAT NOT NULL",
+   "weight_after FLOAT NOT NULL",
+   "executed_weight_delta FLOAT NOT NULL",
+   "remaining_weight_delta FLOAT NOT NULL",
+   "execution_price FLOAT",
+   "executed_quantity FLOAT",
+   "executed_notional FLOAT",
+   "observed_volume FLOAT",
+   "observed_available_liquidity FLOAT",
+   "strategy_state TEXT NOT NULL",
+   "CONSTRAINT fk__my_provider__portfolio_rebalance_state__main__as_1622212b74 FOREIGN KEY(asset_identifier) REFERENCES mainsequence_markets.asset (unique_identifier) ON DELETE RESTRICT",
+   "CONSTRAINT fk__my_provider__portfolio_rebalance_state__main__po_52ac0d0a0f FOREIGN KEY(portfolio_identifier) REFERENCES mainsequence_markets.portfolio (unique_identifier) ON DELETE RESTRICT",
+   "CREATE INDEX ix__my_provider__portfolio_rebalance_state__main__po_127f4d2fcb ON my_provider.portfolio_rebalance_state__main (portfolio_identifier, time_index)",
+   "CREATE UNIQUE INDEX uix__my_provider__portfolio_rebalance_state__main__t_3b54f6393c ON my_provider.portfolio_rebalance_state__main (time_index, portfolio_identifier, rebalance_intent_id, asset_identifier)"
+  ],
+  "ddl_sqlite": [
+   "CREATE TABLE my_provider.portfolio_rebalance_state__main (",
+   "time_index DATETIME NOT NULL",
+   "portfolio_identifier VARCHAR(255) NOT NULL",
+   "rebalance_intent_id VARCHAR(64) NOT NULL",
+   "asset_identifier VARCHAR(255) NOT NULL",
+   "target_signal_time_index DATETIME NOT NULL",
+   "event_source VARCHAR(255) NOT NULL",
+   "execution_status VARCHAR(32) NOT NULL",
+   "target_weight FLOAT NOT NULL",
+   "weight_before FLOAT NOT NULL",
+   "weight_after FLOAT NOT NULL",
+   "executed_weight_delta FLOAT NOT NULL",
+   "remaining_weight_delta FLOAT NOT NULL",
+   "execution_price FLOAT",
+   "executed_quantity FLOAT",
+   "executed_notional FLOAT",
+   "observed_volume FLOAT",
+   "observed_available_liquidity FLOAT",
+   "strategy_state TEXT NOT NULL",
+   "CREATE INDEX my_provider.ix__my_provider__portfolio_rebalance_state__main__po_127f4d2fcb ON portfolio_rebalance_state__main (portfolio_identifier, time_index)",
+   "CREATE UNIQUE INDEX my_provider.uix__my_provider__portfolio_rebalance_state__main__t_3b54f6393c ON portfolio_rebalance_state__main (time_index, portfolio_identifier, rebalance_intent_id, asset_identifier)"
+  ],
+  "description": "One row per portfolio, asset and step of a rebalance. How far a portfolio has traded towards its target weights, with the price and quantity of each step. Added when the portfolio is calculated.",
+  "index_names": [
+   "time_index",
+   "portfolio_identifier",
+   "rebalance_intent_id",
+   "asset_identifier"
+  ],
+  "info": {},
+  "labels": [
+   "portfolios",
+   "execution"
+  ],
+  "registration_request_sha256": "5a7ea709f65799bf0680b22af847fb7131e6c25a36975013c5e019986d1d0587",
+  "storage_layout": null,
+  "table": "my_provider.portfolio_rebalance_state__main",
+  "time_index_name": "time_index"
+ },
+ "portfolio_rebalance_state_pinned": {
+  "cadence": null,
+  "contract_hash": "mt_mainsequence_markets_7e01a04095f7af8f0b4721e16f40180b",
+  "ddl_postgresql": [
+   "CREATE TABLE mainsequence_markets.portfolio_rebalance_state__pinned_identity (",
+   "time_index TIMESTAMP WITH TIME ZONE NOT NULL",
+   "portfolio_identifier VARCHAR(255) NOT NULL",
+   "rebalance_intent_id VARCHAR(64) NOT NULL",
+   "asset_identifier VARCHAR(255) NOT NULL",
+   "target_signal_time_index TIMESTAMP WITH TIME ZONE NOT NULL",
+   "event_source VARCHAR(255) NOT NULL",
+   "execution_status VARCHAR(32) NOT NULL",
+   "target_weight FLOAT NOT NULL",
+   "weight_before FLOAT NOT NULL",
+   "weight_after FLOAT NOT NULL",
+   "executed_weight_delta FLOAT NOT NULL",
+   "remaining_weight_delta FLOAT NOT NULL",
+   "execution_price FLOAT",
+   "executed_quantity FLOAT",
+   "executed_notional FLOAT",
+   "observed_volume FLOAT",
+   "observed_available_liquidity FLOAT",
+   "strategy_state TEXT NOT NULL",
+   "CONSTRAINT fk__mainsequence_markets__portfolio_rebalance_state_6d1d0087dd FOREIGN KEY(portfolio_identifier) REFERENCES mainsequence_markets.portfolio (unique_identifier) ON DELETE RESTRICT",
+   "CONSTRAINT fk__mainsequence_markets__portfolio_rebalance_state_f548a6ac96 FOREIGN KEY(asset_identifier) REFERENCES mainsequence_markets.asset (unique_identifier) ON DELETE RESTRICT",
+   "CREATE INDEX ix__mainsequence_markets__portfolio_rebalance_state_714f2244af ON mainsequence_markets.portfolio_rebalance_state__pinned_identity (portfolio_identifier, time_index)",
+   "CREATE UNIQUE INDEX uix__mainsequence_markets__portfolio_rebalance_state_b97e936451 ON mainsequence_markets.portfolio_rebalance_state__pinned_identity (time_index, portfolio_identifier, rebalance_intent_id, asset_identifier)"
+  ],
+  "ddl_sqlite": [
+   "CREATE TABLE mainsequence_markets.portfolio_rebalance_state__pinned_identity (",
+   "time_index DATETIME NOT NULL",
+   "portfolio_identifier VARCHAR(255) NOT NULL",
+   "rebalance_intent_id VARCHAR(64) NOT NULL",
+   "asset_identifier VARCHAR(255) NOT NULL",
+   "target_signal_time_index DATETIME NOT NULL",
+   "event_source VARCHAR(255) NOT NULL",
+   "execution_status VARCHAR(32) NOT NULL",
+   "target_weight FLOAT NOT NULL",
+   "weight_before FLOAT NOT NULL",
+   "weight_after FLOAT NOT NULL",
+   "executed_weight_delta FLOAT NOT NULL",
+   "remaining_weight_delta FLOAT NOT NULL",
+   "execution_price FLOAT",
+   "executed_quantity FLOAT",
+   "executed_notional FLOAT",
+   "observed_volume FLOAT",
+   "observed_available_liquidity FLOAT",
+   "strategy_state TEXT NOT NULL",
+   "CONSTRAINT fk__mainsequence_markets__portfolio_rebalance_state_6d1d0087dd FOREIGN KEY(portfolio_identifier) REFERENCES portfolio (unique_identifier) ON DELETE RESTRICT",
+   "CONSTRAINT fk__mainsequence_markets__portfolio_rebalance_state_f548a6ac96 FOREIGN KEY(asset_identifier) REFERENCES asset (unique_identifier) ON DELETE RESTRICT",
+   "CREATE INDEX mainsequence_markets.ix__mainsequence_markets__portfolio_rebalance_state_714f2244af ON portfolio_rebalance_state__pinned_identity (portfolio_identifier, time_index)",
+   "CREATE UNIQUE INDEX mainsequence_markets.uix__mainsequence_markets__portfolio_rebalance_state_b97e936451 ON portfolio_rebalance_state__pinned_identity (time_index, portfolio_identifier, rebalance_intent_id, asset_identifier)"
+  ],
+  "description": "One row per portfolio, asset and step of a rebalance. How far a portfolio has traded towards its target weights, with the price and quantity of each step. Added when the portfolio is calculated.",
+  "index_names": [
+   "time_index",
+   "portfolio_identifier",
+   "rebalance_intent_id",
+   "asset_identifier"
+  ],
+  "info": {},
+  "labels": [
+   "portfolios",
+   "execution"
+  ],
+  "registration_request_sha256": "b37b0e42b65ca3dda9b1bf082671f841a45e0c4493f2e18259a6eff6a47a2cab",
+  "storage_layout": null,
+  "table": "mainsequence_markets.portfolio_rebalance_state__pinned_identity",
+  "time_index_name": "time_index"
+ },
+ "provider_index_values_1d": {
+  "cadence": "1d",
+  "contract_hash": "mt_index_values_example_338b23e40014ce57c7968e504141eea7",
+  "ddl_postgresql": [
+   "CREATE TABLE index_values_example.index_values__t_1d (",
+   "time_index TIMESTAMP WITH TIME ZONE NOT NULL",
+   "index_identifier VARCHAR(255) NOT NULL",
+   "value FLOAT NOT NULL",
+   "definition_uid UUID",
+   "observation_status VARCHAR(32)",
+   "source_as_of TIMESTAMP WITH TIME ZONE",
+   "metadata_json JSON",
+   "CONSTRAINT fk__index_values_example__index_values__t_1d__defini_238d632d23 FOREIGN KEY(definition_uid) REFERENCES mainsequence_markets.index_formula_definition (uid) ON DELETE RESTRICT",
+   "CONSTRAINT fk__index_values_example__index_values__t_1d__index_3258448ce0 FOREIGN KEY(index_identifier) REFERENCES mainsequence_markets.index (unique_identifier) ON DELETE RESTRICT",
+   "CREATE INDEX ix__index_values_example__index_values__t_1d__definition_uid ON index_values_example.index_values__t_1d (definition_uid)",
+   "CREATE INDEX ix__index_values_example__index_values__t_1d__index_6ffa25980a ON index_values_example.index_values__t_1d (index_identifier, time_index)",
+   "CREATE INDEX ix__index_values_example__index_values__t_1d__observ_8621939838 ON index_values_example.index_values__t_1d (observation_status)",
+   "CREATE UNIQUE INDEX uix__index_values_example__index_values__t_1d__time_a84b206791 ON index_values_example.index_values__t_1d (time_index, index_identifier)"
+  ],
+  "ddl_sqlite": [
+   "CREATE TABLE index_values_example.index_values__t_1d (",
+   "time_index DATETIME NOT NULL",
+   "index_identifier VARCHAR(255) NOT NULL",
+   "value FLOAT NOT NULL",
+   "definition_uid CHAR(32)",
+   "observation_status VARCHAR(32)",
+   "source_as_of DATETIME",
+   "metadata_json JSON",
+   "CREATE INDEX index_values_example.ix__index_values_example__index_values__t_1d__definition_uid ON index_values__t_1d (definition_uid)",
+   "CREATE INDEX index_values_example.ix__index_values_example__index_values__t_1d__index_6ffa25980a ON index_values__t_1d (index_identifier, time_index)",
+   "CREATE INDEX index_values_example.ix__index_values_example__index_values__t_1d__observ_8621939838 ON index_values__t_1d (observation_status)",
+   "CREATE UNIQUE INDEX index_values_example.uix__index_values_example__index_values__t_1d__time_a84b206791 ON index_values__t_1d (time_index, index_identifier)"
+  ],
+  "description": "One row per index and time, every 1d. The published values of market indices, spreads and other calculated or observed series.",
+  "index_names": [
+   "time_index",
+   "index_identifier"
+  ],
+  "info": {},
+  "labels": [
+   "indices",
+   "market-data"
+  ],
+  "registration_request_sha256": "7643b34e013991c39d24db27bc2c514e7f80f619c5eaffcb565e386abaed8796",
+  "storage_layout": null,
+  "table": "index_values_example.index_values__t_1d",
+  "time_index_name": "time_index"
+ },
+ "provider_index_values_1m": {
+  "cadence": "1m",
+  "contract_hash": "mt_index_values_example_818ab146b2b9299e63ef003787ab6f91",
+  "ddl_postgresql": [
+   "CREATE TABLE index_values_example.index_values__t_1m (",
+   "time_index TIMESTAMP WITH TIME ZONE NOT NULL",
+   "index_identifier VARCHAR(255) NOT NULL",
+   "value FLOAT NOT NULL",
+   "definition_uid UUID",
+   "observation_status VARCHAR(32)",
+   "source_as_of TIMESTAMP WITH TIME ZONE",
+   "metadata_json JSON",
+   "CONSTRAINT fk__index_values_example__index_values__t_1m__defini_a2bc669492 FOREIGN KEY(definition_uid) REFERENCES mainsequence_markets.index_formula_definition (uid) ON DELETE RESTRICT",
+   "CONSTRAINT fk__index_values_example__index_values__t_1m__index_12fa5d1445 FOREIGN KEY(index_identifier) REFERENCES mainsequence_markets.index (unique_identifier) ON DELETE RESTRICT",
+   "CREATE INDEX ix__index_values_example__index_values__t_1m__definition_uid ON index_values_example.index_values__t_1m (definition_uid)",
+   "CREATE INDEX ix__index_values_example__index_values__t_1m__index_7cc9106773 ON index_values_example.index_values__t_1m (index_identifier, time_index)",
+   "CREATE INDEX ix__index_values_example__index_values__t_1m__observ_e78a0574b2 ON index_values_example.index_values__t_1m (observation_status)",
+   "CREATE UNIQUE INDEX uix__index_values_example__index_values__t_1m__time_48052301e6 ON index_values_example.index_values__t_1m (time_index, index_identifier)"
+  ],
+  "ddl_sqlite": [
+   "CREATE TABLE index_values_example.index_values__t_1m (",
+   "time_index DATETIME NOT NULL",
+   "index_identifier VARCHAR(255) NOT NULL",
+   "value FLOAT NOT NULL",
+   "definition_uid CHAR(32)",
+   "observation_status VARCHAR(32)",
+   "source_as_of DATETIME",
+   "metadata_json JSON",
+   "CREATE INDEX index_values_example.ix__index_values_example__index_values__t_1m__definition_uid ON index_values__t_1m (definition_uid)",
+   "CREATE INDEX index_values_example.ix__index_values_example__index_values__t_1m__index_7cc9106773 ON index_values__t_1m (index_identifier, time_index)",
+   "CREATE INDEX index_values_example.ix__index_values_example__index_values__t_1m__observ_e78a0574b2 ON index_values__t_1m (observation_status)",
+   "CREATE UNIQUE INDEX index_values_example.uix__index_values_example__index_values__t_1m__time_48052301e6 ON index_values__t_1m (time_index, index_identifier)"
+  ],
+  "description": "One row per index and time, every 1m. The published values of market indices, spreads and other calculated or observed series.",
+  "index_names": [
+   "time_index",
+   "index_identifier"
+  ],
+  "info": {},
+  "labels": [
+   "indices",
+   "market-data"
+  ],
+  "registration_request_sha256": "0796988ab7617dc39afe9e07dd2fd47b20cfeac7c93cbf5dfb0373ff95bf7bee",
+  "storage_layout": null,
+  "table": "index_values_example.index_values__t_1m",
+  "time_index_name": "time_index"
+ },
+ "signal_weights_equal_weights_example": {
+  "cadence": null,
+  "contract_hash": "mt_equal_weight_example_3fe884efd5731fe05095351a5866f846",
+  "ddl_postgresql": [
+   "CREATE TABLE equal_weight_example.signal_weights__signals (",
+   "time_index TIMESTAMP WITH TIME ZONE NOT NULL",
+   "signal_uid VARCHAR(255) NOT NULL",
+   "asset_identifier VARCHAR(255) NOT NULL",
+   "signal_weight FLOAT",
+   "CONSTRAINT fk__equal_weight_example__signal_weights__signals__a_47dda6663e FOREIGN KEY(asset_identifier) REFERENCES mainsequence_markets.asset (unique_identifier) ON DELETE RESTRICT",
+   "CONSTRAINT fk__equal_weight_example__signal_weights__signals__s_db1bff4119 FOREIGN KEY(signal_uid) REFERENCES mainsequence_markets.signal_metadata (signal_uid) ON DELETE RESTRICT",
+   "CREATE UNIQUE INDEX uix__equal_weight_example__signal_weights__signals_a18d9c4016 ON equal_weight_example.signal_weights__signals (time_index, signal_uid, asset_identifier)"
+  ],
+  "ddl_sqlite": [
+   "CREATE TABLE equal_weight_example.signal_weights__signals (",
+   "time_index DATETIME NOT NULL",
+   "signal_uid VARCHAR(255) NOT NULL",
+   "asset_identifier VARCHAR(255) NOT NULL",
+   "signal_weight FLOAT",
+   "CREATE UNIQUE INDEX equal_weight_example.uix__equal_weight_example__signal_weights__signals_a18d9c4016 ON signal_weights__signals (time_index, signal_uid, asset_identifier)"
+  ],
+  "description": "One row per signal, asset and time. The weight an investment signal wants each asset to have, before any trade. Added when the signal is calculated.",
+  "index_names": [
+   "time_index",
+   "signal_uid",
+   "asset_identifier"
+  ],
+  "info": {},
+  "labels": [
+   "portfolios",
+   "signals"
+  ],
+  "registration_request_sha256": "69d26c681693e8a6723ff7fff4e1a60811945eaffa1becf64e7f790bec6f7510",
+  "storage_layout": null,
+  "table": "equal_weight_example.signal_weights__signals",
+  "time_index_name": "time_index"
+ },
+ "target_positions": {
+  "cadence": null,
+  "contract_hash": "mt_my_app_df082c04e36e5a50e56336e3487fa6d3",
+  "ddl_postgresql": [
+   "CREATE TABLE my_app.target_positions__main (",
+   "time_index TIMESTAMP WITH TIME ZONE NOT NULL",
+   "position_set_uid UUID NOT NULL",
+   "target_type VARCHAR(32) NOT NULL",
+   "target_uid UUID NOT NULL",
+   "asset_uid UUID",
+   "portfolio_uid UUID",
+   "weight_notional_exposure FLOAT",
+   "single_asset_quantity FLOAT",
+   "metadata_json JSONB",
+   "CONSTRAINT fk__my_app__target_positions__main__asset_uid__mains_2ca95d28a9 FOREIGN KEY(asset_uid) REFERENCES mainsequence_markets.asset (uid) ON DELETE RESTRICT",
+   "CONSTRAINT fk__my_app__target_positions__main__portfolio_uid__m_bae6135fe3 FOREIGN KEY(portfolio_uid) REFERENCES mainsequence_markets.portfolio (uid) ON DELETE RESTRICT",
+   "CONSTRAINT fk__my_app__target_positions__main__position_set_uid_5caf97e021 FOREIGN KEY(position_set_uid) REFERENCES mainsequence_markets.position_set (uid) ON DELETE CASCADE",
+   "CREATE UNIQUE INDEX uix__my_app__target_positions__main__time_index__pos_dfd4f90783 ON my_app.target_positions__main (time_index, position_set_uid, target_type, target_uid)"
+  ],
+  "ddl_sqlite": [
+   "CREATE TABLE my_app.target_positions__main (",
+   "time_index DATETIME NOT NULL",
+   "position_set_uid CHAR(32) NOT NULL",
+   "target_type VARCHAR(32) NOT NULL",
+   "target_uid CHAR(32) NOT NULL",
+   "asset_uid CHAR(32)",
+   "portfolio_uid CHAR(32)",
+   "weight_notional_exposure FLOAT",
+   "single_asset_quantity FLOAT",
+   "metadata_json JSON",
+   "CREATE UNIQUE INDEX my_app.uix__my_app__target_positions__main__time_index__pos_dfd4f90783 ON target_positions__main (time_index, position_set_uid, target_type, target_uid)"
+  ],
+  "description": "One row per target of an investment account and time: one asset or one portfolio it should hold, as a share of its value or as a quantity. Added each time the targets are set.",
+  "index_names": [
+   "time_index",
+   "position_set_uid",
+   "target_type",
+   "target_uid"
+  ],
+  "info": {},
+  "labels": [
+   "accounts",
+   "allocation",
+   "positions"
+  ],
+  "registration_request_sha256": "2404f7bd8bf772d34610391e6eb5449095b47ab797fbef993529efd752015696",
+  "storage_layout": null,
+  "table": "my_app.target_positions__main",
+  "time_index_name": "time_index"
+ },
+ "trades": {
+  "cadence": null,
+  "contract_hash": "mt_my_app_f9ea24e605870abb244be4a2bed552c9",
+  "ddl_postgresql": [
+   "CREATE TABLE my_app.trades__main (",
+   "trade_time TIMESTAMP WITH TIME ZONE NOT NULL",
+   "trade_identifier VARCHAR NOT NULL",
+   "account_identifier VARCHAR(255) NOT NULL",
+   "order_uid UUID",
+   "asset_identifier VARCHAR(255) NOT NULL",
+   "trade_side BIGINT",
+   "quantity FLOAT",
+   "price FLOAT",
+   "commission FLOAT",
+   "commission_asset_identifier VARCHAR(255)",
+   "settlement_cost FLOAT",
+   "settlement_asset_identifier VARCHAR(255)",
+   "comments VARCHAR",
+   "venue_metadata JSONB",
+   "CONSTRAINT fk__my_app__trades__main__account_identifier__mainse_011af88fdf FOREIGN KEY(account_identifier) REFERENCES mainsequence_markets.account (unique_identifier) ON DELETE RESTRICT",
+   "CONSTRAINT fk__my_app__trades__main__asset_identifier__mainsequ_854c4eca9c FOREIGN KEY(asset_identifier) REFERENCES mainsequence_markets.asset (unique_identifier) ON DELETE RESTRICT",
+   "CONSTRAINT fk__my_app__trades__main__commission_asset_identifie_3d7916440b FOREIGN KEY(commission_asset_identifier) REFERENCES mainsequence_markets.asset (unique_identifier) ON DELETE RESTRICT",
+   "CONSTRAINT fk__my_app__trades__main__order_uid__account_identif_ce12908eac FOREIGN KEY(order_uid, account_identifier, asset_identifier) REFERENCES mainsequence_markets.\"order\" (uid, account_identifier, asset_identifier) ON DELETE RESTRICT",
+   "CONSTRAINT fk__my_app__trades__main__settlement_asset_identifie_bfe3035e6d FOREIGN KEY(settlement_asset_identifier) REFERENCES mainsequence_markets.asset (unique_identifier) ON DELETE RESTRICT",
+   "CREATE UNIQUE INDEX uix__my_app__trades__main__trade_time__trade_identifier ON my_app.trades__main (trade_time, trade_identifier)"
+  ],
+  "ddl_sqlite": [
+   "CREATE TABLE my_app.trades__main (",
+   "trade_time DATETIME NOT NULL",
+   "trade_identifier VARCHAR NOT NULL",
+   "account_identifier VARCHAR(255) NOT NULL",
+   "order_uid CHAR(32)",
+   "asset_identifier VARCHAR(255) NOT NULL",
+   "trade_side BIGINT",
+   "quantity FLOAT",
+   "price FLOAT",
+   "commission FLOAT",
+   "commission_asset_identifier VARCHAR(255)",
+   "settlement_cost FLOAT",
+   "settlement_asset_identifier VARCHAR(255)",
+   "comments VARCHAR",
+   "venue_metadata JSON",
+   "CREATE UNIQUE INDEX my_app.uix__my_app__trades__main__trade_time__trade_identifier ON trades__main (trade_time, trade_identifier)"
+  ],
+  "description": "One row per executed trade, also called a fill. What an account bought or sold, the quantity and price, and the commission and settlement cost. Added when the broker or exchange reports the trade.",
+  "index_names": [
+   "trade_time",
+   "trade_identifier"
+  ],
+  "info": {},
+  "labels": [
+   "execution",
+   "transactions"
+  ],
+  "registration_request_sha256": "d32563e1dd2b649abe2dbb2168b7756268726c1a75cae5b222d566bcefe58752",
+  "storage_layout": null,
+  "table": "my_app.trades__main",
+  "time_index_name": "trade_time"
+ },
+ "virtual_fund_holdings": {
+  "cadence": null,
+  "contract_hash": "mt_my_app_0566d7a0cc77cb7f15a1631db5545a75",
+  "ddl_postgresql": [
+   "CREATE TABLE my_app.virtual_fund_holdings__main (",
+   "time_index TIMESTAMP WITH TIME ZONE NOT NULL",
+   "virtual_fund_uid UUID NOT NULL",
+   "asset_identifier VARCHAR(255) NOT NULL",
+   "virtual_fund_holdings_set_uid UUID NOT NULL",
+   "source_account_holdings_set_uid UUID NOT NULL",
+   "allocated_quantity FLOAT NOT NULL",
+   "allocation_strategy VARCHAR(64) NOT NULL",
+   "direction SMALLINT NOT NULL",
+   "target_trade_time TIMESTAMP WITH TIME ZONE",
+   "extra_details JSONB",
+   "CONSTRAINT fk__my_app__virtual_fund_holdings__main__asset_ident_758f450881 FOREIGN KEY(asset_identifier) REFERENCES mainsequence_markets.asset (unique_identifier) ON DELETE RESTRICT",
+   "CONSTRAINT fk__my_app__virtual_fund_holdings__main__source_acco_e2c5e47e8d FOREIGN KEY(source_account_holdings_set_uid) REFERENCES mainsequence_markets.account_holdings_set (uid) ON DELETE RESTRICT",
+   "CONSTRAINT fk__my_app__virtual_fund_holdings__main__virtual_fun_93f4b3d94e FOREIGN KEY(virtual_fund_uid) REFERENCES mainsequence_markets.virtual_fund (uid) ON DELETE CASCADE",
+   "CONSTRAINT fk__my_app__virtual_fund_holdings__main__virtual_fun_f84c9654ec FOREIGN KEY(virtual_fund_holdings_set_uid) REFERENCES mainsequence_markets.virtual_fund_holdings_set (uid) ON DELETE CASCADE",
+   "CREATE UNIQUE INDEX uix__my_app__virtual_fund_holdings__main__time_index_71db03589f ON my_app.virtual_fund_holdings__main (time_index, virtual_fund_uid, asset_identifier)"
+  ],
+  "ddl_sqlite": [
+   "CREATE TABLE my_app.virtual_fund_holdings__main (",
+   "time_index DATETIME NOT NULL",
+   "virtual_fund_uid CHAR(32) NOT NULL",
+   "asset_identifier VARCHAR(255) NOT NULL",
+   "virtual_fund_holdings_set_uid CHAR(32) NOT NULL",
+   "source_account_holdings_set_uid CHAR(32) NOT NULL",
+   "allocated_quantity FLOAT NOT NULL",
+   "allocation_strategy VARCHAR(64) NOT NULL",
+   "direction SMALLINT NOT NULL",
+   "target_trade_time DATETIME",
+   "extra_details JSON",
+   "CREATE UNIQUE INDEX my_app.uix__my_app__virtual_fund_holdings__main__time_index_71db03589f ON virtual_fund_holdings__main (time_index, virtual_fund_uid, asset_identifier)"
+  ],
+  "description": "One row per virtual fund, asset and time. The part of its account's position in each asset that belongs to the fund, and whether it is long or short. Added each time the account's holdings are allocated.",
+  "index_names": [
+   "time_index",
+   "virtual_fund_uid",
+   "asset_identifier"
+  ],
+  "info": {},
+  "labels": [
+   "accounts",
+   "portfolios",
+   "positions"
+  ],
+  "registration_request_sha256": "2f6d1e082e71059b1bf648e50459908911481416306d2b8c684ab75c09710fbe",
+  "storage_layout": null,
+  "table": "my_app.virtual_fund_holdings__main",
+  "time_index_name": "time_index"
+ }
+}

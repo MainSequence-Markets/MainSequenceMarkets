@@ -10,7 +10,6 @@ from sqlalchemy.types import Uuid
 from msm.base import (
     MarketsBase,
     MarketsMetaTableMixin,
-    markets_table_args,
     new_markets_uid,
 )
 
@@ -22,15 +21,15 @@ from msm.models.portfolios.signals import SignalMetadataTable
 class PortfolioTable(MarketsMetaTableMixin, MarketsBase):
     """Portfolio identity and relational configuration metadata."""
 
-    __metatable_identifier__ = "Portfolio"
+    __tablename__ = "portfolio"
     __metatable_description__ = (
-        "Portfolio identity and configuration table keyed by unique_identifier. "
-        "Stores required calendar linkage, optional published index linkage, TimeIndexTableUpdater "
-        "pointers used to publish portfolio weights, signals, and values, and the retirement "
-        "time after which the portfolio is no longer used (ADR 0049)."
+        "One row per investment portfolio, such as a strategy or a model portfolio. Its permanent "
+        "identity, its calendar, the signal it follows, who manages it, and whether it is still "
+        "in use."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
+    __metatable_concept_name__ = "Investment Portfolio"
+    __metatable_labels__ = ["portfolios", "reference-data"]
+    __table_args__ = (
         Index(
             None,
             "unique_identifier",
@@ -56,15 +55,18 @@ class PortfolioTable(MarketsMetaTableMixin, MarketsBase):
         default=new_markets_uid,
         info={
             "label": "UID",
-            "description": "Canonical UUID primary key for this MetaTable row.",
+            "description": "Permanent ID of the portfolio.",
         },
     )
     unique_identifier: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
         info={
-            "label": "Unique Identifier",
-            "description": "Stable business identifier used for idempotent upserts, lookup, and joins.",
+            "label": "Unique identifier",
+            "description": (
+                "Business key of the portfolio, unique and permanent; its values and weights name "
+                "the portfolio by it."
+            ),
         },
     )
     calendar_uid: Mapped[uuid.UUID] = mapped_column(
@@ -76,7 +78,7 @@ class PortfolioTable(MarketsMetaTableMixin, MarketsBase):
         nullable=False,
         info={
             "label": "Calendar UID",
-            "description": "CalendarTable.uid for the persisted calendar used to schedule this portfolio.",
+            "description": "Calendar that decides on which days the portfolio runs.",
         },
     )
     published_index_uid: Mapped[uuid.UUID | None] = mapped_column(
@@ -87,11 +89,10 @@ class PortfolioTable(MarketsMetaTableMixin, MarketsBase):
         ),
         nullable=True,
         info={
-            "label": "Published Index UID",
+            "label": "Published index UID",
             "description": (
-                "Optional IndexTable.uid used when this portfolio is published as "
-                "an index-like observable. Core portfolio weights and values use "
-                "PortfolioTable identity instead."
+                "Index under which the portfolio is also published; null when it is not published "
+                "as an index."
             ),
         },
     )
@@ -99,16 +100,22 @@ class PortfolioTable(MarketsMetaTableMixin, MarketsBase):
         Uuid(as_uuid=True),
         nullable=True,
         info={
-            "label": "Portfolio Weights Table Update UID",
-            "description": "Platform TimeIndexTableUpdate.uid for the portfolio weights producer.",
+            "label": "Portfolio weights table update UID",
+            "description": (
+                "Uid, in the MetaTables catalog, of the update that writes its weights; null "
+                "before the first run."
+            ),
         },
     )
     signal_weights_table_update_uid: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True),
         nullable=True,
         info={
-            "label": "Signal Weights Table Update UID",
-            "description": "Platform TimeIndexTableUpdate.uid for the signal weights producer.",
+            "label": "Signal weights table update UID",
+            "description": (
+                "Uid, in the MetaTables catalog, of the update that writes the weights of its "
+                "signal; null before the first run."
+            ),
         },
     )
     signal_uid: Mapped[str | None] = mapped_column(
@@ -120,19 +127,18 @@ class PortfolioTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Signal UID",
-            "description": (
-                "Optional SignalMetadataTable.signal_uid for the signal currently "
-                "used by this portfolio. Populated by portfolio workflow pointer "
-                "updates after signal metadata has been persisted."
-            ),
+            "description": "Signal whose weights the portfolio follows; null before it is known.",
         },
     )
     portfolio_table_update_uid: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True),
         nullable=True,
         info={
-            "label": "Portfolio Values Table Update UID",
-            "description": "Platform TimeIndexTableUpdate.uid for the portfolio values producer.",
+            "label": "Portfolio values table update UID",
+            "description": (
+                "Uid, in the MetaTables catalog, of the update that writes its values; null "
+                "before the first run."
+            ),
         },
     )
     backtest_table_price_column_name: Mapped[str] = mapped_column(
@@ -140,22 +146,22 @@ class PortfolioTable(MarketsMetaTableMixin, MarketsBase):
         default="close",
         nullable=False,
         info={
-            "label": "Backtest Table Price Column Name",
-            "description": "Column name used as the portfolio backtest price field when reading price tables.",
+            "label": "Backtest table price column name",
+            "description": (
+                "Column of the price tables that the portfolio is valued with, such as close."
+            ),
         },
     )
     managed_by: Mapped[str | None] = mapped_column(
         String(255),
         nullable=True,
         info={
-            "label": "Managed By",
+            "label": "Managed by",
             "description": (
-                "The principal that manages this portfolio (ADR 0060): `branch:<uid>` for a "
-                "workload of a code repository branch, `user:<uid>` for a person or another "
-                "identity. Recorded from the acting identity of the create call; only the "
-                "manager publishes to the portfolio's series or deletes it. Null on rows "
-                "created before it existed, which accept no publish until an Organization "
-                "admin assigns a manager."
+                "Who may publish the portfolio's weights and values or delete it: `branch:<uid>` "
+                "for the workloads of a code repository branch, `user:<uid>` for a person. "
+                "Recorded when it is created. Null means nobody: nothing can be published until "
+                "an Organization admin names a manager."
             ),
         },
     )
@@ -163,11 +169,10 @@ class PortfolioTable(MarketsMetaTableMixin, MarketsBase):
         DateTime(timezone=True),
         nullable=True,
         info={
-            "label": "Retired At",
+            "label": "Retired at",
             "description": (
-                "UTC time from which the portfolio is retired, an exclusive end (ADR 0049). "
-                "Null while the portfolio is live. Set and cleared only by the retire and "
-                "reinstate routes; account history that named the portfolio is kept."
+                "UTC time from which the portfolio is no longer used; null while it is. The "
+                "accounts that held it keep their history."
             ),
         },
     )

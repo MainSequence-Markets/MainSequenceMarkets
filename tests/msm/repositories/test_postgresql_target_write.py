@@ -73,9 +73,9 @@ def test_a_portfolio_exposure_creates_its_fund_under_the_stored_allocation(
     portfolio = uuid.uuid4()
     with engine.begin() as connection:
         connection.exec_driver_sql(
-            "INSERT INTO ms_markets__portfolio "
+            "INSERT INTO mainsequence_markets.portfolio "
             "SELECT (jsonb_populate_record(p, jsonb_build_object("
-            "'uid', %s::text, 'unique_identifier', 'unfunded'))).* FROM ms_markets__portfolio p",
+            "'uid', %s::text, 'unique_identifier', 'unfunded'))).* FROM mainsequence_markets.portfolio p",
             (str(portfolio),),
         )
 
@@ -134,7 +134,7 @@ def test_the_read_back_does_not_count_as_a_write_of_the_tables_it_reads(
         connection.rollback()
 
     assert AssetSnapshotsStorage.__table__.name not in written
-    assert "ms_markets__targetpositionsts" in written
+    assert "target_positions" in written
 
 
 def _admitted_by_metatables(monkeypatch) -> list[int]:

@@ -42,6 +42,9 @@ def markets(postgresql_markets, monkeypatch):
 
     monkeypatch.setattr(MetaTable, "execute_operation", execute_operation)
     serve_runtime(monkeypatch, lambda **_kwargs: SimpleNamespace(context=context))
+    for asset_type in ("equity", "bond"):
+        AssetType.upsert(asset_type=asset_type, display_name=asset_type)
+    statements.clear()
     return SimpleNamespace(engine=engine, context=context, statements=statements)
 
 
@@ -73,7 +76,7 @@ def _assert_inside_the_limits(markets) -> None:
 def test_a_long_list_is_upserted_in_statements_inside_the_limits(markets) -> None:
     values = _assets(12_000)
     _upsert(markets, [values[11_999], values[5], values[7000]])
-    versions = "SELECT unique_identifier, ctid::text, xmin::text FROM ms_markets__asset ORDER BY 1"
+    versions = "SELECT unique_identifier, ctid::text, xmin::text FROM mainsequence_markets.asset ORDER BY 1"
     before = {row[0]: row[1:] for row in _stored(markets, versions)}
     markets.statements.clear()
     values[5] = {**values[5], "asset_type": "bond"}
@@ -86,10 +89,10 @@ def test_a_long_list_is_upserted_in_statements_inside_the_limits(markets) -> Non
         for index, row in enumerate(values)
     ]
     assert result["row_count"] == 12_000
-    assert _stored(markets, "SELECT count(*), count(DISTINCT uid) FROM ms_markets__asset") == [
+    assert _stored(markets, "SELECT count(*), count(DISTINCT uid) FROM mainsequence_markets.asset") == [
         (12_000, 12_000)
     ]
-    assert _stored(markets, "SELECT unique_identifier FROM ms_markets__asset WHERE asset_type = 'bond'") == [
+    assert _stored(markets, "SELECT unique_identifier FROM mainsequence_markets.asset WHERE asset_type = 'bond'") == [
         ("A00005",)
     ]
     assert len(markets.statements) > 1
@@ -162,7 +165,7 @@ def test_calendar_exceptions_longer_than_one_statement_are_upserted(markets) -> 
 
     assert [row.local_date for row in rows] == [row["local_date"] for row in values]
     assert {row.source for row in rows} == {"user"}
-    assert _stored(markets, "SELECT count(*) FROM ms_markets__calendarexception") == [(3000,)]
+    assert _stored(markets, "SELECT count(*) FROM mainsequence_markets.calendar_exception") == [(3000,)]
     writes = [statement for statement in markets.statements if "ON CONFLICT" in statement.sql]
     assert len(writes) > 1
     _assert_inside_the_limits(markets)

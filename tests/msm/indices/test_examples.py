@@ -66,7 +66,7 @@ def test_frequency_example_migrates_its_tables_with_its_own_provider(monkeypatch
     assert set(migration.target_metadata.tables) == {model.__table__.key for model in models}
     assert migration.package != "msm"
     assert not migration.script_location.startswith("msm_migrations")
-    assert not migration.version_table.startswith("ms_markets__")
+    assert migration.version_table_schema == "index_values_example"
 
 
 def test_extension_metadata_holds_only_the_extensions_table() -> None:
@@ -76,7 +76,7 @@ def test_extension_metadata_holds_only_the_extensions_table() -> None:
         storage.__table__.key
     }
     (key,) = storage.__table__.foreign_keys
-    assert key.target_fullname == "ms_markets__index.unique_identifier"
+    assert key.target_fullname == "mainsequence_markets.index.unique_identifier"
 
 
 def test_extension_can_publish_a_unit_free_canonical_projection() -> None:

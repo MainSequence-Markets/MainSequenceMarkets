@@ -18,6 +18,7 @@ from sqlalchemy.sql.util import find_tables
 
 from msm.repositories.account_deletion import ACCOUNT_DELETE_TABLES
 from msm.services import AccountDeleteConflictError
+from msm.base import MARKETS_NAMESPACE
 from msm_portfolios.repositories import account_portfolio_deletion as repository
 from msm_portfolios.repositories.account_portfolio_deletion import (
     account_with_portfolios_delete_statements,
@@ -52,6 +53,7 @@ from tests.support.sqlite_markets import (
     _count,
     _insert,
     _portfolio,
+    _rows,
     _portfolio_position,
     _target_allocation,
     _write_holdings,
@@ -62,9 +64,9 @@ from tests.support.unanswered_calls import unanswered_transaction
 
 PORTFOLIO_TABLES = {
     *DATASETS.values(),
-    "ms_markets__portfolio",
-    "ms_markets__virtualfund",
-    "ms_markets__targetpositionsts",
+    "portfolio",
+    "virtual_fund",
+    "target_positions",
 }
 ACCOUNT_STATEMENTS = len(ACCOUNT_DELETE_TABLES)
 WITH_PORTFOLIOS = ACCOUNT_STATEMENTS + len(DATASETS) + 1
@@ -94,7 +96,7 @@ def test_the_portfolios_follow_the_account_in_the_same_list() -> None:
     ]
     assert [getattr(item, "statement", item).table.name for item in statements[ACCOUNT_STATEMENTS:]] == [
         *DATASETS.values(),
-        "ms_markets__portfolio",
+        "portfolio",
     ]
     for item in statements[ACCOUNT_STATEMENTS:]:
         statement = getattr(item, "statement", item)
@@ -119,8 +121,8 @@ def test_a_portfolio_only_the_account_used_goes_with_all_its_data(sqlite_markets
     portfolio, identifier = _portfolio_with_data(engine)
     history = _history(sqlite_markets, account, portfolio)
     # It belongs to a group: its membership goes by CASCADE.
-    group = _insert(engine, "ms_markets__portfoliogroup")
-    _insert(engine, "ms_markets__portfoliogroupmembership", portfolio_group_uid=group["uid"], portfolio_uid=portfolio.hex)
+    group = _insert(engine, "portfolio_group")
+    _insert(engine, "portfolio_group_membership", portfolio_group_uid=group["uid"], portfolio_uid=portfolio.hex)
     other, other_identifier = _portfolio_with_data(engine)
     sqlite_markets.requests.clear()
 
@@ -136,7 +138,7 @@ def test_a_portfolio_only_the_account_used_goes_with_all_its_data(sqlite_markets
     assert deleted["deleted_rows"] == preflight["row_counts"]
     assert not _exists(engine, portfolio)
     assert set(_dataset_rows(engine, identifier).values()) == {0}
-    assert _count(engine, "ms_markets__portfoliogroupmembership") == 0
+    assert _count(engine, "portfolio_group_membership") == 0
     assert _exists(engine, other)
     assert _dataset_rows(engine, other_identifier) == {key: 1 for key in DATASETS}
     assert sqlite_markets.requests == ["read", "read", f"transaction:{WITH_PORTFOLIOS}"]
@@ -164,8 +166,10 @@ def _portfolio_rows(engine, **rows: int) -> tuple[uuid.UUID, str]:
     for key, count in rows.items():
         assets = {
             foreign_key["constrained_columns"][0]: "AAA"
-            for foreign_key in sa.inspect(engine).get_foreign_keys(DATASETS[key])
-            if foreign_key["referred_table"] == "ms_markets__asset"
+            for foreign_key in sa.inspect(engine).get_foreign_keys(
+                DATASETS[key], schema=MARKETS_NAMESPACE
+            )
+            if foreign_key["referred_table"] == "asset"
         }
         for day in range(count):
             _insert(
@@ -250,7 +254,7 @@ def test_a_portfolio_another_account_uses_stays_with_its_data(sqlite_markets, re
     else:
         _insert(
             engine,
-            "ms_markets__virtualfund",
+            "virtual_fund",
             unique_identifier="other-fund",
             account_uid=other.hex,
             account_target_allocation_uid=_target_allocation(engine, other),
@@ -304,7 +308,7 @@ def test_a_key_the_read_cannot_see_keeps_the_portfolio_and_deletes_the_account_a
     _create_provider_tables(engine)
     with engine.begin() as connection:
         connection.exec_driver_sql(
-            "INSERT INTO provider_ns__portfolioeventledgerts__copy VALUES (?, ?)",
+            "INSERT INTO provider_ns__portfolio_event_ledger__copy VALUES (?, ?)",
             ("2026-11-10 15:30:00.000000", identifier),
         )
     sqlite_markets.requests.clear()
@@ -318,7 +322,7 @@ def test_a_key_the_read_cannot_see_keeps_the_portfolio_and_deletes_the_account_a
     assert set(_account_rows(engine, account, history["identifier"]).values()) == {0}
     assert _exists(engine, portfolio)
     assert _dataset_rows(engine, identifier) == {key: 1 for key in DATASETS}
-    assert _count(engine, "provider_ns__portfolioeventledgerts__copy") == 1
+    assert len(_rows(engine, "SELECT 1 FROM provider_ns__portfolio_event_ledger__copy")) == 1
     assert _provider_statements(sqlite_markets) == []
     # The refused transaction deleted nothing; the second deletes the account alone.
     assert sqlite_markets.requests == [
@@ -354,7 +358,7 @@ def test_a_portfolio_referenced_in_between_stops_its_guard_and_is_kept(sqlite_ma
         monkeypatch,
         lambda: _insert(
             engine,
-            "ms_markets__virtualfund",
+            "virtual_fund",
             unique_identifier="late-fund",
             account_uid=other.hex,
             target_portfolio_uid=portfolio.hex,
@@ -380,7 +384,7 @@ def test_an_account_changed_in_between_deletes_nothing(sqlite_markets, monkeypat
     def rename() -> None:
         with engine.begin() as connection:
             connection.execute(
-                sa.text("UPDATE ms_markets__account SET unique_identifier = 'renamed' WHERE uid = :uid"),
+                sa.text("UPDATE mainsequence_markets__account SET unique_identifier = 'renamed' WHERE uid = :uid"),
                 {"uid": account.hex},
             )
 
@@ -425,7 +429,7 @@ def test_a_restrict_key_on_the_account_refuses_everything(sqlite_markets) -> Non
     _create_provider_tables(engine)
     with engine.begin() as connection:
         connection.exec_driver_sql(
-            "INSERT INTO provider_ns__ordersts__copy VALUES (?, ?)",
+            "INSERT INTO provider_ns__order_state__copy VALUES (?, ?)",
             ("2026-01-01 00:00:00", history["order"].hex),
         )
     before = _account_rows(engine, account, history["identifier"])

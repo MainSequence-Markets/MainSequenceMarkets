@@ -301,7 +301,7 @@ No fund is written for a portfolio retired at or before the plan's time
 
 ## Markets API
 
-An application without grants on `mainsequence.markets` allocates through the
+An application without grants on `mainsequence_markets` allocates through the
 Markets API. It sends the sized targets and no price:
 
 | Route | `MarketsClient` method |

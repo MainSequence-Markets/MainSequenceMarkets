@@ -72,15 +72,15 @@ from msm_pricing.bootstrap import attach_pricing_schemas
 
 attach_pricing_schemas(
     models=[
-        "Asset",
-        "IndexType",
-        "Index",
-        "IndexConventionDetails",
-        "Curve",
-        "AssetCurrentPricingDetails",
-        "AssetPricingDetailsStorage",
-        "PricingMarketDataSet",
-        "PricingMarketDataSetBinding",
+        "asset",
+        "index_type",
+        "index",
+        "index_convention_details",
+        "curve",
+        "asset_current_pricing_details",
+        "asset_pricing_details",
+        "pricing_market_data_set",
+        "pricing_market_data_set_binding",
     ],
     seed_default_market_data_bindings=False,
 )

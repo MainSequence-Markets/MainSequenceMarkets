@@ -10,7 +10,7 @@ from sqlalchemy import DateTime, Float, ForeignKey, MetaData, String
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import JSON
 
-from metatables import schema_table_name, sqlalchemy_naming_convention
+from metatables import sqlalchemy_naming_convention
 
 from msm.base import MarketsTimeIndexMetaTableMixin
 from msm.time_index.indices import IndexValues1m, IndexValuesUpdater
@@ -27,24 +27,17 @@ class ExtensionBase(DeclarativeBase):
 class ExtensionIndexObservationsStorage(MarketsTimeIndexMetaTableMixin, ExtensionBase):
     """Example rich observation contract owned outside the core library."""
 
-    __markets_storage_app__ = "extension_example"
-    __tablename__ = schema_table_name(
-        "extension_example",
-        "index_observations",
-        suffix="1m",
-    )
-    __metatable_namespace__ = "extension-example"
-    __metatable_identifier__ = "IndexObservationsTS.1m"
+    __tablename__ = "index_observations__t_1m"
+    __metatable_namespace__ = "extension_example"
+    __metatable_concept_name__ = "Index Observation"
     __metatable_description__ = (
-        "Extension-owned Index observations with bid, ask, mid, source, and quality fields."
+        "One row per index and minute. The bid, ask and mid the example feed observed, with "
+        "its source and quality."
     )
+    __metatable_labels__ = ["example", "indices"]
     __time_index_name__: ClassVar[str] = "time_index"
     __cadence__: ClassVar[str] = "1m"
     __index_names__: ClassVar[list[str]] = ["time_index", "index_identifier"]
-    __metatable_extra_hash_components__ = {
-        "storage_name": "extension_index_observations",
-        "cadence": "1m",
-    }
 
     time_index: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True),

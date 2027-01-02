@@ -45,17 +45,17 @@ class ProviderBase(DeclarativeBase):
 class ProviderDailyIndexValues(IndexValuesInstance, ProviderBase):
     __cadence__ = "1d"
     __metatable_namespace__ = "my_provider"
-    __markets_storage_app__ = "my_provider"
 
 
-def _meta_table(*, identifier: str, namespace: str, physical_table_name: str) -> SimpleNamespace:
+def _meta_table(namespace: str, physical_table_name: str) -> SimpleNamespace:
     return SimpleNamespace(
         uid=uuid.uuid4(),
-        identifier=identifier,
+        identifier=f"{namespace}__{physical_table_name}",
         namespace=namespace,
+        relation=(namespace, physical_table_name),
         cadence="1d",
         physical_table_name=physical_table_name,
-        physical_schema="public",
+        physical_schema=namespace,
         table_index_names=["time_index", "index_identifier"],
         columns=[SimpleNamespace(name=name) for name in COLUMNS],
         description="Index values published by a provider.",
@@ -67,11 +67,9 @@ def test_markets_keeps_its_table_and_a_provider_declares_its_own() -> None:
     markets = IndexValues1d
     provider = ProviderDailyIndexValues
 
-    assert markets.__table__.name == "ms_markets__index_values__t_1d"
-    assert provider.__table__.name == "my_provider__index_values__t_1d"
+    assert markets.__table__.fullname == "mainsequence_markets.index_values__t_1d"
+    assert provider.__table__.fullname == "my_provider.index_values__t_1d"
     assert provider.__metatable_namespace__ == "my_provider"
-    assert provider.__table__.info["identifier"] == "my_provider.IndexValuesTS.1d"
-    assert provider.__metatable_identifier__ == "my_provider." + markets.__metatable_identifier__
     assert [c.name for c in provider.__table__.columns] == [c.name for c in markets.__table__.columns]
     assert provider.__index_names__ == markets.__index_names__
     assert provider.__table__.metadata is ProviderBase.metadata
@@ -82,64 +80,37 @@ def test_markets_keeps_its_table_and_a_provider_declares_its_own() -> None:
     assert require_cadenced_index_values_storage(provider) == "1d"
 
 
-def test_a_provider_table_needs_its_own_storage_app_and_a_cadence() -> None:
+def test_a_provider_table_needs_its_owners_namespace_and_a_cadence() -> None:
     class Base(DeclarativeBase):
         metadata = MetaData(naming_convention=sqlalchemy_naming_convention())
 
-    with pytest.raises(ValueError, match="must declare __markets_storage_app__"):
+    with pytest.raises(ValueError, match="must declare __metatable_namespace__"):
 
-        class NoApp(IndexValuesInstance, Base):
+        class NoNamespace(IndexValuesInstance, Base):
             __cadence__ = "1d"
-            __metatable_namespace__ = "my_provider"
-
-    with pytest.raises(ValueError, match="its own storage_app"):
-
-        class MarketsApp(IndexValuesInstance, Base):
-            __cadence__ = "1d"
-            __metatable_namespace__ = "my_provider"
-            __markets_storage_app__ = "ms_markets"
 
     with pytest.raises(ValueError, match="must declare __cadence__"):
 
         class NoCadence(IndexValuesInstance, Base):
             __metatable_namespace__ = "my_provider"
-            __markets_storage_app__ = "my_provider"
 
     with pytest.raises(ValueError, match="canonical interval"):
 
         class OddCadence(IndexValuesInstance, Base):
             __cadence__ = "daily"
             __metatable_namespace__ = "my_provider"
-            __markets_storage_app__ = "my_provider"
 
     assert not Base.metadata.tables
 
 
 def _registrations(monkeypatch) -> list[SimpleNamespace]:
-    markets = IndexValues1d
-    provider_table = _meta_table(
-        identifier="my_provider.IndexValuesTS.1d",
-        namespace="my_provider",
-        physical_table_name="my_provider__index_values__t_1d",
-    )
-    markets_table = _meta_table(
-        identifier=markets.__metatable_identifier__,
-        namespace="mainsequence.markets",
-        physical_table_name=markets.__table__.name,
-    )
-    rejected = [
-        _meta_table(
-            identifier="IndexValuesTS.1d",
-            namespace="my_provider",
-            physical_table_name="my_provider__index_values__t_1d",
-        ),
-        _meta_table(
-            identifier="my_provider.IndexValuesTS.1d",
-            namespace="my_provider",
-            physical_table_name="my_provider__other_values__t_1d",
-        ),
+    tables = [
+        _meta_table("mainsequence_markets", "index_values__t_1d"),
+        _meta_table("my_provider", "index_values__t_1d"),
+        # Another table, and one whose name says another cadence than it is registered with.
+        _meta_table("my_provider", "other_values__t_1d"),
+        _meta_table("my_provider", "index_values__t_1h"),
     ]
-    tables = [markets_table, provider_table, *rejected]
     monkeypatch.setattr(
         catalog_service.TimeIndexMetaTable,
         "filter_by_body",
@@ -156,8 +127,8 @@ def test_the_catalog_discovers_a_provider_table(monkeypatch) -> None:
     datasets = discover_canonical_datasets()
 
     assert {(d.namespace, d.physical_table_name) for d in datasets} == {
-        ("mainsequence.markets", "ms_markets__index_values__t_1d"),
-        ("my_provider", "my_provider__index_values__t_1d"),
+        ("mainsequence_markets", "index_values__t_1d"),
+        ("my_provider", "index_values__t_1d"),
     }
 
 
@@ -205,14 +176,13 @@ def test_the_catalog_reads_a_provider_table_through_its_registration(monkeypatch
 
     assert [row.value for row in result.rows] == [0.042]
     (statement,) = compiled
-    assert 'FROM my_provider__index_values__t_1d' in str(statement)
+    assert 'FROM my_provider.index_values__t_1d' in str(statement)
     assert str(statement.params["time_index_1"]) == "2026-07-01 00:00:00+00:00"
     # The time bounds bind as timestamps, the contract's column type.
     bound = {name: bind.type.__class__.__name__ for name, bind in statement.binds.items()}
     assert bound["time_index_1"] == "DateTime"
     assert set(MarketsBase.metadata.tables) == markets_tables
-    assert "my_provider__index_values__t_1d" not in markets_tables
     assert not any(
-        mapper.local_table.name == "my_provider__index_values__t_1d"
+        mapper.local_table.schema == "my_provider"
         for mapper in MarketsBase.registry.mappers
     )

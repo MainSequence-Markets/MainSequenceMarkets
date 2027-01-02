@@ -40,10 +40,10 @@ CASES = {
 def test_the_second_of_two_writes_replaces_the_first(postgresql_markets, monkeypatch, kind) -> None:
     engine, context, _operations = postgresql_markets
     assets = {
-        name: str(_insert(engine, "ms_markets__asset", unique_identifier=name)["uid"])
+        name: str(_insert(engine, "asset", unique_identifier=name)["uid"])
         for name in ("AAPL", "MSFT")
     }
-    account = str(_insert(engine, "ms_markets__account")["uid"])
+    account = str(_insert(engine, "account")["uid"])
 
     def write(when, names, quantity, overwrite=True):
         if kind == "holdings":
@@ -78,8 +78,8 @@ def test_the_second_of_two_writes_replaces_the_first(postgresql_markets, monkeyp
         )
         return _scalar_rows(
             engine,
-            f"SELECT a.unique_identifier, r.{quantity} FROM {rows.__table__.name} r "
-            f"JOIN ms_markets__asset a ON {asset} "
+            f"SELECT a.unique_identifier, r.{quantity} FROM {rows.__table__.fullname} r "
+            f"JOIN mainsequence_markets.asset a ON {asset} "
             f"WHERE r.time_index = '{when.isoformat()}' ORDER BY 1",
         )
 

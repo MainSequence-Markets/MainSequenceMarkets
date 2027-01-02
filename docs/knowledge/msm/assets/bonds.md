@@ -129,7 +129,7 @@ startup can register this dependency set explicitly:
 ```python
 import msm
 
-msm.start_engine(models=["AssetType", "Asset", "Issuer", "BondAssetDetails"])
+msm.start_engine(models=["asset_type", "asset", "issuer", "bond_asset_details"])
 ```
 
 Examples and development scripts select the

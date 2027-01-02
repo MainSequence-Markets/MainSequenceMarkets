@@ -8,6 +8,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
+from msm.base import table_identifier
 from msm.time_index.accounts import AccountHoldings
 from msm.time_index.assets import AssetSnapshot
 from msm.time_index.assets.asset_indexed import ASSET_IDENTIFIER_DIMENSION
@@ -16,13 +17,7 @@ from msm.time_index.execution import (
     Orders,
     Trades,
 )
-from msm.time_index.accounts.storage import AccountHoldingsStorage
 from msm.time_index.assets.storage import AssetSnapshotsStorage
-from msm.time_index.execution.storage import (
-    OrderEventsStorage,
-    OrdersStorage,
-    TradesStorage,
-)
 from msm.time_index.utils.storage_schema import storage_column_dtypes_map
 from msm.models import AssetTable, markets_sqlalchemy_models
 from msm.models.registration import markets_foreign_key_target_identifiers
@@ -50,7 +45,7 @@ def test_asset_indexed_nodes_expose_storage_first_surface(
     assert "_default_identifier" not in node_cls.__dict__
     assert "_default_description" not in node_cls.__dict__
     output_table = node_cls._required_output_table()
-    registered_identifier = f"registered.{output_table.metatable_identifier()}"
+    registered_identifier = f"registered.{output_table.__table__.name}"
     monkeypatch.setattr(
         output_table,
         "get_identifier",
@@ -72,15 +67,6 @@ def test_asset_indexed_nodes_expose_storage_first_surface(
     assert not hasattr(node_cls, "build_mock_frame")
     assert not hasattr(node_cls, "build_schema_bootstrap_frame")
     assert not hasattr(node_cls, "build_initialization_frame")
-
-
-def test_timestamped_storage_identifiers_use_camel_case_ts_suffix() -> None:
-    assert AssetSnapshotsStorage.metatable_identifier() == "AssetSnapshotsTS"
-    assert AccountHoldingsStorage.metatable_identifier() == "AccountHoldingsTS"
-    assert OrdersStorage.metatable_identifier() == "OrdersTS"
-    assert OrderEventsStorage.metatable_identifier() == "OrderEventsTS"
-    assert TradesStorage.metatable_identifier() == "TradesTS"
-    assert AssetPricingDetailsStorage.metatable_identifier() == "AssetPricingDetailsTS"
 
 
 @pytest.mark.parametrize(
@@ -140,7 +126,7 @@ def test_timestamped_asset_nodes_validate_real_frames_as_datetime64_ns_utc(
 
 @pytest.mark.parametrize("storage_cls", [AssetSnapshotsStorage, AssetPricingDetailsStorage])
 def test_timestamped_asset_storage_has_asset_foreign_key(storage_cls) -> None:
-    asset_identifier = AssetTable.__table__.name
+    asset_identifier = table_identifier(AssetTable)
     fk_column = storage_cls.__table__.columns[ASSET_IDENTIFIER_DIMENSION]
 
     assert markets_foreign_key_target_identifiers(storage_cls) == [asset_identifier]

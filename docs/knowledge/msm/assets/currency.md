@@ -44,13 +44,9 @@ repository contexts.
 
 ```python
 from msm.api.assets import Asset, CurrencySpot
-from msm.constants import ASSET_TYPE_CURRENCY
 
-USD = {"code": "USD", "currency_name": "US Dollar"}
-EUR = {"code": "EUR", "currency_name": "Euro"}
-
-usd = Asset.upsert(unique_identifier=USD["code"], asset_type=ASSET_TYPE_CURRENCY)
-eur = Asset.upsert(unique_identifier=EUR["code"], asset_type=ASSET_TYPE_CURRENCY)
+usd = Asset.get_or_create_currency("USD")
+eur = Asset.get_or_create_currency("EUR")
 
 eur_usd = CurrencySpot.upsert(
     unique_identifier="BBG0013HGRV5",
@@ -123,7 +119,7 @@ startup can register the dependency set explicitly:
 ```python
 import msm
 
-msm.start_engine(models=["AssetType", "Asset", "CurrencySpotAssetDetails"])
+msm.start_engine(models=["asset_type", "asset", "currency_spot_asset_details"])
 ```
 
 Examples and development scripts select the

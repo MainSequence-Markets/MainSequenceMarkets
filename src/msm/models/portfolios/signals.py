@@ -9,7 +9,6 @@ from sqlalchemy.types import Uuid
 from msm.base import (
     MarketsBase,
     MarketsMetaTableMixin,
-    markets_table_args,
     new_markets_uid,
 )
 
@@ -17,14 +16,14 @@ from msm.base import (
 class SignalMetadataTable(MarketsMetaTableMixin, MarketsBase):
     """Metadata row for a canonical portfolios signal."""
 
-    __metatable_identifier__ = "SignalMetadata"
+    __tablename__ = "signal_metadata"
     __metatable_description__ = (
-        "Signal metadata table keyed by signal_uid. Stores descriptive text for "
-        "canonical portfolio signals used by signal-weight TimeIndexTableUpdater outputs and "
-        "portfolio signal pointers."
+        "One row per signal that portfolios can follow. What an investment signal does, and who "
+        "may publish its weights."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
+    __metatable_concept_name__ = "Portfolio Signal"
+    __metatable_labels__ = ["portfolios", "signals"]
+    __table_args__ = (
         Index(
             None,
             "signal_uid",
@@ -38,7 +37,7 @@ class SignalMetadataTable(MarketsMetaTableMixin, MarketsBase):
         default=new_markets_uid,
         info={
             "label": "UID",
-            "description": "Canonical UUID primary key for this MetaTable row.",
+            "description": "Permanent ID of the signal record.",
         },
     )
     signal_uid: Mapped[str] = mapped_column(
@@ -46,17 +45,19 @@ class SignalMetadataTable(MarketsMetaTableMixin, MarketsBase):
         nullable=False,
         info={
             "label": "Signal UID",
-            "description": "Stable unique identifier for the signal definition.",
+            "description": (
+                "Permanent key of the signal, calculated from its settings; its weights name the "
+                "signal by it."
+            ),
         },
     )
     signal_description: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,
         info={
-            "label": "Signal Description",
+            "label": "Signal description",
             "description": (
-                "Human-readable plain-text or Markdown description of the signal "
-                "definition. HTML tags are not part of the rendering contract."
+                "What the signal does, as plain text or Markdown; null when not described."
             ),
         },
     )
@@ -64,14 +65,12 @@ class SignalMetadataTable(MarketsMetaTableMixin, MarketsBase):
         String(255),
         nullable=True,
         info={
-            "label": "Managed By",
+            "label": "Managed by",
             "description": (
-                "The principal that manages this signal (ADR 0060): `branch:<uid>` for a "
-                "workload of a code repository branch, `user:<uid>` for a person or another "
-                "identity. Recorded from the acting identity of the create call; only the "
-                "manager publishes the signal's weights or deletes them. Null on rows "
-                "created before it existed, which accept no publish until an Organization "
-                "admin assigns a manager."
+                "Who may publish the weights of the signal or delete it: `branch:<uid>` for the "
+                "workloads of a code repository branch, `user:<uid>` for a person. Recorded when "
+                "it is created. Null means nobody: nothing can be published until an Organization "
+                "admin names a manager."
             ),
         },
     )

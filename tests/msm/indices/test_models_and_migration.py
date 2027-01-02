@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 from msm.time_index.indices import IndexValuesStorage
 from msm.models import (
     IndexFormulaDefinitionTable,
@@ -9,10 +7,6 @@ from msm.models import (
     IndexTable,
     markets_sqlalchemy_models,
 )
-
-
-ROOT = Path(__file__).resolve().parents[3]
-REVISION = ROOT / "src/msm_migrations/versions/mainsequence_markets/0018_initial_schema.py"
 
 
 def test_index_model_owns_calculation_and_display_format() -> None:
@@ -51,12 +45,3 @@ def test_model_registry_has_no_legacy_index_models() -> None:
     assert "IndexCalculationDefinitionTable" not in names
     assert "IndexCalculationLegTable" not in names
     assert "IndexResolvedLegsStorage" not in names
-
-
-def test_initial_schema_creates_formula_index_tables_without_units() -> None:
-    source = REVISION.read_text()
-    assert "revision: str = '0018'" in source
-    assert "op.create_table('ms_markets__indexformuladefinition'" in source
-    assert "op.create_table('ms_markets__indexformulainput'" in source
-    values = source[source.index("op.create_table('ms_markets__indexvaluests'"):]
-    assert "sa.Column('unit'" not in values[: values.index("    )\n")]

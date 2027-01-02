@@ -1110,7 +1110,7 @@ class AssetSnapshots(RemoteRowOperations, BaseModel):
         if len(selectors) != 1:
             raise ValueError("Pass exactly one of asset_identifiers, asset_uids or tickers.")
         context = resolve_runtime(
-            models=["Asset", "AssetSnapshotsStorage"],
+            models=["asset", "asset_snapshots"],
             row_model_name=cls.__name__,
         ).context
         if tickers is not None:
@@ -1151,7 +1151,7 @@ class AssetSnapshots(RemoteRowOperations, BaseModel):
         from msm.time_index.assets.snapshots import changed_asset_snapshots
 
         context = resolve_runtime(
-            models=["Asset", "AssetSnapshotsStorage"], row_model_name=cls.__name__
+            models=["asset", "asset_snapshots"], row_model_name=cls.__name__
         ).context
         rows = [dict(row) for row in snapshots]
         changed = changed_asset_snapshots(rows, repository_context=context)

@@ -16,7 +16,7 @@ os.environ["MAIN_SEQUENCE_PROJECT_ID"] = " "
 
 import msm.bootstrap as bootstrap
 from msm.base import MarketsMetaTableMixin
-from msm.models import AssetTable
+from msm.models import AssetTable, AssetTypeTable, IndexTable
 
 
 class ProjectBase(DeclarativeBase):
@@ -24,7 +24,8 @@ class ProjectBase(DeclarativeBase):
 
 
 class BootstrapExtensionAssetDetailsTable(MarketsMetaTableMixin, ProjectBase):
-    __metatable_identifier__ = "test.BootstrapExtensionAssetDetails"
+    __tablename__ = "bootstrap_extension_asset_details"
+    __metatable_namespace__ = "my_project"
     __metatable_description__ = (
         "Project-local asset details table used to verify bootstrap dependency "
         "closure for extension models."
@@ -50,8 +51,8 @@ def install_fake_bootstrap_modules(monkeypatch):
     resolve_calls = []
     registration = SimpleNamespace(
         meta_tables=["asset-meta-table"],
-        models=["Asset"],
-        meta_table_by_identifier={"Asset": "asset-meta-table"},
+        models=["asset"],
+        meta_table_by_model={"asset": "asset-meta-table"},
     )
 
     class FakeMarketsRepositoryContext:
@@ -62,20 +63,12 @@ def install_fake_bootstrap_modules(monkeypatch):
         resolve_calls.append(kwargs)
         return registration
 
-    def fake_markets_meta_table_identifier(model):
-        model_name = str(getattr(model, "__name__", model))
-        return {
-            "Asset": "Asset",
-            "AssetTable": "Asset",
-        }.get(model_name, model_name)
-
     monkeypatch.setitem(
         sys.modules,
         "msm.models.registration",
         SimpleNamespace(
-            markets_meta_table_identifier=fake_markets_meta_table_identifier,
-            markets_meta_table_models=lambda: ["Asset"],
-            resolve_markets_meta_table_models=lambda models=None: list(models or ["Asset"]),
+            markets_meta_table_models=lambda: ["asset"],
+            resolve_markets_meta_table_models=lambda models=None: list(models or ["asset"]),
             resolve_registered_markets_meta_tables=fake_resolve_registered_markets_meta_tables,
         ),
     )
@@ -105,8 +98,8 @@ def test_start_engine_attaches_metatables_and_returns_repository_context(
 
     assert runtime.registration is registration
     assert runtime.meta_tables == ["asset-meta-table"]
-    assert runtime.meta_table_models == ["Asset"]
-    assert calls[0]["models"] == ["Asset"]
+    assert runtime.meta_table_models == ["asset"]
+    assert calls[0]["models"] == ["asset"]
     assert "data_source_uid" not in calls[0]
 
 
@@ -122,10 +115,10 @@ def test_start_engine_signature_excludes_migration_setup_arguments() -> None:
 def test_start_engine_can_attach_selected_models(monkeypatch) -> None:
     calls, _registration = install_fake_bootstrap_modules(monkeypatch)
 
-    runtime = bootstrap.start_engine(models=["Asset"])
+    runtime = bootstrap.start_engine(models=["asset"])
 
-    assert runtime.meta_table_models == ["Asset"]
-    assert calls[0]["models"] == ["Asset"]
+    assert runtime.meta_table_models == ["asset"]
+    assert calls[0]["models"] == ["asset"]
 
 
 def test_start_engine_expands_project_local_model_dependencies(monkeypatch) -> None:
@@ -138,7 +131,7 @@ def test_start_engine_expands_project_local_model_dependencies(monkeypatch) -> N
         return SimpleNamespace(
             meta_tables=[],
             models=kwargs["models"],
-            meta_table_by_identifier={},
+            meta_table_by_model={},
         )
 
     monkeypatch.setattr(
@@ -148,8 +141,16 @@ def test_start_engine_expands_project_local_model_dependencies(monkeypatch) -> N
     )
     runtime = bootstrap.start_engine(models=[BootstrapExtensionAssetDetailsTable])
 
-    assert captured_models == [[AssetTable, BootstrapExtensionAssetDetailsTable]]
-    assert runtime.meta_table_models == [AssetTable, BootstrapExtensionAssetDetailsTable]
+    assert captured_models == [[
+        AssetTypeTable,
+        AssetTable,
+        BootstrapExtensionAssetDetailsTable,
+    ]]
+    assert runtime.meta_table_models == [
+        AssetTypeTable,
+        AssetTable,
+        BootstrapExtensionAssetDetailsTable,
+    ]
 
 
 def test_start_engine_logs_bootstrap_resources(monkeypatch) -> None:
@@ -171,7 +172,7 @@ def test_start_engine_logs_bootstrap_resources(monkeypatch) -> None:
     ]
     resolved_event = spy_logger.events[1][1]
     assert resolved_event["model_count"] == 1
-    assert resolved_event["models"] == ["Asset"]
+    assert resolved_event["models"] == ["asset"]
     attached_event = spy_logger.events[2][1]
     assert attached_event["meta_table_count"] == 1
     runtime_event = spy_logger.events[4][1]
@@ -193,22 +194,22 @@ def test_start_engine_returns_existing_runtime_for_same_process_config(
 def test_start_engine_rejects_second_process_config_change(monkeypatch) -> None:
     install_fake_bootstrap_modules(monkeypatch)
 
-    bootstrap.start_engine(models=["Asset"])
+    bootstrap.start_engine(models=["asset"])
 
     with pytest.raises(RuntimeError, match="already initialized"):
-        bootstrap.start_engine(models=["Index"])
+        bootstrap.start_engine(models=["index"])
 
 
 def test_attach_schemas_resolves_registered_metatables_without_registering(monkeypatch) -> None:
     resolve_calls, _registration = install_fake_bootstrap_modules(monkeypatch)
 
-    bootstrap.attach_schemas(models=["Asset"])
+    bootstrap.attach_schemas(models=["asset"])
 
     assert resolve_calls == [
         {
             "management_mode": "platform_managed",
             "timeout": None,
-            "models": ["Asset"],
+            "models": ["asset"],
         }
     ]
 
@@ -217,7 +218,7 @@ def test_resolve_runtime_requires_an_initialized_runtime(monkeypatch) -> None:
     resolve_calls, _registration = install_fake_bootstrap_modules(monkeypatch)
 
     with pytest.raises(RuntimeError, match="initialized markets runtime"):
-        bootstrap.resolve_runtime(models=["Asset"], row_model_name="Asset")
+        bootstrap.resolve_runtime(models=["asset"], row_model_name="Asset")
 
     assert resolve_calls == []
 
@@ -225,39 +226,29 @@ def test_resolve_runtime_requires_an_initialized_runtime(monkeypatch) -> None:
 def test_resolve_runtime_returns_active_runtime_for_required_tables(monkeypatch) -> None:
     resolve_calls, _registration = install_fake_bootstrap_modules(monkeypatch)
 
-    runtime = bootstrap.start_engine(models=["Asset"])
+    runtime = bootstrap.start_engine(models=["asset"])
 
-    assert bootstrap.resolve_runtime(models=["Asset"], row_model_name="Asset") is runtime
+    assert bootstrap.resolve_runtime(models=["asset"], row_model_name="Asset") is runtime
     assert len(resolve_calls) == 1
 
 
-def test_resolve_runtime_uses_identifier_after_physical_binding(monkeypatch) -> None:
-    from msm.models import AssetTypeTable
+def test_the_runtime_gives_a_models_registered_table(monkeypatch) -> None:
     from msm.repositories.base import MarketsRepositoryContext
 
-    identifier = "backend_physical_asset_type"
     registration = SimpleNamespace(
         meta_tables=["asset-type-meta-table"],
         models=[AssetTypeTable],
-        meta_table_by_identifier={identifier: "asset-type-meta-table"},
+        meta_table_by_model={AssetTypeTable: "asset-type-meta-table"},
     )
     runtime = bootstrap.MarketsRuntime(
         registration=registration,
         context=MarketsRepositoryContext(),
     )
     monkeypatch.setattr(bootstrap, "_RUNTIME", runtime)
-    monkeypatch.setitem(AssetTypeTable.__table__.info, "identifier", identifier)
     monkeypatch.setattr(
         AssetTypeTable,
         "__metatable_uid__",
         "asset-type-meta-table-uid",
-        raising=False,
-    )
-    monkeypatch.setattr(AssetTypeTable.__table__, "name", "backend_physical_asset_type")
-    monkeypatch.setattr(
-        AssetTypeTable.__table__,
-        "fullname",
-        "public.backend_physical_asset_type",
         raising=False,
     )
 
@@ -270,11 +261,11 @@ def test_resolve_runtime_missing_tables_error_names_table_declarations(
 ) -> None:
     install_fake_bootstrap_modules(monkeypatch)
 
-    bootstrap.start_engine(models=["Asset"])
+    bootstrap.start_engine(models=["asset"])
 
-    with pytest.raises(RuntimeError, match="IndexTable") as exc_info:
-        bootstrap.resolve_runtime(models=["IndexTable"], row_model_name="Index")
+    with pytest.raises(RuntimeError, match="mainsequence_markets__index") as exc_info:
+        bootstrap.resolve_runtime(models=[IndexTable], row_model_name="Index")
 
     message = str(exc_info.value)
     assert "Index" in message
-    assert "Initialized tables: Asset" in message
+    assert "Initialized tables: asset" in message

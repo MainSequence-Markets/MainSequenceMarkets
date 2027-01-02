@@ -110,7 +110,7 @@ class ExecutionUpdater(AssetIndexedUpdater):
 
 
 class Orders(ExecutionUpdater):
-    """An order's state over time (``OrdersTS``); the order itself is its ``Order`` row."""
+    """An order's state over time (``order_state``); the order itself is its ``Order`` row."""
 
     @classmethod
     def _required_output_table(cls) -> type[OrdersStorage]:

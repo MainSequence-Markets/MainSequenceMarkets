@@ -94,9 +94,9 @@ def test_a_table_the_read_found_empty_gets_no_statement() -> None:
     )
 
     assert [getattr(item, "statement", item).table.name for item in statements] == [
-        "ms_markets__accountholdingsts",
-        "ms_markets__accountholdingsset",
-        "ms_markets__account",
+        "account_holdings",
+        "account_holdings_set",
+        "account",
     ]
 
 
@@ -110,8 +110,8 @@ def test_order_events_get_a_statement_only_when_the_read_counted_them() -> None:
     )
 
     assert [getattr(item, "statement", item).table.name for item in statements] == [
-        "ms_markets__order",
-        "ms_markets__account",
+        "order",
+        "account",
     ]
 
 
@@ -130,7 +130,7 @@ def test_the_account_is_deleted_with_its_whole_history(sqlite_markets) -> None:
     account, other = _account(engine), _account(engine)
     history = _history(sqlite_markets, account)
     other_history = _history(sqlite_markets, other)
-    assets, portfolios = _count(engine, "ms_markets__asset"), _count(engine, "ms_markets__portfolio")
+    assets, portfolios = _count(engine, "asset"), _count(engine, "portfolio")
 
     before = read_account_delete(sqlite_markets.context, uid=account)["counts"]
     deleted = delete_account(sqlite_markets.context, uid=str(account))
@@ -144,15 +144,15 @@ def test_the_account_is_deleted_with_its_whole_history(sqlite_markets) -> None:
     }
     assert all(deleted["deleted_rows"][key] >= 1 for key in deleted["deleted_rows"])
     assert set(_account_rows(engine, account, history["identifier"]).values()) == {0}
-    assert _count(engine, "ms_markets__positionset") == 1
-    assert _count(engine, "ms_markets__targetpositionsts") == 1
-    assert _count(engine, "ms_markets__virtualfundholdingsset") == 1
-    assert _count(engine, "ms_markets__virtualfundholdingsts") == 1
-    assert _count(engine, "ms_markets__ordereventsts") == 1
+    assert _count(engine, "position_set") == 1
+    assert _count(engine, "target_positions") == 1
+    assert _count(engine, "virtual_fund_holdings_set") == 1
+    assert _count(engine, "virtual_fund_holdings") == 1
+    assert _count(engine, "order_events") == 1
     other_rows = _account_rows(engine, other, other_history["identifier"])
     assert other_rows["orders"] == 1 and 0 not in other_rows.values()
-    assert _count(engine, "ms_markets__asset") == assets
-    assert _count(engine, "ms_markets__portfolio") == portfolios
+    assert _count(engine, "asset") == assets
+    assert _count(engine, "portfolio") == portfolios
 
 
 def test_the_events_of_the_accounts_own_orders_are_deleted(sqlite_markets) -> None:
@@ -164,7 +164,7 @@ def test_the_events_of_the_accounts_own_orders_are_deleted(sqlite_markets) -> No
     deleted = delete_account(sqlite_markets.context, uid=account)
 
     assert deleted["deleted_rows"]["order_events"] == 2
-    assert _count(engine, "ms_markets__ordereventsts") == 0
+    assert _count(engine, "order_events") == 0
 
 
 def test_a_missing_account_deletes_nothing(sqlite_markets) -> None:
@@ -204,8 +204,8 @@ def test_an_account_with_holdings_only_sends_three_statements(sqlite_markets) ->
         "holdings": 1,
         "holdings_sets": 1,
     }
-    assert _count(engine, "ms_markets__account") == 0
-    assert _count(engine, "ms_markets__accountholdingsts") == 0
+    assert _count(engine, "account") == 0
+    assert _count(engine, "account_holdings") == 0
 
 
 def test_holdings_written_after_the_read_refuse_the_delete(sqlite_markets, monkeypatch) -> None:
@@ -225,8 +225,8 @@ def test_holdings_written_after_the_read_refuse_the_delete(sqlite_markets, monke
     with pytest.raises(AccountDeleteConflictError, match="nothing was deleted"):
         delete_account(sqlite_markets.context, uid=account)
 
-    assert _count(engine, "ms_markets__account") == 1
-    assert _count(engine, "ms_markets__accountholdingsts") == 1
+    assert _count(engine, "account") == 1
+    assert _count(engine, "account_holdings") == 1
 
 
 def test_an_account_changed_in_between_deletes_nothing(sqlite_markets, monkeypatch) -> None:
@@ -239,7 +239,7 @@ def test_an_account_changed_in_between_deletes_nothing(sqlite_markets, monkeypat
         result = read(context, **kwargs)
         with engine.begin() as connection:
             connection.execute(
-                sa.text("UPDATE ms_markets__account SET unique_identifier = 'renamed' WHERE uid = :uid"),
+                sa.text("UPDATE mainsequence_markets__account SET unique_identifier = 'renamed' WHERE uid = :uid"),
                 {"uid": account.hex},
             )
         return result
@@ -253,7 +253,7 @@ def test_an_account_changed_in_between_deletes_nothing(sqlite_markets, monkeypat
     assert sqlite_markets.requests == ["read", f"transaction:{len(ACCOUNT_DELETE_TABLES)}", "read"]
 
     assert _account_rows(engine, account, "renamed")["accounts"] == 1
-    assert _count(engine, "ms_markets__ordersts") == 1  # the history under the old identifier
+    assert _count(engine, "order_state") == 1  # the history under the old identifier
 
 
 def test_the_deleted_accounts_orders_trades_and_events_leave_the_stored_statistics(sqlite_markets) -> None:
@@ -276,7 +276,7 @@ def test_the_deleted_accounts_orders_trades_and_events_leave_the_stored_statisti
     for model in (OrdersStorage, OrderEventsStorage):
         progress = {uuid.UUID(key) for key in _progress(sqlite_markets, model)}
         assert orders[0] not in progress and orders[1] in progress
-    remaining = {row["trade_identifier"] for row in _rows(engine, "SELECT trade_identifier FROM ms_markets__tradests")}
+    remaining = {row["trade_identifier"] for row in _rows(engine, "SELECT trade_identifier FROM mainsequence_markets__trades")}
     assert set(_progress(sqlite_markets, TradesStorage)) == remaining < trades_before
 
 
@@ -316,7 +316,7 @@ def test_other_namespace_tables_change_only_through_their_own_keys(sqlite_market
     _create_provider_tables(engine)
     (holdings_set,) = _rows(
         engine,
-        "SELECT uid FROM ms_markets__accountholdingsset WHERE account_uid = :uid LIMIT 1",
+        "SELECT uid FROM mainsequence_markets__account_holdings_set WHERE account_uid = :uid LIMIT 1",
         uid=account.hex,
     )
     with engine.begin() as connection:
@@ -324,15 +324,15 @@ def test_other_namespace_tables_change_only_through_their_own_keys(sqlite_market
             "INSERT INTO provider_ns__account_sidecar VALUES (?, 'secret')", (account.hex,)
         )
         connection.exec_driver_sql(
-            "INSERT INTO provider_ns__accountholdingsts__copy VALUES (?, 2.0)", (holdings_set["uid"],)
+            "INSERT INTO provider_ns__account_holdings__copy VALUES (?, 2.0)", (holdings_set["uid"],)
         )
 
     deleted = delete_account(markets.context, uid=account)
 
     assert deleted is not None
     assert _provider_statements(markets) == []
-    assert _count(engine, "provider_ns__account_sidecar") == 0  # its own CASCADE key
-    assert _count(engine, "provider_ns__accountholdingsts__copy") == 0  # its own CASCADE key
+    assert len(_rows(engine, "SELECT 1 FROM provider_ns__account_sidecar")) == 0  # its own CASCADE key
+    assert len(_rows(engine, "SELECT 1 FROM provider_ns__account_holdings__copy")) == 0  # its own CASCADE key
 
 
 def test_a_restrict_key_in_another_namespace_refuses_the_whole_delete(sqlite_markets) -> None:
@@ -343,7 +343,7 @@ def test_a_restrict_key_in_another_namespace_refuses_the_whole_delete(sqlite_mar
     _create_provider_tables(engine)
     with engine.begin() as connection:
         connection.exec_driver_sql(
-            "INSERT INTO provider_ns__ordersts__copy VALUES (?, ?)",
+            "INSERT INTO provider_ns__order_state__copy VALUES (?, ?)",
             ("2026-01-01 00:00:00", history["order"].hex),
         )
     before = _account_rows(engine, account, history["identifier"])
@@ -353,8 +353,8 @@ def test_a_restrict_key_in_another_namespace_refuses_the_whole_delete(sqlite_mar
 
     assert _provider_statements(markets) == []
     assert _account_rows(engine, account, history["identifier"]) == before
-    assert _count(engine, "ms_markets__ordereventsts") == 1
-    assert _count(engine, "provider_ns__ordersts__copy") == 1
+    assert _count(engine, "order_events") == 1
+    assert len(_rows(engine, "SELECT 1 FROM provider_ns__order_state__copy")) == 1
 
 
 # Bulk ------------------------------------------------------------------------------------
@@ -384,7 +384,7 @@ def test_bulk_delete_deletes_each_account_and_reports_the_rest(sqlite_markets, m
     assert result["deleted_count"] == 1
     assert [item["uid"] for item in result["deleted"]] == [str(first)]
     assert [item["uid"] for item in result["failed"]] == [str(blocked), str(missing)]
-    assert _count(engine, "ms_markets__account") == 2
+    assert _count(engine, "account") == 2
     assert impact_calls == ["impact"]  # the preflight's; the bulk delete asks for none
 
 
@@ -409,7 +409,7 @@ def test_bulk_delete_deletes_the_selection_in_one_transaction(sqlite_markets, mo
     assert [item["uid"] for item in result["deleted"]] == [str(first), str(second)]
     assert result["failed"] == []
     assert sqlite_markets.requests == ["read", "read", f"transaction:{len(ACCOUNT_DELETE_TABLES)}"]
-    assert _count(engine, "ms_markets__account") == 0
+    assert _count(engine, "account") == 0
 
 
 def test_bulk_preflight_allows_a_clean_selection(sqlite_markets, monkeypatch) -> None:
@@ -427,7 +427,7 @@ def test_bulk_preflight_allows_a_clean_selection(sqlite_markets, monkeypatch) ->
     counts = {item["uid"]: item["row_counts"] for item in preflight["accounts"]}
     assert counts[str(first)]["holdings"] >= 1
     assert set(counts[str(second)].values()) == {0}
-    assert _count(engine, "ms_markets__account") == 2
+    assert _count(engine, "account") == 2
     assert sqlite_markets.requests == ["read", "read"]  # one read per account
     assert impact_calls == ["impact"]
 
@@ -465,9 +465,9 @@ def test_the_impact_is_asked_once_per_table_and_reused(sqlite_markets, monkeypat
                 "type": "meta_table",
                 "uid": ACCOUNT_TABLE_UID,
                 "identifier": "Account",
-                "namespaces": ["mainsequence.markets"],
+                "namespace": "mainsequence_markets",
                 "physical_schema": "main",
-                "physical_table_name": "ms_markets__account",
+                "physical_table_name": "account",
                 "effects": ["delete"],
             }
         ],
@@ -492,7 +492,7 @@ def test_the_impact_is_asked_once_per_table_and_reused(sqlite_markets, monkeypat
     bulk_delete_accounts(sqlite_markets.context, uids=[first, second])
 
     assert calls == ["delete_rows"]
-    assert _count(engine, "ms_markets__account") == 0
+    assert _count(engine, "account") == 0
 
 
 # A delete MetaTables does not answer (issue 151) ------------------------------------------
@@ -544,7 +544,7 @@ def test_a_bulk_delete_without_an_answer_reports_what_it_could_not_confirm(
     if committed:
         assert [item["uid"] for item in result["deleted"]] == [str(first), str(second)]
         assert result["failed"] == []
-        assert _count(engine, "ms_markets__account") == 0
+        assert _count(engine, "account") == 0
     else:
         assert result["detail"] == "No accounts were deleted. 2 could not be deleted."
         assert result["deleted"] == []
@@ -552,4 +552,4 @@ def test_a_bulk_delete_without_an_answer_reports_what_it_could_not_confirm(
             {"uid": str(uid), "detail": _unconfirmed(identifier)}
             for uid, identifier in zip((first, second), identifiers)
         ]
-        assert _count(engine, "ms_markets__account") == 2
+        assert _count(engine, "account") == 2

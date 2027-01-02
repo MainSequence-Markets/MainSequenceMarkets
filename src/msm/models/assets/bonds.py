@@ -10,7 +10,6 @@ from sqlalchemy.types import Uuid
 from msm.base import (
     MarketsBase,
     MarketsMetaTableMixin,
-    markets_table_args,
 )
 
 from ..issuers import IssuerTable
@@ -20,14 +19,14 @@ from .core import AssetTable
 class BondAssetDetailsTable(MarketsMetaTableMixin, MarketsBase):
     """Bond detail row linked to a canonical markets asset."""
 
-    __metatable_identifier__ = "BondAssetDetails"
+    __tablename__ = "bond_asset_details"
     __metatable_description__ = (
-        "One-to-one bond detail table keyed by AssetTable.uid. Stores issuer, "
-        "currency, coupon, maturity, status, and bond identifiers for assets whose "
-        "AssetType is bond."
+        "One row per bond. Who issued a bond, its currency, its issue and maturity dates, and its "
+        "status."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
+    __metatable_concept_name__ = "Bond"
+    __metatable_labels__ = ["fixed-income", "assets", "reference-data"]
+    __table_args__ = (
         Index(
             None,
             "issuer_uid",
@@ -56,7 +55,7 @@ class BondAssetDetailsTable(MarketsMetaTableMixin, MarketsBase):
         nullable=False,
         info={
             "label": "Asset UID",
-            "description": "Foreign key to the canonical AssetTable.uid for the referenced asset.",
+            "description": "Asset that this bond is, as something that can be priced and traded.",
         },
     )
     issuer_uid: Mapped[uuid.UUID] = mapped_column(
@@ -68,7 +67,7 @@ class BondAssetDetailsTable(MarketsMetaTableMixin, MarketsBase):
         nullable=False,
         info={
             "label": "Issuer UID",
-            "description": "Foreign key to IssuerTable.uid for the instrument issuer.",
+            "description": "Organization that issued the bond.",
         },
     )
     currency_asset_uid: Mapped[uuid.UUID] = mapped_column(
@@ -79,24 +78,26 @@ class BondAssetDetailsTable(MarketsMetaTableMixin, MarketsBase):
         ),
         nullable=False,
         info={
-            "label": "Currency Asset UID",
-            "description": "AssetTable.uid for the currency in which this instrument is denominated.",
+            "label": "Currency asset UID",
+            "description": "Currency the bond is denominated in.",
         },
     )
     issue_date: Mapped[dt.date] = mapped_column(
         Date,
         nullable=False,
         info={
-            "label": "Issue Date",
-            "description": "Date on which the bond or debt instrument was issued.",
+            "label": "Issue date",
+            "description": "Date on which the bond was issued.",
         },
     )
     maturity_date: Mapped[dt.date | None] = mapped_column(
         Date,
         nullable=True,
         info={
-            "label": "Maturity Date",
-            "description": "Date on which the bond or debt instrument matures.",
+            "label": "Maturity date",
+            "description": (
+                "Date on which the bond is repaid; null when it has no maturity or it is not known."
+            ),
         },
     )
     status: Mapped[str] = mapped_column(
@@ -104,7 +105,10 @@ class BondAssetDetailsTable(MarketsMetaTableMixin, MarketsBase):
         nullable=False,
         info={
             "label": "Status",
-            "description": "Lifecycle or execution status value for the row.",
+            "description": (
+                "Where the bond is in its life: ACTIVE, MATURED, DEFAULTED, CALLED, REDEEMED or "
+                "UNKNOWN."
+            ),
         },
     )
 

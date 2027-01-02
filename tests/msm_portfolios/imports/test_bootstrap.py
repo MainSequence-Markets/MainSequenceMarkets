@@ -46,11 +46,11 @@ def test_portfolio_bootstrap_resolves_portfolio_names_and_passes_unknown_core_na
     assert (
         bootstrap.start_engine(
             models=[
-                "Asset",
-                "Account",
-                "Index",
-                "Portfolio",
-                "VirtualFund",
+                "asset",
+                "account",
+                "index",
+                "portfolio",
+                "virtual_fund",
             ]
         )
         is runtime

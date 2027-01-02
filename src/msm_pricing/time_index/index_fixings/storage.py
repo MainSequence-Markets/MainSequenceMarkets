@@ -23,12 +23,13 @@ class IndexFixingsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     reference-rate fixings for floating-rate bonds and swaps.
     """
 
-    __metatable_identifier__ = "IndexFixingsTS"
+    __tablename__ = "index_fixings"
     __metatable_description__ = (
-        "Timestamped interest-rate index fixing storage keyed by (time_index, "
-        "index_identifier). Stores observed index fixing rates used by pricing "
-        "workflows for floating-rate bonds, swaps, and curve-linked analytics."
+        "One row per interest rate index and fixing date. The observed fixings of reference "
+        "interest rates, used to value floating-rate bonds and swaps."
     )
+    __metatable_concept_name__ = "Interest Rate Fixing"
+    __metatable_labels__ = ["fixed-income", "interest-rates", "market-data"]
     __time_index_name__: ClassVar[str] = "time_index"
     __cadence__: ClassVar[str] = "1d"
     __index_names__: ClassVar[list[str]] = ["time_index", INDEX_IDENTIFIER_DIMENSION]
@@ -36,7 +37,10 @@ class IndexFixingsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     time_index: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        info={"label": "Time Index", "description": "UTC timestamp for the index fact row."},
+        info={
+            "label": "Time index",
+            "description": "UTC time of the fixing.",
+        },
     )
     index_identifier: Mapped[str] = mapped_column(
         String(255),
@@ -46,22 +50,22 @@ class IndexFixingsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         ),
         nullable=False,
         info={
-            "label": "Index Identifier",
-            "description": "Index unique identifier from the Index MetaTable.",
+            "label": "Index identifier",
+            "description": "Interest rate index that was fixed.",
         },
     )
     rate: Mapped[float | None] = mapped_column(
         Float,
         nullable=True,
         info={
-            "label": "Fixing Rate",
-            "description": "Observed index fixing rate normalized to decimal form.",
+            "label": "Fixing rate",
+            "description": "Fixed rate as a decimal: 0.05 is 5 percent; null when not published.",
         },
     )
 
 
 class IndexFixingsInstance(TimeIndexInstance):
-    """The base of an owner's own ``IndexFixingsTS`` table (``msm.storage_instances``)."""
+    """The base of an owner's own ``index_fixings`` table (``msm.storage_instances``)."""
 
     __abstract__ = True
     __core_storage__ = IndexFixingsStorage

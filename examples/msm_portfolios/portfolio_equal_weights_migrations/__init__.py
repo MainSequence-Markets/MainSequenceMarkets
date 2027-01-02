@@ -34,7 +34,6 @@ from metatables.migrations import (  # noqa: E402
 
 from examples.msm_portfolios.portfolio_equal_weights_config import (  # noqa: E402
     PROVIDER_NAMESPACE,
-    PROVIDER_STORAGE_APP,
     EqualWeightInterpolatedPrices,
     EqualWeightSignalWeights,
     ProviderBase,
@@ -45,13 +44,11 @@ MODULE = "examples.msm_portfolios.portfolio_equal_weights_migrations"
 EqualWeightExampleAlembicVersion = build_alembic_version_metatable(
     class_name="EqualWeightExampleAlembicVersion",
     namespace=PROVIDER_NAMESPACE,
-    identifier=f"{PROVIDER_STORAGE_APP}.alembic_version",
-    schema=None,
-    table_name=f"{PROVIDER_STORAGE_APP}__alembic_version",
+    identifier=f"{PROVIDER_NAMESPACE}__alembic_version",
 )
 
 migration = build_metatable_migration_provider(
-    package=PROVIDER_STORAGE_APP,
+    package=PROVIDER_NAMESPACE,
     migration_namespace=PROVIDER_NAMESPACE,
     script_location=f"{MODULE}:",
     version_location_prefix=f"{MODULE}:versions",

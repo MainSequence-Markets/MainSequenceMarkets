@@ -2,8 +2,8 @@
 
 It runs only when a person runs it (``msm series publish``); nothing here runs by itself.
 
-A ``SeriesHistoryPublish`` reads an application's own instance of ``SignalWeightsTS``,
-``PortfolioWeightsTS`` or ``PortfoliosTS`` with the operator's own MetaTables access,
+A ``SeriesHistoryPublish`` reads an application's own instance of ``signal_weights``,
+``portfolio_weights`` or ``portfolio_values`` with the operator's own MetaTables access,
 publishes its rows key by key through the series row class
 (``SignalWeightsSeries.publish`` and the two portfolio series), and compares the
 series' ``bounds`` in Markets with the source. It changes nothing in the source; the

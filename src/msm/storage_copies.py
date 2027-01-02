@@ -219,11 +219,20 @@ def registered_time_index_meta_table(storage: type[Any]) -> Any:
         return bound
     from metatables import TimeIndexMetaTable
 
-    name = storage.__table__.name
-    matches = list(TimeIndexMetaTable.filter(physical_table_name__in=[name], timeout=60) or [])
+    from msm.base import table_relation
+
+    namespace, name = table_relation(storage)
+    matches = [
+        match
+        for match in TimeIndexMetaTable.filter(
+            namespace=namespace, physical_table_name__in=[name], timeout=60
+        )
+        or []
+        if match.relation == (namespace, name)
+    ]
     if len(matches) != 1:
         raise LookupError(
-            f"{name} is {'not' if not matches else 'ambiguously'} registered in this "
+            f"{namespace}.{name} is {'not' if not matches else 'ambiguously'} registered in this "
             "Environment's MetaTables catalog; run the migration that creates it first."
         )
     return matches[0]

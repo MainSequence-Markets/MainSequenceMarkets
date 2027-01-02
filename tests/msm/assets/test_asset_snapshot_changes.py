@@ -30,7 +30,7 @@ def markets(sqlite_markets):
 def _store(markets, time_index, asset_identifier="A", **values) -> None:
     _insert(
         markets.engine,
-        "ms_markets__assetsnapshotsts",
+        "asset_snapshots",
         time_index=time_index,
         asset_identifier=asset_identifier,
         **{"name": None, "ticker": None, "exchange_code": None, "asset_ticker_group_id": None, **values},

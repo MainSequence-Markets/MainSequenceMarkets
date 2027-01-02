@@ -1101,9 +1101,9 @@ def _portfolio_values_rows(
     order: Literal["asc", "desc"],
     limit: int,
 ) -> list[dict[str, Any]]:
-    """Read values for one or more portfolios through the catalog-aware read service.
+    """Read values for one or more portfolios through the read service.
 
-    ADR 0047: each portfolio's ``PortfoliosTS`` instance comes from the Markets
+    ADR 0047: each portfolio's ``portfolio_values`` instance comes from the Markets
     catalog and is read by uid; portfolios without a catalog row read the core
     table. Rows are ordered by time index as requested and bounded by ``limit``.
     """

@@ -22,9 +22,6 @@ from msm_portfolios.time_index.portfolios.rebalance import PortfolioRebalance
 from msm_portfolios.time_index.portfolios.weights import PortfolioWeights
 from msm_portfolios.time_index.portfolios import PortfolioValues
 from msm_portfolios.time_index.portfolios.storage import (
-    PortfolioCalendarEventsStorage,
-    PortfolioRebalanceStateStorage,
-    PortfolioWeightsStorage,
     PortfoliosStorage,
 )
 from msm_portfolios.time_index.prices.storage import (
@@ -32,9 +29,6 @@ from msm_portfolios.time_index.prices.storage import (
     InterpolatedPricesStorage,
 )
 from msm_portfolios.time_index.signals import SignalWeights
-from msm_portfolios.time_index.signals.storage import (
-    SignalWeightsStorage,
-)
 from msm_portfolios.models import portfolio_sqlalchemy_models
 
 
@@ -50,7 +44,7 @@ def test_portfolio_nodes_expose_storage_first_surface(monkeypatch) -> None:
         assert "_default_identifier" not in node_cls.__dict__
         assert "_default_description" not in node_cls.__dict__
         output_table = node_cls._required_output_table()
-        registered_identifier = f"registered.{output_table.metatable_identifier()}"
+        registered_identifier = f"registered.{output_table.__table__.name}"
         monkeypatch.setattr(
             output_table,
             "get_identifier",
@@ -85,20 +79,6 @@ def test_published_nodes_validate_against_their_markets_storage() -> None:
         assert node_cls._column_dtypes_map_for_storage() == storage_column_dtypes_map(output_table)
         assert not hasattr(node_cls, "_default_identifier")
         assert not hasattr(node_cls, "output_table")
-
-
-def test_portfolio_storage_identifiers_use_camel_case_ts_suffix() -> None:
-    assert PortfolioRebalanceStateStorage.metatable_identifier().endswith(
-        "PortfolioRebalanceStateTS"
-    )
-    assert PortfolioCalendarEventsStorage.metatable_identifier().endswith(
-        "PortfolioCalendarEventsTS"
-    )
-    assert PortfolioWeightsStorage.metatable_identifier().endswith("PortfolioWeightsTS")
-    assert SignalWeightsStorage.metatable_identifier().endswith("SignalWeightsTS")
-    assert PortfoliosStorage.metatable_identifier().endswith("PortfoliosTS")
-    assert ExternalPricesStorage.metatable_identifier().endswith("ExternalPricesTS")
-    assert InterpolatedPricesStorage.metatable_identifier().endswith("InterpolatedPricesTS")
 
 
 def test_external_price_storage_is_registered_by_portfolio_provider() -> None:

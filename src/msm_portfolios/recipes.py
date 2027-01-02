@@ -349,12 +349,12 @@ def run_portfolios(
     """Run many portfolios' chains in one MetaTables run and publish their weights and values.
 
     The heads of the run are the portfolios' ledgers (``PortfolioEngine``, into
-    ``event_ledger_output_table``, the producer's private ``PortfolioEventLedgerTS``
+    ``event_ledger_output_table``, the producer's private ``portfolio_event_ledger``
     instance). MetaTables joins their graphs by update uid (``run_updaters``, MetaTables
     ADR 0031), so a dependency several portfolios share, such as their valuation source,
     their calendar events, a computed signal or a strategy's declared input, runs once,
     before every node that reads it. Each ledger's graph holds its rebalance state (into
-    ``rebalance_output_table``, the private ``PortfolioRebalanceStateTS`` instance) and,
+    ``rebalance_output_table``, the private ``portfolio_rebalance_state`` instance) and,
     for a computed signal, the signal's node, which writes the producer's own signal
     table and publishes its new rows to Markets before the rebalance reads it. After the
     run each portfolio publishes the weights and values its ledger projects (ADR 0065),

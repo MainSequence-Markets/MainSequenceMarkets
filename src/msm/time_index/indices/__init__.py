@@ -11,7 +11,7 @@ from msm.time_index.indices.storage import (
     IndexValues1m,
     IndexValuesInstance,
     IndexValuesStorage,
-    index_values_storage_identity_components,
+    index_values_cadence,
     index_values_output_table_name,
 )
 from msm.time_index.indices.values import IndexValuesUpdater, normalize_index_values_frame
@@ -29,7 +29,7 @@ __all__ = [
     "IndexValues1m",
     "IndexValuesInstance",
     "IndexValuesStorage",
-    "index_values_storage_identity_components",
+    "index_values_cadence",
     "index_values_output_table_name",
     "normalize_index_values_frame",
 ]

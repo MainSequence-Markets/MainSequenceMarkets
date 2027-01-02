@@ -31,15 +31,17 @@ from msm.repositories.accounts import (
     replace_account_target_positions_snapshot,
 )
 from msm.repositories.base import MarketsRepositoryContext
+from msm.base import MARKETS_NAMESPACE
 from tests.support.markets_runtime import use_runtime_context
+from tests.support.migrations import sqlite_engine
 
 WHEN = dt.datetime(2026, 11, 10, 15, 30, tzinfo=dt.UTC)
 
 GUARDED_TABLES = (
-    "ms_markets__asset",
-    "ms_markets__assetcategorymembership",
-    "ms_markets__openfigiassetdetails",
-    "ms_markets__currencyspotassetdetails",
+    "asset",
+    "asset_category_membership",
+    "openfigi_asset_details",
+    "currency_spot_asset_details",
 )
 
 
@@ -75,13 +77,13 @@ def make_sqlite_markets(tmp_path, monkeypatch, *, template, prepare=None):
     )
     workspace.tables_path.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(template, workspace.tables_path)
-    engine = sa.create_engine(f"sqlite:///{workspace.tables_path}")
+    engine = sqlite_engine(workspace.tables_path)
     if prepare is not None:
         prepare(engine)
 
     source = workspace.data_source
     backend = backend_for(source)
-    tables = frozenset(("main", name) for name in sa.inspect(engine).get_table_names())
+    tables = frozenset(("main", name) for name in _file_tables(engine))
     identity = ExecutionIdentity(uuid.uuid4(), "fixture", None, tables, tables)
     runtime = RuntimeContext(
         git_source=None,
@@ -100,7 +102,7 @@ def make_sqlite_markets(tmp_path, monkeypatch, *, template, prepare=None):
         stats = rebuild_index_statistics(
             source=replace(source, execution_identity=identity),
             physical_schema=None,
-            physical_table_name=model.__table__.name,
+            physical_table_name=file_name(model),
             time_index_name=model.__time_index_name__,
             identity_dimensions=tuple(model.__index_names__[1:]),
         )
@@ -109,14 +111,14 @@ def make_sqlite_markets(tmp_path, monkeypatch, *, template, prepare=None):
 
     def keep_statistics(*models) -> None:
         for model in models:
-            kept[model.__table__.name] = model
+            kept[file_name(model)] = model
             rebuild(model)
 
     def refreshed(result: dict) -> dict:
         # The route takes the written relations off the result and rebuilds each written
         # time-index table that keeps statistics; nothing stored cannot be stale.
         for _schema, name in result.pop("written_relations", None) or ():
-            if name in kept and index_stats.get(name):
+            if name in kept and index_stats.get(kept[name].__table__.name):
                 rebuild(kept[name])
         return result
 
@@ -198,10 +200,14 @@ def serve_row_operations(monkeypatch, markets) -> None:
 def _refuse_identical_rewrites(engine) -> None:
     with engine.begin() as connection:
         for table in GUARDED_TABLES:
-            columns = [column["name"] for column in sa.inspect(connection).get_columns(table)]
+            columns = [
+                column["name"]
+                for column in sa.inspect(connection).get_columns(table, schema=MARKETS_NAMESPACE)
+            ]
             same = " AND ".join(f'NEW."{name}" IS OLD."{name}"' for name in columns)
             connection.exec_driver_sql(
-                f"CREATE TRIGGER refuse_identical_rewrite_{table} BEFORE UPDATE ON {table} "
+                f"CREATE TRIGGER refuse_identical_rewrite_{table} BEFORE UPDATE "
+                f"ON {MARKETS_NAMESPACE}__{table} "
                 f"WHEN {same} BEGIN SELECT RAISE(ABORT, 'identical rewrite of {table}'); END"
             )
 
@@ -210,7 +216,8 @@ def table_reads(engine, operation, table_names) -> dict[str, list[str]]:
     """The steps of SQLite's plan for a compiled read that read each of ``table_names``.
 
     One detail per step, such as ``SEARCH t USING COVERING INDEX ix (a=?)`` for an index
-    search or ``SCAN t`` for a full scan. The read is bound as MetaTables binds it.
+    search or ``SCAN t`` for a full scan, where ``t`` is the table's name in the file or
+    its alias in the statement. The read is bound as MetaTables binds it.
     """
 
     import re
@@ -225,8 +232,33 @@ def table_reads(engine, operation, table_names) -> dict[str, list[str]]:
     with engine.connect() as connection:
         plan = connection.exec_driver_sql(f"EXPLAIN QUERY PLAN {statement.sql}", values).all()
     return {
-        name: [row[3] for row in plan if re.search(rf"\b{name}\b", row[3])] for name in table_names
+        name: [row[3] for row in plan if re.search(rf"\b(?:{MARKETS_NAMESPACE}__)?{name}\b", row[3])]
+        for name in table_names
     }
+
+
+def file_name(model) -> str:
+    """A model's table by its name in the SQLite file, ``<schema>__<table>``."""
+
+    return f"{model.__table__.schema}__{model.__table__.name}"
+
+
+def _file_tables(engine) -> list[str]:
+    """Every table by its name in the SQLite file, such as ``mainsequence_markets__asset``."""
+
+    with engine.connect() as connection:
+        return [
+            name
+            for (name,) in connection.exec_driver_sql(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        ]
+
+
+def reflected_table(engine, table_name: str) -> sa.Table:
+    """A Markets table as the database has it, by its name in the Markets schema."""
+
+    return sa.Table(table_name, sa.MetaData(), schema=MARKETS_NAMESPACE, autoload_with=engine)
 
 
 def _insert(engine, table_name: str, **values) -> dict:
@@ -238,7 +270,7 @@ def _insert(engine, table_name: str, **values) -> dict:
 def _insert_many(engine, table_name: str, rows) -> list[dict]:
     """Insert ``rows`` in one statement, filling required columns the test does not care about."""
 
-    table = sa.Table(table_name, sa.MetaData(), autoload_with=engine)
+    table = reflected_table(engine, table_name)
     filled = [_filled_row(table, values) for values in rows]
     with engine.begin() as connection:
         connection.execute(table.insert(), filled)
@@ -278,14 +310,16 @@ def _rows(engine, sql: str, **parameters) -> list[dict]:
 
 def _count(engine, table_name: str) -> int:
     with engine.connect() as connection:
-        return connection.execute(sa.text(f"SELECT count(*) FROM {table_name}")).scalar_one()
+        return connection.execute(
+            sa.text(f'SELECT count(*) FROM "{MARKETS_NAMESPACE}__{table_name}"')
+        ).scalar_one()
 
 
 def _account(engine) -> uuid.UUID:
     account = uuid.uuid4()
     _insert(
         engine,
-        "ms_markets__account",
+        "account",
         uid=account.hex,
         unique_identifier=f"account-{account.hex[:8]}",
         account_name="SQLite account",
@@ -295,30 +329,36 @@ def _account(engine) -> uuid.UUID:
     return account
 
 
+def register_asset_types(engine, *asset_types: str) -> None:
+    """The types the test's assets have: an asset's type is a registered one."""
+
+    _insert_many(engine, "asset_type", [{"asset_type": asset_type} for asset_type in asset_types])
+
+
 def _asset(engine, unique_identifier: str) -> uuid.UUID:
     asset = uuid.uuid4()
-    _insert(engine, "ms_markets__asset", uid=asset.hex, unique_identifier=unique_identifier)
+    _insert(engine, "asset", uid=asset.hex, unique_identifier=unique_identifier)
     return asset
 
 
 def _target_allocation(engine, account: uuid.UUID) -> str:
     """A new target allocation of ``account``, as its stored uid: every fund belongs to one."""
 
-    model = _insert(engine, "ms_markets__accountallocationmodel")
+    model = _insert(engine, "account_allocation_model")
     return _insert(
         engine,
-        "ms_markets__accounttargetallocation",
+        "account_target_allocation",
         account_uid=account.hex,
         account_allocation_model_uid=model["uid"],
     )["uid"]
 
 
 def _portfolio(engine, *, retired: bool = False) -> uuid.UUID:
-    calendar = _insert(engine, "ms_markets__calendar")
+    calendar = _insert(engine, "calendar")
     portfolio = uuid.uuid4()
     _insert(
         engine,
-        "ms_markets__portfolio",
+        "portfolio",
         uid=portfolio.hex,
         unique_identifier=f"portfolio-{portfolio.hex[:8]}",
         calendar_uid=calendar["uid"],

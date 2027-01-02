@@ -20,14 +20,14 @@ from msm.services import virtual_fund_unique_identifier_for_target
 
 msm.start_engine(
     models=[
-        "Account",
-        "AccountAllocationModel",
-        "AccountTargetAllocation",
-        "Calendar",
-        "CalendarSessionRule",
-        "CalendarException",
-        "Portfolio",
-        "VirtualFund",
+        "account",
+        "account_allocation_model",
+        "account_target_allocation",
+        "calendar",
+        "calendar_session_rule",
+        "calendar_exception",
+        "portfolio",
+        "virtual_fund",
     ]
 )
 
@@ -109,7 +109,7 @@ AccountHoldingsSnapshots.publish(
 
 ```python
 from msm.api.accounts import AccountHoldingsSet, PositionSet
-from msm.api.assets import Asset
+from msm.api.assets import Asset, AssetType
 from msm.api.portfolios import Portfolio
 from msm.services import build_account_holdings_frame
 from msm.services import build_target_positions_frame
@@ -132,6 +132,7 @@ position_set = PositionSet.upsert(
     account_target_allocation_uid=account_target_allocation.uid,
     position_set_time="2026-05-25T00:00:00Z",
 )
+AssetType.upsert(asset_type="crypto", display_name="Crypto")
 btc_asset = Asset.upsert(unique_identifier="BTC", asset_type="crypto")
 portfolio_sleeve = Portfolio.upsert(
     unique_identifier="account-main-sleeve",

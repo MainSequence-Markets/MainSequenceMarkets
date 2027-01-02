@@ -20,8 +20,9 @@ from metatables.migrations import (
     build_alembic_version_metatable,
     build_metatable_migration_provider,
 )
+from metatables.migrations.connection import require_namespaces
 from msm.api.base import MarketsMetaTableRow
-from msm.base import MarketsBase, MarketsMetaTableMixin
+from msm.base import MarketsBase, MarketsMetaTableMixin, table_relation
 from msm.models import AssetTable, CalendarTable, IndexTable, PortfolioTable
 from msm.models.index_formulas import IndexFormulaDefinitionTable
 from msm.models.registration import resolve_markets_meta_table_models
@@ -55,9 +56,13 @@ GUIDANCE = (
 
 def _autogenerate(engine, provider) -> list:
     with engine.connect() as connection:
+        # As MetaTables' own migration environment compares: every schema, and on SQLite the
+        # provider's own, which the file's table names hold.
+        require_namespaces(connection, provider)
         context = MigrationContext.configure(
             connection,
             opts={
+                "include_schemas": True,
                 "target_metadata": provider.target_metadata,
                 "include_name": provider.include_name,
                 "include_object": provider.include_object,
@@ -76,11 +81,10 @@ def test_a_producer_following_the_skill_template_migrates_only_its_own_tables(
 
     class ProducerMixin(MarketsMetaTableMixin):
         __abstract__ = True
-        __metatable_namespace__ = "producer-app"
-        __markets_storage_app__ = "producer_app"
+        __metatable_namespace__ = "producer_app"
 
     class FollowedIndexTable(ProducerMixin, Base):
-        __markets_base_identifier__ = "FollowedIndex"
+        __tablename__ = "followed_index"
         __metatable_description__ = "One row per Markets index that the producer follows."
 
         index_identifier: Mapped[str] = mapped_column(
@@ -90,12 +94,11 @@ def test_a_producer_following_the_skill_template_migrates_only_its_own_tables(
         )
 
     class Producer:
-        __metatable_namespace__ = "producer-app"
-        __markets_storage_app__ = "producer_app"
+        __metatable_namespace__ = "producer_app"
 
     class ProducerInterpolatedPrices(InterpolatedPricesInstance, Producer, Base):
         __instance_key__ = interpolated_prices_instance_key(
-            source_table_name="producer_app__bars_1d",
+            source_table="producer_app.bars_1d",
             source_cadence="1d",
             upsample_frequency_id=None,
             intraday_bar_interpolation_rule="ffill",
@@ -125,16 +128,14 @@ def test_a_producer_following_the_skill_template_migrates_only_its_own_tables(
     # The provider as the metatable_migrations skill's template builds it: no include hook.
     provider = build_metatable_migration_provider(
         package="producer_app",
-        migration_namespace="producer-app",
+        migration_namespace="producer_app",
         script_location="producer_app.migrations:",
         version_location_prefix="producer_app.migrations:versions",
         target_metadata=Base.metadata,
         alembic_registry=build_alembic_version_metatable(
             class_name="ProducerAlembicVersion",
-            namespace="producer-app",
-            identifier="producer_app.alembic_version",
-            schema=None,
-            table_name="producer_app__alembic_version",
+            namespace="producer_app",
+            identifier="producer_app__alembic_version",
         ),
         metatable_models=models,
     )
@@ -151,10 +152,12 @@ def test_a_producer_following_the_skill_template_migrates_only_its_own_tables(
     Base.metadata.create_all(engine)
     inspector = inspect(engine)
     referenced = {
-        key["referred_table"] for table in own_tables for key in inspector.get_foreign_keys(table)
+        (key["referred_schema"], key["referred_table"])
+        for model in models
+        for key in inspector.get_foreign_keys(model.__table__.name, schema=model.__table__.schema)
     }
     assert referenced == {
-        model.__table__.name
+        table_relation(model)
         for model in (
             AssetTable,
             CalendarTable,
@@ -206,16 +209,14 @@ def test_a_project_following_the_guidance_migrates_only_its_own_tables(
             (base,) = [value for value in declared if DeclarativeBase in value.__bases__]
             migration = build_metatable_migration_provider(
                 package="my_project",
-                migration_namespace="my-project",
+                migration_namespace="my_project",
                 script_location="my_project.migrations:",
                 version_location_prefix="my_project.migrations:versions",
                 target_metadata=base.metadata,
                 alembic_registry=build_alembic_version_metatable(
                     class_name="MyProjectAlembicVersion",
-                    namespace="my-project",
-                    identifier="my_project.alembic_version",
-                    schema=None,
-                    table_name="my_project__alembic_version",
+                    namespace="my_project",
+                    identifier="my_project__alembic_version",
                 ),
                 metatable_models=[mapper.class_ for mapper in base.registry.mappers],
             )

@@ -54,11 +54,11 @@ def register_us_treasury_bond() -> dict[str, Any]:
     use_local_runtime()
     msm.start_engine(
         models=[
-            "AssetType",
-            "Asset",
-            "Issuer",
-            "BondAssetDetails",
-            "OpenFigiAssetDetails",
+            "asset_type",
+            "asset",
+            "issuer",
+            "bond_asset_details",
+            "openfigi_asset_details",
         ],
     )
 

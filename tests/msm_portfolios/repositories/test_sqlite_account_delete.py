@@ -37,4 +37,4 @@ def test_the_portfolios_its_history_names_stay_with_their_data(sqlite_markets) -
     assert "deleted_portfolios" not in deleted
     assert _exists(engine, portfolio)
     assert _dataset_rows(engine, identifier) == {key: 1 for key in DATASETS}
-    assert not _rows(engine, "SELECT uid FROM ms_markets__account WHERE uid = :uid", uid=account.hex)
+    assert not _rows(engine, "SELECT uid FROM mainsequence_markets__account WHERE uid = :uid", uid=account.hex)

@@ -24,7 +24,7 @@ def test_none_clears_a_signals_manager(postgresql_markets) -> None:
     update_model(context, model=SignalMetadataTable, uid=row["uid"], values={"managed_by": None})
 
     assert _scalar_rows(
-        engine, "SELECT signal_uid, managed_by FROM ms_markets__signalmetadata"
+        engine, "SELECT signal_uid, managed_by FROM mainsequence_markets.signal_metadata"
     ) == [("momentum", None)]
 
 
@@ -50,7 +50,7 @@ def test_none_clears_a_json_column_to_sql_null(postgresql_markets) -> None:
 
     assert _scalar_rows(
         engine,
-        "SELECT display_name, description, metadata_json IS NULL FROM ms_markets__assetcategory",
+        "SELECT display_name, description, metadata_json IS NULL FROM mainsequence_markets.asset_category",
     ) == [("Core", None, True)]
     with pytest.raises(ValueError, match="cannot set display_name to NULL"):
         update_model(context, model=AssetCategoryTable, uid=row["uid"], values={"display_name": None})

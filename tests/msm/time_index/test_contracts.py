@@ -11,6 +11,7 @@ import metatables as dc
 
 import msm.time_index.accounts as accounts_module
 import msm.services.holdings as holdings_service_module
+from msm.base import table_identifier
 from msm.time_index.accounts import (
     AccountHoldings,
     HoldingsUpdaterConfiguration,
@@ -38,9 +39,9 @@ def test_holdings_storage_classes_are_registered_metatables() -> None:
 
 def test_holdings_storage_declares_owner_and_asset_foreign_keys() -> None:
     assert set(markets_foreign_key_target_identifiers(AccountHoldingsStorage)) == {
-        AccountTable.__table__.name,
-        AssetTable.__table__.name,
-        AccountHoldingsSetTable.__table__.name,
+        table_identifier(AccountTable),
+        table_identifier(AssetTable),
+        table_identifier(AccountHoldingsSetTable),
     }
 
     account_asset_column = AccountHoldingsStorage.__table__.columns["asset_identifier"]

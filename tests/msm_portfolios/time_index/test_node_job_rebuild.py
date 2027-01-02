@@ -71,7 +71,7 @@ from tests.support.pinned_identities import PINNED_ACCOUNTING, PinnedInterpolate
 
 PORTFOLIO = "rebuilt-portfolio"
 TABLES = (
-    (AssetSnapshotsStorage, {"cadence": "1d", "physical_table_name": "ms_markets__assetsnapshotsts"}),
+    (AssetSnapshotsStorage, {"cadence": "1d"}),
     (PinnedInterpolatedPrices, {"cadence": "1d"}),
     (ProducerCalendarEvents, {}),
     (ProducerSignalWeights, {}),

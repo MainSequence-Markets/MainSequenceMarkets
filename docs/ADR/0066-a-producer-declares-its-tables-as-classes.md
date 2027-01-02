@@ -17,6 +17,10 @@ owner's request on 2026-11-24, and rebuilt on 2026-11-25 on
   `TableCatalog` object and look them up by their settings. The owner withdrew that on
   2026-11-25: it duplicated MetaTables' migration provider, and a node's instance already
   carries everything about its table.
+- **Names.** [ADR 0070](0070-markets-tables-are-named-by-hand-in-their-own-schema.md)
+  changes the names, for 6.7.0: the table is `<contract>__<instance_key>` in the producer's
+  own schema, `__markets_storage_app__` no longer exists, and each class states its concept
+  name and description.
 - **ADR 0060.** It extends ADR 0060 as amended for
   [#95](https://github.com/MainSequence-Markets/MainSequenceMarkets/issues/95), which made a
   producer's tables predefined instances that its own provider migrates.

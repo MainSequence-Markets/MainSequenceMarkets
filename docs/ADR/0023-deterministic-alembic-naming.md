@@ -2,7 +2,10 @@
 
 ## Status
 
-Completed
+Completed. Superseded for 6.7.0 by
+[ADR 0070](0070-markets-tables-are-named-by-hand-in-their-own-schema.md):
+a table's name is written by hand and its namespace is its schema. The names below are
+historical.
 
 Amended 2026-11-22
 ([#109](https://github.com/MainSequence-Markets/MainSequenceMarkets/issues/109)): the

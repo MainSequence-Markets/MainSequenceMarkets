@@ -15,20 +15,16 @@ admin flow of the MetaTables client (`mainsequence-metatable`, imported as
 Market models inherit `MarketsMetaTableMixin`, which itself inherits the
 `metatables` `PlatformManagedMetaTable` base. Time-indexed time-index-table output inherits
 `PlatformTimeIndexMetaTable` through `MarketsTimeIndexMetaTableMixin`.
-Do not set `__tablename__` on normal markets MetaTable models. The markets
-mixins assign physical SQLAlchemy table names from the storage app segment and
-the authored MetaTable identifier. Built-in
-library tables use the package-owned default app segment `ms_markets`, producing
-names such as `ms_markets__account`. Project-local extension tables may set
-`__markets_storage_app__` to a project-owned app segment, producing names such
-as `my_provider__provideraccountdetails`. The names are the same in every
-database; a sandbox is a
+Each model states its `__tablename__`, and its `__metatable_namespace__` is the schema the
+table is in: `mainsequence_markets.account` for a built-in table, the project's own schema
+for a project-local one, such as `my_provider.provider_account`. The names are the same
+in every database; a sandbox is a
 [separate database](../../../concepts.md#namespaces-and-sandboxes).
 
-Every concrete markets MetaTable model must declare `__metatable_description__`.
-That description is the durable platform-level discovery text copied into the
-registered MetaTable. It should state the row grain and business use of the
-table; it should not be a generic column list.
+Every concrete markets MetaTable model must declare `__metatable_concept_name__`,
+`__metatable_description__` and `__metatable_labels__`, which the registered MetaTable
+carries: what one row is, as people say it, and how to find it. The rules are in
+[Models](../models/index.md#key-contracts).
 TimeIndexTableUpdater output storage classes follow the same rule, and their default TimeIndexTableUpdater
 descriptions are sourced from the storage table's `__metatable_description__`.
 Every physical column must also carry non-empty SQLAlchemy `info["description"]`
@@ -47,7 +43,7 @@ runtime = msm.start_engine(
 `msm.start_engine(...)` is the supported runtime attachment entrypoint for
 platform-managed markets tables. It resolves requested models in foreign-key
 dependency order, resolves registered backend `MetaTable` and
-`TimeIndexMetaTable` objects by each model's SQLAlchemy table name, and binds
+`TimeIndexMetaTable` objects by each model's namespace and table name, and binds
 those backend objects onto their SQLAlchemy model classes. It must not create
 application tables, apply migrations, or repair catalog drift.
 
@@ -66,9 +62,8 @@ registration helpers. The MetaTables migration provider resolves the package mod
 registry, applies Alembic migrations, and registers the MetaTables as part of
 the admin migration flow.
 
-Runtime lookup is keyed by the SQLAlchemy table name because the MetaTables
-migration flow uses that name as the stable MetaTable identity. For example,
-`AccountTable` resolves as `ms_markets__account`.
+Runtime lookup is keyed by namespace and table name, which are a table's identity in the
+catalog. For example, `AccountTable` resolves as `mainsequence_markets.account`.
 The registered platform `MetaTable.uid` is only known after migration
 finalization and runtime attachment. Compiled row operations do not carry
 MetaTable UIDs: each operation selects a DataSource, and the database enforces
@@ -108,11 +103,11 @@ then use the typed API directly:
 import msm
 from msm.api.assets import Asset
 
-msm.start_engine(models=["Asset"])
+msm.start_engine(models=["asset"])
 
 asset = Asset.upsert(
     unique_identifier="example-asset-btc",
-    asset_type="crypto",
+    asset_type="crypto",  # a registered AssetType
 )
 ```
 
@@ -131,7 +126,7 @@ msm.start_engine()
 ```
 
 `msm.start_engine(...)` is direct and read-only. Startup queries backend
-`MetaTable` and `TimeIndexMetaTable` resources by requested table names. Missing
+`MetaTable` and `TimeIndexMetaTable` resources by requested namespaces and table names. Missing
 backend rows are treated as missing migration finalization, not as permission to
 register application tables.
 
@@ -145,8 +140,8 @@ finalized backend resources are the inventory.
 
 When startup attaches platform-managed MetaTables, it partitions requested
 models into normal `MetaTable` models and `PlatformTimeIndexMetaTable` storage
-models, then performs one backend filter lookup per resource type keyed by
-`model.__table__.name`. Runtime attachment does not call `MetaTable.get_by_uid(...)`
+models, then performs one backend filter lookup per resource type and namespace, by table
+name. Runtime attachment does not call `MetaTable.get_by_uid(...)`
 one table at a time and does not introspect physical storage. Physical schema
 validation belongs to the MetaTables migration flow and explicit diagnostics, not to
 normal application startup.
@@ -157,7 +152,7 @@ process needs:
 ```python
 import msm
 
-msm.start_engine(models=["Asset"])
+msm.start_engine(models=["asset"])
 ```
 
 Project-local extension models use the same startup boundary. The registered
@@ -185,28 +180,29 @@ class Base(DeclarativeBase):
 
 class MyProjectMarketsMetaTableMixin(MarketsMetaTableMixin):
     __abstract__ = True
-    __metatable_namespace__ = "com.my_company.markets"
-    __markets_storage_app__ = "my_project_markets"
+    __metatable_namespace__ = "my_project"
 
 
 class MyAssetDetailsTable(MyProjectMarketsMetaTableMixin, Base):
-    __markets_base_identifier__ = "MyAssetDetails"
+    __tablename__ = "asset_details"
+    __metatable_concept_name__ = "Project Asset Detail"
     __metatable_description__ = (
-        "Project-local asset details keyed one-to-one by AssetTable.uid for "
-        "custom analytics and internal classification."
+        "One row per asset the project classifies. The project's own asset class of a "
+        "Markets asset."
     )
+    __metatable_labels__ = ["assets", "classification"]
 
     asset_uid: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey(AssetTable.__table__.c.uid, ondelete="CASCADE"),
         primary_key=True,
         nullable=False,
-        info={"description": "Canonical AssetTable uid for this custom detail row."},
+        info={"label": "Asset", "description": "The asset these details describe."},
     )
     internal_asset_class: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
-        info={"description": "Internal asset class assigned by the project."},
+        info={"label": "Asset class", "description": "Asset class the project assigns."},
     )
 ```
 
@@ -223,29 +219,19 @@ verified and attached before `MyAssetDetailsTable`, and so is another table of
 the project's base that a selected table references. The caller does not pass a
 MetaTable UID.
 
-`__metatable_namespace__` is the project-local default namespace for extension
-models that inherit from the local mixin. `__markets_base_identifier__` is the
-bare concept identifier that ms-markets combines with that namespace to produce
-the globally unique MetaTable identifier:
-`com.my_company.markets.MyAssetDetails`.
+The table is `my_project.asset_details`: `__metatable_namespace__` is the schema of every
+table that inherits the local mixin, and `__tablename__` the concept, without the
+project's name. A concept name is the project's own: two projects cannot use the same one,
+so an extension never takes Markets'.
 
 The mixin namespace is final. Isolated tests and examples use a separate
 database, with the same namespaces and names.
 
-`__markets_storage_app__` is only the SQLAlchemy physical table-name app
-segment. It does not replace the logical MetaTable identifier, does not
-participate in row API selection, and does not create a project-local UID map.
-Set it in the class body before SQLAlchemy maps the table. Changing it after a
-table has been migrated and registered points the model at a different physical
-table name and must go through the normal MetaTables migration and registration
-path.
+Changing either name after a table has been migrated and registered points the model at a
+different table and must go through the normal MetaTables migration and registration path.
 
 Projects with several extension tables define the base and the abstract local
 mixin once and declare every table on both.
-
-Already-qualified `__metatable_identifier__` values are still accepted for
-existing models. Prefer `__markets_base_identifier__` on new project-local
-extension models so the project mixin namespace remains explicit.
 
 If a project wants a typed row API for that table, subclass
 `MarketsMetaTableRow` and keep it as a Pydantic row-operation wrapper:
@@ -278,7 +264,7 @@ SQLAlchemy model before catalog attachment.
 See `examples/msm/platform/custom_asset_details_extension.py` for the same
 extension shape in executable example form.
 
-`runtime.table("Asset")` returns a single registered MetaTable handle with the
+`runtime.table("asset")` returns a single registered MetaTable handle with the
 SQLAlchemy model, MetaTable UID, optional registered `MetaTable` object, limits,
 and timeout. It remains available for lower-level repository or
 service internals. User-facing examples should operate through typed
@@ -323,9 +309,10 @@ if state.get("local_mode") is not True or state.get("dialect") != "sqlite":
     raise RuntimeError("Expected the local SQLite runtime.")
 
 import msm
-from msm.api.assets import Asset
+from msm.api.assets import Asset, AssetType
 
-msm.start_engine(models=["AssetType", "Asset"])
+msm.start_engine(models=["asset_type", "asset"])
+AssetType.upsert(asset_type="crypto", display_name="Crypto")
 Asset.upsert(unique_identifier="example-asset-btc", asset_type="crypto")
 ```
 
@@ -370,7 +357,7 @@ from msm.repositories.base import MarketsRepositoryContext
 context = MarketsRepositoryContext(
     limits={"max_rows": 1000, "statement_timeout_ms": 15000},
 )
-asset_table = context.table("Asset")
+asset_table = context.table("asset")
 ```
 
 Operations compiled by repositories use the `compiled-sql.v1` platform protocol

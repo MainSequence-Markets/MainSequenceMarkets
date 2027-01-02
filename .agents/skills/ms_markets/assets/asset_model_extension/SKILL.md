@@ -36,9 +36,9 @@ Current contract:
 - `AssetTypeTable.asset_type` is unique.
 - `AssetTypeTable` may also store `display_name`, `description`, and
   `metadata_json`.
-- `Asset.asset_type` should match a registered `AssetType.asset_type`.
-- In this release, `Asset.asset_type` is a logical classification string, not a
-  database foreign key.
+- `Asset.asset_type` is a key into `AssetTypeTable.asset_type`: the type must be
+  registered before an asset has it, and a type with assets cannot be deleted. An
+  asset without a type is allowed.
 - Typed `msm.api.assets` payloads normalize asset type keys by stripping
   whitespace, lowercasing, and replacing whitespace runs with `_`.
 
@@ -92,25 +92,29 @@ class Base(DeclarativeBase):
 
 class MyProjectMarketsMetaTableMixin(MarketsMetaTableMixin):
     __abstract__ = True
-    __metatable_namespace__ = "com.my_project"
-    __markets_storage_app__ = "my_project_markets"
+    __metatable_namespace__ = "my_project"
 
 
 class MyAssetDetailsTable(MyProjectMarketsMetaTableMixin, Base):
-    __markets_base_identifier__ = "MyAssetDetails"
-    __metatable_description__ = "Project asset details keyed one-to-one by AssetTable.uid."
+    __tablename__ = "asset_details"  # my_project.asset_details
+    __metatable_concept_name__ = "Project Asset Detail"
+    __metatable_description__ = (
+        "One row per asset the project classifies. The project's own asset class of a "
+        "Markets asset."
+    )
+    __metatable_labels__ = ["assets", "classification"]
 
     asset_uid: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey(AssetTable.__table__.c.uid, ondelete="CASCADE"),
         primary_key=True,
         nullable=False,
-        info={"description": "Canonical AssetTable uid for this detail row."},
+        info={"label": "Asset", "description": "The asset these details describe."},
     )
     internal_asset_class: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
-        info={"description": "Internal asset class assigned by the project."},
+        info={"label": "Asset class", "description": "Asset class the project assigns."},
     )
 ```
 
@@ -125,19 +129,19 @@ lookup keys and JSON/text columns for provider payloads when the payload is not
 part of the canonical asset identity.
 
 For project-local extension tables, define an abstract project-local mixin with
-the project's default `__metatable_namespace__` and, when needed,
-`__markets_storage_app__`. Concrete extension tables should declare
-`__markets_base_identifier__` as the bare table concept. ms-markets combines the
-mixin namespace and base identifier into the globally unique MetaTable identity
-used by runtime attachment.
+the project's `__metatable_namespace__`, which is the schema its tables are in.
+Concrete extension tables declare `__tablename__`, the concept in full words without
+the project's name, and say what one row is with `__metatable_concept_name__`,
+`__metatable_description__` and `__metatable_labels__`. Two projects cannot use the
+same concept name, so an extension never takes Markets' own, such as `Financial Asset`.
 
 The mixin namespace is final. Isolated tests and examples use a separate database,
 such as MetaTables' local SQLite runtime, selected with
 `metatables.configure_local_client()` before client models are imported.
 
-Changing `__metatable_namespace__` or `__markets_storage_app__` after the table
-has been migrated and registered is a logical or physical table rotation and
-must go through the MetaTables migration and registration path.
+Changing `__metatable_namespace__` or `__tablename__` after the table has been
+migrated and registered moves or renames the table and must go through the MetaTables
+migration and registration path.
 
 ## Public API Pattern
 
@@ -197,8 +201,8 @@ from msm.api.assets import Asset, CurrencySpot
 EUR = {"code": "EUR", "currency_name": "Euro"}
 USD = {"code": "USD", "currency_name": "US Dollar"}
 
-eur = Asset.upsert(unique_identifier=EUR["code"], asset_type="currency")
-usd = Asset.upsert(unique_identifier=USD["code"], asset_type="currency")
+eur = Asset.get_or_create_currency(EUR["code"])
+usd = Asset.get_or_create_currency(USD["code"])
 
 pair = CurrencySpot.upsert(
     unique_identifier="BBG0013HGRV5",
@@ -232,7 +236,7 @@ issuer = Issuer.upsert(
     unique_identifier="example-issuer",
     display_name="Example Issuer",
 )
-usd = Asset.upsert(unique_identifier="USD", asset_type="currency")
+usd = Asset.get_or_create_currency("USD")
 
 bond = Bond.upsert(
     unique_identifier="example-usd-bond-2031",

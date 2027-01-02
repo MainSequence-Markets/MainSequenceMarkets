@@ -9,7 +9,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import text
 from sqlalchemy.types import JSON, Uuid
 
-from msm.base import MarketsBase, MarketsMetaTableMixin, markets_table_args, new_markets_uid
+from msm.base import MarketsBase, MarketsMetaTableMixin, new_markets_uid
 from msm.models.assets.core import AssetTable
 from msm.models.indices import IndexTable
 
@@ -17,13 +17,15 @@ from msm.models.indices import IndexTable
 class IndexFormulaDefinitionTable(MarketsMetaTableMixin, MarketsBase):
     """Immutable formula version for one Index."""
 
-    __metatable_identifier__ = "IndexFormulaDefinition"
+    __tablename__ = "index_formula_definition"
     __metatable_description__ = (
-        "Versioned point-in-time formulas keyed by Index identity. Each row owns the "
-        "expression, alignment and missing-data policies, validity interval, and semantic hash."
+        "One row per version of an index's formula. The arithmetic that calculates an index from "
+        "asset prices and other indices, the period it applies to, and what it does with missing "
+        "or old inputs."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
+    __metatable_concept_name__ = "Index Formula"
+    __metatable_labels__ = ["indices", "formulas"]
+    __table_args__ = (
         CheckConstraint("version > 0", name="formula_version_positive"),
         CheckConstraint(
             "valid_to IS NULL OR valid_to > valid_from",
@@ -58,42 +60,56 @@ class IndexFormulaDefinitionTable(MarketsMetaTableMixin, MarketsBase):
         Uuid(as_uuid=True),
         primary_key=True,
         default=new_markets_uid,
-        info={"label": "Formula UID", "description": "Stable UUID for this formula version."},
+        info={
+            "label": "Formula UID",
+            "description": "Permanent ID of the formula version.",
+        },
     )
     index_uid: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey(f"{IndexTable.__table__.fullname}.uid", ondelete="CASCADE"),
         nullable=False,
-        info={"label": "Index UID", "description": "Formula Index that owns this version."},
+        info={
+            "label": "Index UID",
+            "description": "Index that the formula calculates.",
+        },
     )
     version: Mapped[int] = mapped_column(
         Integer,
         nullable=False,
         info={
             "label": "Version",
-            "description": "Positive monotonic version for this formula definition.",
+            "description": "Number of the version, starting at 1 for each index.",
         },
     )
     status: Mapped[str] = mapped_column(
         String(32),
         nullable=False,
         default="draft",
-        info={"label": "Status", "description": "Draft, active, or retired lifecycle state."},
+        info={
+            "label": "Status",
+            "description": (
+                "State of the version: draft, active or retired. An index has at most one active "
+                "version."
+            ),
+        },
     )
     valid_from: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
         info={
-            "label": "Formula Starts At",
-            "description": "Inclusive UTC timestamp calculated with this formula version.",
+            "label": "Formula starts at",
+            "description": "UTC time from which this version calculates the index, included.",
         },
     )
     valid_to: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
         info={
-            "label": "Formula Ends At",
-            "description": "Exclusive UTC timestamp at which this version stops applying.",
+            "label": "Formula ends at",
+            "description": (
+                "UTC time at which this version stops applying, excluded; null while it has no end."
+            ),
         },
     )
     formula: Mapped[str] = mapped_column(
@@ -101,43 +117,64 @@ class IndexFormulaDefinitionTable(MarketsMetaTableMixin, MarketsBase):
         nullable=False,
         info={
             "label": "Formula",
-            "description": "Strict point-in-time arithmetic expression for this Index.",
+            "description": (
+                "Arithmetic expression over the inputs, calculated at each point in time."
+            ),
         },
     )
     alignment_policy: Mapped[str] = mapped_column(
         String(16),
         nullable=False,
         default="exact",
-        info={"label": "Alignment", "description": "Exact or bounded as-of alignment."},
+        info={
+            "label": "Alignment",
+            "description": (
+                "How inputs at different times are matched: exact, or asof for the last value "
+                "within a limit."
+            ),
+        },
     )
     alignment_parameters_json: Mapped[dict | None] = mapped_column(
         JSON,
         nullable=True,
         info={
-            "label": "Alignment Parameters",
-            "description": "Strict as-of parameters including maximum staleness.",
+            "label": "Alignment parameters",
+            "description": (
+                "Settings of the asof match, such as the oldest value accepted, as JSON; null "
+                "when the match is exact."
+            ),
         },
     )
     missing_data_policy: Mapped[str] = mapped_column(
         String(16),
         nullable=False,
         default="drop",
-        info={"label": "Missing Data", "description": "Drop or fail on missing inputs."},
+        info={
+            "label": "Missing data",
+            "description": (
+                "What happens when an input is missing: drop skips that time, fail stops the "
+                "calculation."
+            ),
+        },
     )
     definition_hash: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
         info={
-            "label": "Definition Hash",
-            "description": "Canonical SHA-256 digest of formula semantics.",
+            "label": "Definition hash",
+            "description": (
+                "SHA-256 of everything that changes the result, used to recognize the same formula."
+            ),
         },
     )
     metadata_json: Mapped[dict | None] = mapped_column(
         JSON,
         nullable=True,
         info={
-            "label": "Metadata JSON",
-            "description": "Non-calculation descriptive metadata for this formula version.",
+            "label": "Metadata",
+            "description": (
+                "Notes that do not change the calculation, as JSON; null when there are none."
+            ),
         },
     )
 
@@ -145,13 +182,14 @@ class IndexFormulaDefinitionTable(MarketsMetaTableMixin, MarketsBase):
 class IndexFormulaInputTable(MarketsMetaTableMixin, MarketsBase):
     """Exact Asset or Index observable referenced by a formula."""
 
-    __metatable_identifier__ = "IndexFormulaInput"
+    __tablename__ = "index_formula_input"
     __metatable_description__ = (
-        "Formula inputs keyed by formula version. Each row resolves one Asset or component "
-        "Index through an exact source MetaTable UID and numeric observable column."
+        "One row per input of an index formula. The asset or index the formula reads, and the "
+        "table and column its numbers come from."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
+    __metatable_concept_name__ = "Index Formula Input"
+    __metatable_labels__ = ["indices", "formulas"]
+    __table_args__ = (
         CheckConstraint(
             "(CASE WHEN asset_uid IS NOT NULL THEN 1 ELSE 0 END + "
             "CASE WHEN component_index_uid IS NOT NULL THEN 1 ELSE 0 END) = 1",
@@ -183,13 +221,19 @@ class IndexFormulaInputTable(MarketsMetaTableMixin, MarketsBase):
         Uuid(as_uuid=True),
         primary_key=True,
         default=new_markets_uid,
-        info={"label": "Input UID", "description": "Stable UUID for this formula input."},
+        info={
+            "label": "Input UID",
+            "description": "Permanent ID of the formula input.",
+        },
     )
     definition_uid: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey(f"{IndexFormulaDefinitionTable.__table__.fullname}.uid", ondelete="CASCADE"),
         nullable=False,
-        info={"label": "Formula UID", "description": "Formula version that owns this input."},
+        info={
+            "label": "Formula UID",
+            "description": "Formula version that reads this input.",
+        },
     )
     asset_uid: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True),
@@ -197,7 +241,7 @@ class IndexFormulaInputTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Asset UID",
-            "description": "Referenced Asset identity for this formula input.",
+            "description": "Asset the formula reads; null when the input is an index.",
         },
     )
     component_index_uid: Mapped[uuid.UUID | None] = mapped_column(
@@ -205,8 +249,10 @@ class IndexFormulaInputTable(MarketsMetaTableMixin, MarketsBase):
         ForeignKey(f"{IndexTable.__table__.fullname}.uid", ondelete="RESTRICT"),
         nullable=True,
         info={
-            "label": "Component Index UID",
-            "description": "Referenced component Index identity for this formula input.",
+            "label": "Component index UID",
+            "description": (
+                "Index the formula reads as a component; null when the input is an asset."
+            ),
         },
     )
     meta_table_uid: Mapped[uuid.UUID] = mapped_column(
@@ -214,7 +260,7 @@ class IndexFormulaInputTable(MarketsMetaTableMixin, MarketsBase):
         nullable=False,
         info={
             "label": "MetaTable UID",
-            "description": "Exact Main Sequence source MetaTable UID; not a relational database FK.",
+            "description": "Uid, in the MetaTables catalog, of the table the numbers come from.",
         },
     )
     observable: Mapped[str] = mapped_column(
@@ -222,7 +268,7 @@ class IndexFormulaInputTable(MarketsMetaTableMixin, MarketsBase):
         nullable=False,
         info={
             "label": "Observable",
-            "description": "Exact numeric source column used by the formula.",
+            "description": "Numeric column of that table that the formula reads, such as close.",
         },
     )
 

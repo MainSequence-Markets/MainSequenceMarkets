@@ -4,6 +4,7 @@ from typing import Any
 
 from metatables import MetaTable, TimeIndexMetaTable
 
+from msm.base import is_model_table
 from msm.models import AssetTable, IndexTable
 from msm.services.indices.contracts import RelatedMetaTable
 
@@ -91,7 +92,11 @@ def _matches_reference_fk(
         return False
     return bool(
         (target_uid and str(foreign_key.target_table_uid or "") == target_uid)
-        or str(foreign_key.target_table_physical_table_name or "") == target_model.__table__.name
+        or is_model_table(
+            target_model,
+            schema=foreign_key.target_table_physical_schema,
+            table_name=foreign_key.target_table_physical_table_name,
+        )
     )
 
 

@@ -623,11 +623,11 @@ class AccountHoldingsSnapshots(RemoteRowOperations, BaseModel):
 
     __resource__: ClassVar[str] = "account-holdings"
     __required_tables__: ClassVar[list[str]] = [
-        "Account",
-        "Asset",
-        "AccountHoldingsSet",
-        "AccountHoldingsStorage",
-        "AssetSnapshotsStorage",
+        "account",
+        "asset",
+        "account_holdings_set",
+        "account_holdings",
+        "asset_snapshots",
     ]
 
     @classmethod

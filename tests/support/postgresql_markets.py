@@ -20,6 +20,7 @@ import uuid
 import pytest
 import sqlalchemy as sa
 from alembic import command
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import make_url
 
 from metatables import (
@@ -30,6 +31,8 @@ from metatables import (
     RuntimeContext,
 )
 from msm.repositories.base import MarketsRepositoryContext
+from msm.base import MARKETS_NAMESPACE
+from msm.models import AssetTypeTable, IndexTypeTable
 from tests.support.markets_runtime import use_runtime_context
 from tests.support.migrations import _config
 from tests.support.postgresql_databases import worker_database
@@ -58,8 +61,9 @@ def postgresql_markets(monkeypatch):
 
     engine = sa.create_engine(parsed.set(drivername="postgresql+psycopg"))
     with engine.connect() as connection:
-        connection.exec_driver_sql("DROP SCHEMA public CASCADE")
-        connection.exec_driver_sql("CREATE SCHEMA public")
+        for schema in (MARKETS_NAMESPACE, "public"):
+            connection.exec_driver_sql(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
+            connection.exec_driver_sql(f"CREATE SCHEMA {schema}")
         connection.commit()
         command.upgrade(_config(connection), "head")
         connection.commit()
@@ -153,7 +157,7 @@ def _scalar_rows(engine, sql):
 def _insert(engine, table_name: str, **values) -> dict:
     """Insert one row, filling required columns the test does not care about."""
 
-    table = sa.Table(table_name, sa.MetaData(), autoload_with=engine)
+    table = sa.Table(table_name, sa.MetaData(), schema=MARKETS_NAMESPACE, autoload_with=engine)
     row = dict(values)
     for column in table.columns:
         if column.name in row or column.nullable or column.server_default is not None:
@@ -177,5 +181,13 @@ def _insert(engine, table_name: str, **values) -> dict:
             length = getattr(kind, "length", None) or 255
             row[column.name] = f"{uuid.uuid4().hex[:8]}-{column.name}"[:length]
     with engine.begin() as connection:
+        for column, type_table in (("asset_type", AssetTypeTable), ("index_type", IndexTypeTable)):
+            if type_table.__tablename__ != table_name and row.get(column):
+                # A type is registered before the row that has it.
+                connection.execute(
+                    pg_insert(type_table.__table__)
+                    .values({"uid": uuid.uuid4(), column: row[column], "display_name": row[column]})
+                    .on_conflict_do_nothing()
+                )
         connection.execute(table.insert(), row)
     return row

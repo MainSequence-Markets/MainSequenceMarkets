@@ -55,10 +55,10 @@ def test_registration_runs_on_postgresql_and_repeats_idempotently(postgresql_mar
     assert _scalar_rows(
         engine,
         "SELECT asset_identifier, quantity, direction, extra_details, time_index = target_trade_time "
-        "FROM ms_markets__accountholdingsts ORDER BY asset_identifier",
+        "FROM mainsequence_markets.account_holdings ORDER BY asset_identifier",
     ) == [("USD", 100.0, -1, {}, True), ("venue::AAPL", 3.0, 1, {"lot": 1, "src": "x"}, True)]
     assert _scalar_rows(
-        engine, "SELECT asset_identifier, name, ticker, exchange_code FROM ms_markets__assetsnapshotsts"
+        engine, "SELECT asset_identifier, name, ticker, exchange_code FROM mainsequence_markets.asset_snapshots"
     ) == [("venue::AAPL", "Apple Inc.", "AAPL", "")]
 
     operations.clear()
@@ -77,7 +77,7 @@ def test_registration_runs_on_postgresql_and_repeats_idempotently(postgresql_mar
 
     with pytest.raises(AccountHoldingsSnapshotExistsError):
         register_account(context, _request(account_name="Renamed", positions=[{"asset_identifier": "USD", "quantity": "1"}]))
-    assert _scalar_rows(engine, "SELECT account_name FROM ms_markets__account") == [("Venue account",)]
+    assert _scalar_rows(engine, "SELECT account_name FROM mainsequence_markets.account") == [("Venue account",)]
 
     replaced = register_account(
         context,
@@ -87,8 +87,8 @@ def test_registration_runs_on_postgresql_and_repeats_idempotently(postgresql_mar
     assert replaced.response["written"]["accounts"] == {"created": 0, "changed": 1}
     assert _scalar_rows(
         engine,
-        "SELECT h.asset_identifier, h.quantity FROM ms_markets__accountholdingsts h "
-        "JOIN ms_markets__accountholdingsset s ON s.uid = h.holdings_set_uid "
+        "SELECT h.asset_identifier, h.quantity FROM mainsequence_markets.account_holdings h "
+        "JOIN mainsequence_markets.account_holdings_set s ON s.uid = h.holdings_set_uid "
         f"WHERE s.uid = '{first.response['holdings_set_uid']}'",
     ) == [("USD", 1.0)]
 
@@ -101,4 +101,4 @@ def test_currency_get_or_create_runs_on_postgresql(postgresql_markets) -> None:
 
     assert operations == ["transaction", "transaction"]
     assert uuid.UUID(str(created["uid"])) == uuid.UUID(str(again["uid"]))
-    assert _scalar_rows(engine, "SELECT asset_type FROM ms_markets__assettype") == [("currency",)]
+    assert _scalar_rows(engine, "SELECT asset_type FROM mainsequence_markets.asset_type") == [("currency",)]

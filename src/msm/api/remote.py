@@ -6,7 +6,7 @@ backends:
 - ``runtime`` (the default): today's compiled SQL through the Markets runtime.
   The Markets deployment and producers that own Markets tables use it.
 - ``remote``: the Markets API. Every other application uses it, so it needs no
-  MetaTables grant on ``mainsequence.markets``.
+  MetaTables grant on ``mainsequence_markets``.
 
 ``Portfolio.get_by_uid(uid)`` is the same call under both. Selecting ``remote``
 is process-wide (``use_remote_backend(...)`` or ``MSM_API_BACKEND=remote``) and

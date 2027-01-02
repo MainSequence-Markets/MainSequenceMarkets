@@ -1,10 +1,8 @@
 """Instance tables declared with class statements, one per contract (ADR 0066).
 
-Each class has the settings an instance factory was called with before ADR 0066
-removed the factories. ``tests/identity/factory_tables.json`` holds what those
-factories built at 48dda3dc: table names, identifiers, DDL and registration
-requests. ``tests/identity/test_instance_tables.py`` checks that these classes build
-the same tables, and that each one imports back by its ``module:qualname``.
+``tests/identity/instance_tables.json`` holds what each builds: table name, DDL and
+registration request. ``tests/identity/test_storage_instances.py`` checks them, and that
+each class imports back by its ``module:qualname``.
 """
 
 from __future__ import annotations
@@ -65,33 +63,28 @@ class IndexOwnerBase(DeclarativeBase):
 
 
 class PinnedOwner:
-    __metatable_namespace__ = "pinned-app"
-    __markets_storage_app__ = "pinned_app"
+    __metatable_namespace__ = "pinned_app"
 
 
 class EqualWeightsExampleOwner:
-    __metatable_namespace__ = "equal-weight-example"
-    __markets_storage_app__ = "equal_weight_example"
+    __metatable_namespace__ = "equal_weight_example"
 
 
 class Provider:
-    __metatable_namespace__ = "my-provider"
-    __markets_storage_app__ = "my_provider"
+    __metatable_namespace__ = "my_provider"
 
 
 class App:
-    __metatable_namespace__ = "my-app"
-    __markets_storage_app__ = "my_app"
+    __metatable_namespace__ = "my_app"
 
 
 class IndexProvider:
-    __metatable_namespace__ = "index-values-example"
-    __markets_storage_app__ = "index_values_example"
+    __metatable_namespace__ = "index_values_example"
 
 
 class PinnedInterpolatedPrices(InterpolatedPricesInstance, PinnedOwner, PinnedOwnerBase):
     __instance_key__ = interpolated_prices_instance_key(
-        source_table_name=AssetSnapshotsStorage.__table__.name,
+        source_table=AssetSnapshotsStorage.__table__.fullname,
         source_cadence="1d",
         upsample_frequency_id="1d",
         intraday_bar_interpolation_rule="ffill",
@@ -102,14 +95,13 @@ class PinnedInterpolatedPrices(InterpolatedPricesInstance, PinnedOwner, PinnedOw
 class PinnedRebalanceState(PortfolioRebalanceStateInstance, PinnedOwnerBase):
     __instance_key__ = "pinned_identity"
     __metatable_namespace__ = DEFAULT_MARKETS_NAMESPACE
-    __markets_storage_app__ = "pinned_app"
 
 
 class EqualWeightsInterpolatedPrices(
     InterpolatedPricesInstance, EqualWeightsExampleOwner, ExampleOwnerBase
 ):
     __instance_key__ = interpolated_prices_instance_key(
-        source_table_name=ExternalPricesStorage.__table__.name,
+        source_table=ExternalPricesStorage.__table__.fullname,
         source_cadence=ExternalPricesStorage.__cadence__,
         upsample_frequency_id="1d",
         intraday_bar_interpolation_rule="ffill",
@@ -135,8 +127,7 @@ class ProviderAssetPricingDetails(AssetPricingDetailsInstance, Provider, Provide
 
 class ExampleProviderDiscountCurves(DiscountCurvesInstance, CurvesOwnerBase):
     __instance_key__ = "main"
-    __metatable_namespace__ = "example-provider"
-    __markets_storage_app__ = "example_provider"
+    __metatable_namespace__ = "example_provider"
 
 
 class AppOrders(OrdersInstance, App, AppOwnerBase):
@@ -153,8 +144,7 @@ class AppTrades(TradesInstance, App, AppOwnerBase):
 
 class KeptExternalPrices(ExternalPricesInstance, CadenceOwnerBase):
     __instance_key__ = "kept"
-    __metatable_namespace__ = "ns-cadence"
-    __markets_storage_app__ = "ns_cadence"
+    __metatable_namespace__ = "ns_cadence"
 
 
 class ProviderRebalanceState(PortfolioRebalanceStateInstance, Provider, ProviderOwnerBase):
@@ -181,7 +171,6 @@ class MyProviderDailyIndexValues(IndexValuesInstance, Provider, ProviderOwnerBas
     __cadence__ = "1d"
 
 
-
 class AppAccountHoldings(AccountHoldingsInstance, App, AppOwnerBase):
     __instance_key__ = "main"
 
@@ -192,6 +181,7 @@ class AppTargetPositions(TargetPositionsInstance, App, AppOwnerBase):
 
 class AppVirtualFundHoldings(VirtualFundHoldingsInstance, App, AppOwnerBase):
     __instance_key__ = "main"
+
 
 DECLARED_TABLES: dict[str, type] = {
     "interpolated_prices_pinned": PinnedInterpolatedPrices,
@@ -216,4 +206,4 @@ DECLARED_TABLES: dict[str, type] = {
     "target_positions": AppTargetPositions,
     "virtual_fund_holdings": AppVirtualFundHoldings,
 }
-"""Each class by the name of its factory-built table in ``factory_tables.json``."""
+"""Each class by its name in ``instance_tables.json``."""

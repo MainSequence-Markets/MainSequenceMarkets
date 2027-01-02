@@ -129,7 +129,7 @@ The Markets API project, `MainSequence-Markets/ms-markets-backend`, pins an ms-m
 release in its `requirements.txt`. Its rollout runs the `migrate-markets` Job with that
 release's migrations and then deploys the API; its `docs/deployment.md` covers rollouts,
 the calendar re-sync Job and the Markets workloads' MetaTables roles. After each migration
-the Job gives `editor` on `mainsequence.markets` to every workload of the branch it runs
+the Job gives `editor` on `mainsequence_markets` to every workload of the branch it runs
 from (`BRANCH_ACCESS` in `msm_migrations`, MetaTables ADR 0029), so the Markets API's
 workloads hold their role through that branch.
 
@@ -144,7 +144,7 @@ A release reaches an Environment when the Markets API adopts it:
 ### MetaTables roles for applications that use the ms-markets tables
 
 An application that uses the ms-markets tables gets its roles in each Environment from
-an owner of `mainsequence.markets`, who grants them to the application's code repository
+an owner of `mainsequence_markets`, who grants them to the application's code repository
 branch (`grant_role(branch_uid, role, principal_kind="branch")`), never to its workload
 Users or to a Team that contains them. Teams are for people and branches are for
 workloads: a recreated workload gets a new User, and its branch stays the same. A branch
@@ -152,8 +152,8 @@ holds one role per namespace or table, the strongest its workloads need:
 
 | Consumer workload | Role |
 | --- | --- |
-| Producer that publishes signal weights, portfolio weights or portfolio values through the Markets API (`msm.client`, remote backend) | none on `mainsequence.markets`; it needs only access to the Markets API |
-| Migration Job that registers tables in `mainsequence.markets` | `editor` on the namespace |
+| Producer that publishes signal weights, portfolio weights or portfolio values through the Markets API (`msm.client`, remote backend) | none on `mainsequence_markets`; it needs only access to the Markets API |
+| Migration Job that registers tables in `mainsequence_markets` | `editor` on the namespace |
 | Updater producer that writes an ms-markets table directly | table `editor` on each output table, plus `data_viewer` on the namespace |
 | Row writer (assets, OpenFIGI details, categories, calendars, Index rows) | `data_writer` on the namespace |
 | Reader | `data_viewer` on the namespace |

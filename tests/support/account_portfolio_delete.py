@@ -10,6 +10,7 @@ import uuid
 
 import sqlalchemy as sa
 
+from msm.base import MARKETS_NAMESPACE
 from msm_portfolios.time_index.portfolios.storage import PORTFOLIO_DATASET_TABLES
 from tests.support.account_delete import _portfolio_identifier
 from tests.support.sqlite_markets import WHEN, _insert, _portfolio
@@ -25,8 +26,10 @@ def _portfolio_with_data(engine) -> tuple[uuid.UUID, str]:
     for table_name in DATASETS.values():
         assets = {
             foreign_key["constrained_columns"][0]: "AAA"
-            for foreign_key in sa.inspect(engine).get_foreign_keys(table_name)
-            if foreign_key["referred_table"] == "ms_markets__asset"
+            for foreign_key in sa.inspect(engine).get_foreign_keys(
+            table_name, schema=MARKETS_NAMESPACE
+        )
+            if foreign_key["referred_table"] == "asset"
         }
         _insert(engine, table_name, time_index=WHEN, portfolio_identifier=identifier, **assets)
     return portfolio, identifier
@@ -36,7 +39,10 @@ def _dataset_rows(engine, identifier: str) -> dict[str, int]:
     with engine.connect() as connection:
         return {
             key: connection.execute(
-                sa.text(f"SELECT count(*) FROM {table_name} WHERE portfolio_identifier = :identifier"),
+                sa.text(
+                    f"SELECT count(*) FROM {MARKETS_NAMESPACE}__{table_name} "
+                    "WHERE portfolio_identifier = :identifier"
+                ),
                 {"identifier": identifier},
             ).scalar_one()
             for key, table_name in DATASETS.items()

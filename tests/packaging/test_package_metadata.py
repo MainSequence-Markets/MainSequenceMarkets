@@ -103,8 +103,8 @@ def test_package_metadata_requires_extracted_metatables_client() -> None:
     # access, 0.1.92 the first whose cancelled orchestrator stops its
     # node Job runs and whose waiting run ends a holder whose Job run is over, 0.1.94 the
     # first whose renamed table keeps its MetaTable, 0.1.97 the first that corrects a stale
-    # time-index profile (MetaTables#197), 0.1.101 the first with concept names, and 0.1.102
-    # the first whose skills give every table one.
+    # time-index profile (MetaTables#197), 0.1.101 the first with concept names, and 0.1.103
+    # the first whose namespace names its tables' schema.
     assert Version("0.1.47") not in requirement.specifier
     assert Version("0.1.50") not in requirement.specifier
     assert Version("0.1.56") not in requirement.specifier
@@ -136,7 +136,8 @@ def test_package_metadata_requires_extracted_metatables_client() -> None:
     assert Version("0.1.97") not in requirement.specifier
     assert Version("0.1.100") not in requirement.specifier
     assert Version("0.1.101") not in requirement.specifier
-    assert Version("0.1.102") in requirement.specifier
+    assert Version("0.1.102") not in requirement.specifier
+    assert Version("0.1.103") in requirement.specifier
     assert Version("0.1.199") in requirement.specifier
     assert Version("0.2.0") not in requirement.specifier
     assert all(specifier.operator != "==" for specifier in requirement.specifier)

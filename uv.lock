@@ -753,7 +753,7 @@ wheels = [
 
 [[package]]
 name = "mainsequence-metatable"
-version = "0.1.102"
+version = "0.1.103"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "alembic" },
@@ -784,9 +784,9 @@ dependencies = [
     { name = "urllib3" },
     { name = "uvicorn" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ed/87/2f4342359701b26ff6216bf3b597a60780e712d8aba906046838e407ab7a/mainsequence_metatable-0.1.102.tar.gz", hash = "sha256:5f5112283147263355ffc452943e3cfbb21b775da6416d6da1887ecb410726c6", size = 1736890, upload-time = "2027-01-01T19:35:20.809Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f2/ff/ec90e26343566165122bbc8e04b2f33fd87c5e3aa1e1ed2503ab713d079e/mainsequence_metatable-0.1.103.tar.gz", hash = "sha256:1958fd75ada7bdaaa10cdeed0d8119458d13deafdcb33a28816ae1fb7dba8e71", size = 1797645, upload-time = "2027-01-02T10:17:11.736Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ca/fc/ed80e3b552f12f780800a38aa2b016cdcacd82b7bea7ee2577866a0a30cf/mainsequence_metatable-0.1.102-py3-none-any.whl", hash = "sha256:e44fefef273eac14f191bf27fd667c4ed232b516eca56edff1a7b2d21c3606fb", size = 844629, upload-time = "2027-01-01T19:35:19.465Z" },
+    { url = "https://files.pythonhosted.org/packages/26/4d/7db968621a5f515db2975b4ddc10eb8b3c6b19481aece81ed340fe6d59ce/mainsequence_metatable-0.1.103-py3-none-any.whl", hash = "sha256:b0c7f44078fd51a07d1135a3ba2c6c9a500c28422d994e441182221c99559800", size = 863805, upload-time = "2027-01-02T10:17:10.136Z" },
 ]
 
 [[package]]
@@ -1101,7 +1101,7 @@ wheels = [
 
 [[package]]
 name = "ms-markets"
-version = "6.6.4"
+version = "6.7.0"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
@@ -1169,7 +1169,7 @@ requires-dist = [
     { name = "joblib", marker = "extra == 'portfolios'" },
     { name = "mainsequence", specifier = ">=9.0.58,<10" },
     { name = "mainsequence-command-center", specifier = ">=0.1.0,<0.2" },
-    { name = "mainsequence-metatable", specifier = ">=0.1.102,<0.2" },
+    { name = "mainsequence-metatable", specifier = ">=0.1.103,<0.2" },
     { name = "matplotlib", marker = "extra == 'pricing'" },
     { name = "mkdocs", marker = "extra == 'dev'", specifier = ">=1.6" },
     { name = "mkdocs", marker = "extra == 'docs'", specifier = ">=1.6" },
