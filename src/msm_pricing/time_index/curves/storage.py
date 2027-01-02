@@ -28,15 +28,31 @@ class DiscountCurvesStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     for audit and diagnostics.
     """
 
-    __metatable_identifier__ = "DiscountCurvesTS"
+    __tablename__ = "discount_curves"
     __metatable_description__ = (
-        "Timestamped discount-curve storage keyed by (time_index, "
-        "curve_identifier). Stores compressed curve payloads that reconstruct "
-        "discount term structures for pricing workflows, compressed key-node "
-        "input quote provenance used to build each curve observation, and "
-        "optional structured metadata. Each curve identity links back to the "
-        "Curve MetaTable."
+        "One row per curve and time. The observed points of discount curves and other interest "
+        "rate curves, compressed, and the quotes they were built from. Added when a curve is "
+        "built."
     )
+    __metatable_concept_name__ = "Discount Curve"
+    __metatable_labels__ = ["fixed-income", "curves", "market-data"]
+    __metatable_example_queries__ = [
+        {
+            "name": "When was each discount curve last updated?",
+            "description": (
+                "The points of a curve are compressed, so SQL cannot read the rates; it can tell "
+                "how recent they are."
+            ),
+            "sql": (
+                "SELECT c.unique_identifier, c.display_name, c.curve_type, c.currency_code,\n"
+                "  MAX(d.time_index) AS last_observation\n"
+                "FROM mainsequence_markets.curve AS c\n"
+                "LEFT JOIN mainsequence_markets.discount_curves AS d ON d.curve_identifier = c.unique_identifier\n"
+                "GROUP BY c.unique_identifier, c.display_name, c.curve_type, c.currency_code\n"
+                "ORDER BY c.unique_identifier"
+            ),
+        },
+    ]
     __time_index_name__: ClassVar[str] = "time_index"
     __cadence__: ClassVar[str] = "1d"
     __index_names__: ClassVar[list[str]] = ["time_index", CURVE_IDENTIFIER_DIMENSION]
@@ -44,7 +60,10 @@ class DiscountCurvesStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     time_index: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        info={"label": "Time Index", "description": "UTC timestamp for the curve observation row."},
+        info={
+            "label": "Time index",
+            "description": "UTC time the curve is for.",
+        },
     )
     curve_identifier: Mapped[str] = mapped_column(
         String(255),
@@ -54,18 +73,17 @@ class DiscountCurvesStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         ),
         nullable=False,
         info={
-            "label": "Curve Identifier",
-            "description": "Curve unique identifier from the Curve MetaTable.",
+            "label": "Curve identifier",
+            "description": "Curve that was observed.",
         },
     )
     curve: Mapped[str] = mapped_column(
         String,
         nullable=False,
         info={
-            "label": "Compressed Curve",
+            "label": "Curve points",
             "description": (
-                "Compressed pricing curve node payload consumed by runtime pricing. "
-                "The node quote meaning is interpreted through CurveBuildingDetails."
+                "Points of the curve, compressed. How the curve is built says what they mean."
             ),
         },
     )
@@ -73,14 +91,9 @@ class DiscountCurvesStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         Text,
         nullable=True,
         info={
-            "label": "Compressed Key Nodes",
+            "label": "Source quotes",
             "description": (
-                "Compressed source-owned JSON construction provenance for this "
-                "curve observation. Producers pass JSON object/list values and may "
-                "use the recommended CurveKeyNode shape, including a typed asset or "
-                "index source_reference, quote_type, quote_unit, quote_side, and "
-                "optional yield fields, plus source-specific extensions validated "
-                "by the producer TimeIndexTableUpdater."
+                "Quotes the curve was built from, compressed JSON; null when not recorded."
             ),
         },
     )
@@ -88,18 +101,17 @@ class DiscountCurvesStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         JSONB,
         nullable=True,
         info={
-            "label": "Metadata JSON",
+            "label": "Metadata",
             "description": (
-                "Optional structured row metadata for curve-source diagnostics, "
-                "quality flags, provider snapshots, workflow details, or other "
-                "non-pricing provenance."
+                "Facts about the source and quality of the curve, as JSON; null when there are "
+                "none."
             ),
         },
     )
 
 
 class DiscountCurvesInstance(TimeIndexInstance):
-    """The base of an owner's own ``DiscountCurvesTS`` table (``msm.storage_instances``)."""
+    """The base of an owner's own ``discount_curves`` table (``msm.storage_instances``)."""
 
     __abstract__ = True
     __core_storage__ = DiscountCurvesStorage

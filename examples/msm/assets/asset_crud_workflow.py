@@ -41,7 +41,7 @@ def create_query_assets(
 
     use_local_runtime()
     msm.start_engine(
-        models=["AssetType", "Asset", "OpenFigiAssetDetails"],
+        models=["asset_type", "asset", "openfigi_asset_details"],
     )
 
     from msm.api.assets import Asset, AssetType

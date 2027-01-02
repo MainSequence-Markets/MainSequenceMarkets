@@ -1,23 +1,20 @@
 """An application's private portfolio state tables, declared as classes (ADR 0060, 0066).
 
-``PortfolioRebalanceStateTS``, ``PortfolioCalendarEventsTS`` and
-``PortfolioEventLedgerTS`` are storage contracts: ms-markets owns their columns,
+``portfolio_rebalance_state``, ``portfolio_calendar_events`` and
+``portfolio_event_ledger`` are storage contracts: ms-markets owns their columns,
 dtypes, time index, index names, foreign keys, lookup indexes and storage layout. An
 application that runs a portfolio keeps this state private: it declares its own
-instance with a ``class`` statement on the contract's base here, under its own
-MetaTables namespace and physical-name app segment, migrates it with its own
-provider, and binds the engine to it (``rebalance_output_table=``,
-``event_ledger_output_table=``, the calendar events updater's ``output_table=``)::
+instance with a ``class`` statement on the contract's base here, in its own
+MetaTables namespace, migrates it with its own provider, and binds the engine to it
+(``rebalance_output_table=``, ``event_ledger_output_table=``, the calendar events
+updater's ``output_table=``)::
 
     class MyRebalanceState(PortfolioRebalanceStateInstance, MyBase):
         __instance_key__ = "main"
-        __metatable_namespace__ = "my-app"
-        __markets_storage_app__ = "my_app"
+        __metatable_namespace__ = "my_app"  # my_app.portfolio_rebalance_state__main
+        __metatable_concept_name__ = "My App Rebalance Progress"
 
-The MetaTable identifier of an instance is stable and derived from the contract name
-and the instance key: ``PortfolioRebalanceStateTS.<instance_key>``, prefixed with the
-namespace when that namespace is not the default Markets one. ``msm.storage_instances``
-describes the attributes.
+``msm.storage_instances`` describes the attributes.
 
 An instance may reference a registry row with the contract's foreign keys; that key,
 from the private table to Markets, is the only coupling between them. Markets never
@@ -27,9 +24,9 @@ before it deletes a registry row (``msm_portfolios.recipes.delete_private_series
 Portfolio weights and portfolio values are not instances: they are published to
 Markets' own tables (``msm_portfolios.api.PortfolioWeightsSeries`` and
 ``PortfolioValuesSeries``). A computed signal (``SignalWeights``) writes the
-application's own ``SignalWeightsTS`` instance, declared on
+application's own ``signal_weights`` instance, declared on
 ``msm_portfolios.time_index.signals.storage.SignalWeightsInstance``, and publishes the
-same rows to Markets' ``SignalWeightsTS`` (``SignalWeightsSeries``).
+same rows to Markets' ``signal_weights`` (``SignalWeightsSeries``).
 """
 
 from __future__ import annotations
@@ -38,13 +35,12 @@ import copy
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
-from sqlalchemy import ForeignKeyConstraint, Index, MetaData, Table
+from sqlalchemy import ForeignKeyConstraint, MetaData, Table
 
-from metatables import schema_index_name
 from msm.models.assets.core import AssetTable
 from msm.models.calendars import CalendarTable
 from msm.models.portfolios.core import PortfolioTable
-from msm.storage_instances import TimeIndexInstance, add_unique_index, core_identifier
+from msm.storage_instances import TimeIndexInstance, add_lookup_index
 from msm_portfolios.time_index.portfolios.storage import (
     PortfolioCalendarEventsStorage,
     PortfolioEventLedgerStorage,
@@ -76,16 +72,7 @@ class PortfolioContractInstance(TimeIndexInstance):
     __contract_foreign_keys__: ClassVar[tuple[ContractForeignKey, ...]]
 
     @classmethod
-    def _instance_description(cls, key: str) -> str:
-        core = cls.__core_storage__
-        return (
-            f"{core.__metatable_description__} Instance "
-            f"{key!r} of the {core_identifier(core)} contract."
-        )
-
-    @classmethod
-    def _instance_table(cls, table_name: str, metadata: MetaData, info: dict[str, Any]) -> Table:
-        core = cls.__core_storage__
+    def _instance_table(cls, table_name: str, metadata: MetaData) -> Table:
         # Column objects, not names: a name resolves only inside the table's own MetaData.
         constraints = [
             ForeignKeyConstraint(
@@ -95,20 +82,9 @@ class PortfolioContractInstance(TimeIndexInstance):
             )
             for foreign_key in cls.__contract_foreign_keys__
         ]
-        table = Table(
-            table_name,
-            metadata,
-            *(column._copy() for column in core.__table__.columns),
-            *constraints,
-            schema=core.__table__.schema,
-            info=dict(info),
-        )
-        add_unique_index(table, [str(name) for name in core.__index_names__])
+        table = cls._new_table(table_name, metadata, constraints)
         for column_names in contract_lookup_indexes(cls):
-            Index(
-                schema_index_name(table_name, column_names, unique=False),
-                *(table.c[column_name] for column_name in column_names),
-            )
+            add_lookup_index(table, column_names)
         return table
 
     @classmethod
@@ -130,7 +106,7 @@ def contract_lookup_indexes(
 
 
 class PortfolioRebalanceStateInstance(PortfolioContractInstance):
-    """The base of a ``PortfolioRebalanceStateTS`` instance (rebalance intents and fills)."""
+    """The base of a ``portfolio_rebalance_state`` instance (rebalance intents and fills)."""
 
     __abstract__ = True
     __core_storage__ = PortfolioRebalanceStateStorage
@@ -141,7 +117,7 @@ class PortfolioRebalanceStateInstance(PortfolioContractInstance):
 
 
 class PortfolioCalendarEventsInstance(PortfolioContractInstance):
-    """The base of a ``PortfolioCalendarEventsTS`` instance (session open and close events)."""
+    """The base of a ``portfolio_calendar_events`` instance (session open and close events)."""
 
     __abstract__ = True
     __core_storage__ = PortfolioCalendarEventsStorage
@@ -151,7 +127,7 @@ class PortfolioCalendarEventsInstance(PortfolioContractInstance):
 
 
 class PortfolioEventLedgerInstance(PortfolioContractInstance):
-    """The base of a ``PortfolioEventLedgerTS`` instance (the position-aware engine's ledger)."""
+    """The base of a ``portfolio_event_ledger`` instance (the position-aware engine's ledger)."""
 
     __abstract__ = True
     __core_storage__ = PortfolioEventLedgerStorage

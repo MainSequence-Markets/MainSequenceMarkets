@@ -7,6 +7,11 @@ import threading
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
+from mainsequence_command_center import (
+    BulkActionExecutionRequest,
+    BulkActionExplicitSelection,
+    ResourceCollection,
+)
 from msm.api.accounts import (
     AccountAddTargetPositionRequest,
     AccountAddTargetPositionsRequest,
@@ -22,11 +27,6 @@ from msm.api.accounts import (
     PortfolioAccountTarget,
     VirtualFundAllocationPolicyDescription,
     VirtualFundAllocationPolicySummary,
-)
-from msm.api.http import (
-    BulkActionExecutionRequest,
-    BulkActionExplicitSelection,
-    ResourceCollection,
 )
 from msm.api.portfolios import (
     Portfolio,
@@ -190,7 +190,11 @@ class MarketsClient:
         as_of: bool = True,
         as_pandas: bool = False,
     ) -> Any:
-        """One weights snapshot per portfolio, read from their catalogued tables by the Markets API."""
+        """The weights of the assets each portfolio holds, as of ``weights_date`` or now.
+
+        Each weight is the one after the asset's last change, not one revalued at later
+        prices. With ``as_of=False``, only the rows written at exactly ``weights_date``.
+        """
 
         params: list[tuple[str, Any]] = [("portfolio_uid__in", str(uid)) for uid in portfolio_uids]
         if weights_date is not None:
@@ -213,7 +217,8 @@ class MarketsClient:
         the holdings, in one transaction (ADR 0051). A repeat with the same positions at
         the same ``holdings_date`` writes nothing and succeeds. Different holdings raise
         ``MarketsConflictError`` unless ``overwrite`` is true, as does an existing asset of
-        another type; nothing is written then.
+        another type; nothing is written then. An empty ``positions`` list records that the
+        account closed every position.
         """
 
         if request is not None and fields:

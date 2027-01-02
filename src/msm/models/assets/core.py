@@ -2,29 +2,31 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import Index, String
+from sqlalchemy import ForeignKey, Index, String
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import Uuid
 
 from msm.base import (
     MarketsBase,
     MarketsMetaTableMixin,
-    markets_table_args,
     new_markets_uid,
 )
+
+from .types import AssetTypeTable
 
 
 class AssetTable(MarketsMetaTableMixin, MarketsBase):
     """Relational asset catalog row owned by markets MetaTables."""
 
-    __metatable_identifier__ = "Asset"
+    __tablename__ = "asset"
     __metatable_description__ = (
-        "Canonical asset identity table keyed by uid and unique_identifier. Holds "
-        "only shared asset identity and asset_type so type-specific properties live "
-        "in one-to-one asset detail tables or time-index-table output."
+        "One row per financial asset: a stock, bond, currency, currency pair, future or other "
+        "instrument. Its permanent identity, which prices, holdings, orders and portfolios refer "
+        "to."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
+    __metatable_concept_name__ = "Financial Asset"
+    __metatable_labels__ = ["assets", "reference-data"]
+    __table_args__ = (
         Index(
             None,
             "unique_identifier",
@@ -42,26 +44,27 @@ class AssetTable(MarketsMetaTableMixin, MarketsBase):
         default=new_markets_uid,
         info={
             "label": "UID",
-            "description": "Canonical UUID primary key for this MetaTable row.",
+            "description": "Permanent ID of the asset.",
         },
     )
     unique_identifier: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
         info={
-            "label": "Unique Identifier",
+            "label": "Unique identifier",
             "description": (
-                "Unique stable asset business identifier used for idempotent upserts, "
-                "lookup, and asset-indexed TimeIndexTableUpdater joins."
+                "Business key of the asset, unique and permanent; prices, holdings and orders "
+                "name the asset by it."
             ),
         },
     )
     asset_type: Mapped[str | None] = mapped_column(
         String(64),
+        ForeignKey(f"{AssetTypeTable.__table__.fullname}.asset_type", ondelete="RESTRICT"),
         nullable=True,
         info={
-            "label": "Asset Type",
-            "description": "Canonical asset type code used to classify rows in AssetTable.",
+            "label": "Asset type",
+            "description": "Type of the asset, such as equity or bond; null when not classified.",
         },
     )
 

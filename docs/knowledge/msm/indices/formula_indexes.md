@@ -215,8 +215,9 @@ Formula observations carry `definition_uid`. The stored value is not scaled by
 Custom code registers the identity and publishes directly:
 
 ```python
-from msm.api import Index
+from msm.api import Index, IndexType
 
+IndexType.upsert(index_type="portfolio_benchmark", display_name="Portfolio Benchmark")
 index = Index.upsert(
     unique_identifier="MY-CUSTOM-BENCHMARK",
     index_type="portfolio_benchmark",

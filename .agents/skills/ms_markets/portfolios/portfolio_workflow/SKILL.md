@@ -182,17 +182,17 @@ import msm
 
 msm.start_engine(
     models=[
-        "AssetType",
-        "Asset",
-        "IndexType",
-        "Index",
-        "AccountAllocationModel",
-        "AccountGroup",
-        "Account",
-        "AccountTargetAllocation",
-        "PositionSet",
-        "Portfolio",
-        "TargetPositionsStorage",
+        "asset_type",
+        "asset",
+        "index_type",
+        "index",
+        "account_allocation_model",
+        "account_group",
+        "account",
+        "account_target_allocation",
+        "position_set",
+        "portfolio",
+        "target_positions",
     ]
 )
 ```
@@ -253,13 +253,16 @@ class Base(DeclarativeBase):
 
 class ProjectInterpolatedPrices(InterpolatedPricesInstance, Base):
     __instance_key__ = interpolated_prices_instance_key(
-        source_table_name="my_project__bars_1d",  # ProjectBars.__table__.name
+        source_table="my_project.daily_bars",  # ProjectBars.__table__.fullname
         source_cadence="1d",
         upsample_frequency_id="1d",
         intraday_bar_interpolation_rule="ffill",
     )
-    __metatable_namespace__ = "my-project"
-    __markets_storage_app__ = "my_project"
+    __metatable_namespace__ = "my_project"
+    __metatable_concept_name__ = "My Project Interpolated Price"
+    __metatable_description__ = (
+        "One row per asset and day. The project's daily bars with the gaps filled."
+    )
     __cadence__ = "1d"  # the upsample frequency
 ```
 
@@ -268,7 +271,7 @@ class ProjectInterpolatedPrices(InterpolatedPricesInstance, Base):
   configuration is fine for looking the classes up.
 
 - The four arguments of `interpolated_prices_instance_key` are the table's whole key.
-  The source is its physical table name, never its UID, so one committed revision
+  The source is its namespace and table name, never its UID, so one committed revision
   creates the table in every Environment. Never generate a revision per Environment.
 - `InterpolatedPrices` computes the same key when it runs and refuses a class of
   another contract, key or cadence. Never invent a key or give the table another name.
@@ -279,8 +282,7 @@ class ProjectInterpolatedPrices(InterpolatedPricesInstance, Base):
   source still holds bars. Set an earlier one before that run when older bars matter.
 - A table registered with the wrong cadence is refused. Correct its class and run its
   provider's `metatables migrations upgrade`, which registers the class's cadence.
-- `__metatable_namespace__`, `__markets_storage_app__` and the base have no default. A
-  producer never gives Markets' own, and never applies or extends Markets' migrations
+- `__metatable_namespace__` and the base have no default. A producer never gives Markets' own, and never applies or extends Markets' migrations
   for this table.
 - This is the price source's schema, not portfolio core registration, and it does
   not mean a portfolio node may construct prices internally.
@@ -470,7 +472,7 @@ Rules:
   `PortfolioTable.unique_identifier`; a later row for another portfolio never moves it.
   Running the same window twice publishes nothing.
 - A computed signal (`SignalWeights` and its subclasses) is a `TimeIndexTableUpdater`
-  whose `output_table=` is the producer's own `SignalWeightsTS` instance
+  whose `output_table=` is the producer's own `signal_weights` instance
   (a class statement on `SignalWeightsInstance`); Markets' own table is
   refused. Its update writes the new rows there and publishes them to Markets.
 - Portfolio value timestamps are ledger times: fills, lifecycle events and actual

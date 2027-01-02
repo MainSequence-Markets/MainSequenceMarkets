@@ -79,7 +79,12 @@ bond = Bond.upsert(
 3. upsert `AssetType(asset_type="bond")`;
 4. upsert `Asset(unique_identifier=<bond>, asset_type="bond")`;
 5. upsert `BondAssetDetailsTable(asset_uid=<bond uid>, ...)`;
-6. return a typed `Bond` object with the asset identity and detail fields.
+6. link the bond to its trading calendar, when the payload names one;
+7. return a typed `Bond` object with the asset identity and detail fields.
+
+The writes are one transaction: when one fails, for example because the payload's
+`calendar_identifier` names no stored calendar, a new bond is not left without its
+details, and an existing one keeps its details and its calendar.
 
 ## Schema
 
@@ -124,7 +129,7 @@ startup can register this dependency set explicitly:
 ```python
 import msm
 
-msm.start_engine(models=["AssetType", "Asset", "Issuer", "BondAssetDetails"])
+msm.start_engine(models=["asset_type", "asset", "issuer", "bond_asset_details"])
 ```
 
 Examples and development scripts select the

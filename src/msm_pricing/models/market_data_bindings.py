@@ -9,7 +9,6 @@ from sqlalchemy.types import JSON, Uuid
 from msm.base import (
     MarketsBase,
     MarketsMetaTableMixin,
-    markets_table_args,
     new_markets_uid,
 )
 
@@ -19,14 +18,14 @@ from .curves import CurveTable
 class PricingMarketDataSetTable(MarketsMetaTableMixin, MarketsBase):
     """Named set of market-data sources used together by pricing workflows."""
 
-    __metatable_identifier__ = "PricingMarketDataSet"
+    __tablename__ = "pricing_market_data_set"
     __metatable_description__ = (
-        "Pricing market-data set table keyed by set_key. Each row represents a "
-        "named collection of market-data time-index-table output bindings, such as "
-        "default, eod, live, or a stress scenario, used by pricing engines."
+        "One row per set of market data used to price instruments, such as end of day, live or a "
+        "stress scenario."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
+    __metatable_concept_name__ = "Pricing Market Data Set"
+    __metatable_labels__ = ["pricing", "market-data"]
+    __table_args__ = (
         Index(
             None,
             "set_key",
@@ -44,17 +43,17 @@ class PricingMarketDataSetTable(MarketsMetaTableMixin, MarketsBase):
         default=new_markets_uid,
         info={
             "label": "UID",
-            "description": "Canonical UUID primary key for this pricing market-data set.",
+            "description": "Permanent ID of the market data set.",
         },
     )
     set_key: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
         info={
-            "label": "Set Key",
+            "label": "Set key",
             "description": (
-                "User-facing key for this market-data set, such as default, eod, live, "
-                "or a named stress scenario."
+                "Key of the set, such as default, eod, live or the name of a stress scenario; "
+                "unique."
             ),
         },
     )
@@ -62,8 +61,8 @@ class PricingMarketDataSetTable(MarketsMetaTableMixin, MarketsBase):
         String(255),
         nullable=False,
         info={
-            "label": "Display Name",
-            "description": "Human-readable name for this pricing market-data set.",
+            "label": "Display name",
+            "description": "Name of the set shown to people.",
         },
     )
     description: Mapped[str | None] = mapped_column(
@@ -71,7 +70,7 @@ class PricingMarketDataSetTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Description",
-            "description": "Optional explanation of what source set or workflow this row represents.",
+            "description": "What the set is for; null when not described.",
         },
     )
     status: Mapped[str] = mapped_column(
@@ -80,7 +79,7 @@ class PricingMarketDataSetTable(MarketsMetaTableMixin, MarketsBase):
         default="ACTIVE",
         info={
             "label": "Status",
-            "description": "Operational status for selecting this market-data set in pricing.",
+            "description": "Whether the set may be used for pricing.",
         },
     )
     metadata_json: Mapped[dict | None] = mapped_column(
@@ -89,7 +88,7 @@ class PricingMarketDataSetTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Metadata",
-            "description": "Structured metadata JSON for provider, workflow, or scenario attributes.",
+            "description": "Further attributes of the set, as JSON; null when there are none.",
         },
     )
 
@@ -97,15 +96,14 @@ class PricingMarketDataSetTable(MarketsMetaTableMixin, MarketsBase):
 class PricingMarketDataSetBindingTable(MarketsMetaTableMixin, MarketsBase):
     """Binding from a market-data set and pricing concept to a time-index-table output UID."""
 
-    __metatable_identifier__ = "PricingMarketDataSetBinding"
+    __tablename__ = "pricing_market_data_set_binding"
     __metatable_description__ = (
-        "Pricing market-data set binding table keyed by market_data_set_uid and "
-        "concept_key. Each row points one pricing concept, such as discount curves "
-        "or interest-rate index fixings, to the backend storage table UID consumed "
-        "by the pricing engine."
+        "One row per kind of market data in a set, such as discount curves or interest rate "
+        "fixings. The table that pricing reads it from."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
+    __metatable_concept_name__ = "Pricing Data Source"
+    __metatable_labels__ = ["pricing", "market-data"]
+    __table_args__ = (
         Index(
             None,
             "market_data_set_uid",
@@ -128,7 +126,7 @@ class PricingMarketDataSetBindingTable(MarketsMetaTableMixin, MarketsBase):
         default=new_markets_uid,
         info={
             "label": "UID",
-            "description": "Canonical UUID primary key for this market-data set binding.",
+            "description": "Permanent ID of the data source.",
         },
     )
     market_data_set_uid: Mapped[uuid.UUID] = mapped_column(
@@ -136,37 +134,36 @@ class PricingMarketDataSetBindingTable(MarketsMetaTableMixin, MarketsBase):
         ForeignKey(f"{PricingMarketDataSetTable.__table__.fullname}.uid", ondelete="CASCADE"),
         nullable=False,
         info={
-            "label": "Market Data Set UID",
-            "description": "PricingMarketDataSet UID that owns this concept binding.",
+            "label": "Market data set UID",
+            "description": "Set that the data source belongs to.",
         },
     )
     concept_key: Mapped[str] = mapped_column(
         String(128),
         nullable=False,
         info={
-            "label": "Concept Key",
-            "description": "Pricing market-data concept key, such as discount_curves.",
+            "label": "Concept key",
+            "description": (
+                "Kind of market data, such as discount_curves or interest_rate_index_fixings."
+            ),
         },
     )
     storage_table_uid: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
         nullable=False,
         info={
-            "label": "Storage Table UID",
-            "description": (
-                "Backend MetaTable/TimeIndexMetaTable UID of the time-index-table output table "
-                "used to resolve this pricing concept."
-            ),
+            "label": "Storage table UID",
+            "description": "Uid, in the MetaTables catalog, of the table that pricing reads.",
         },
     )
     storage_table_identifier: Mapped[str | None] = mapped_column(
         String(255),
         nullable=True,
         info={
-            "label": "Storage Table Identifier",
+            "label": "Storage table identifier",
             "description": (
-                "Optional diagnostic copy of the storage table identifier. Pricing resolution "
-                "uses storage_table_uid, not this string."
+                "Name of that table in the catalog, for people; pricing uses the uid. Null when "
+                "not recorded."
             ),
         },
     )
@@ -175,7 +172,7 @@ class PricingMarketDataSetBindingTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Source",
-            "description": "Source system, workflow, or provider that produced the binding row.",
+            "description": "System or provider that the choice came from; null when not stated.",
         },
     )
     metadata_json: Mapped[dict | None] = mapped_column(
@@ -184,7 +181,9 @@ class PricingMarketDataSetBindingTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Metadata",
-            "description": "Structured metadata JSON for provider, pricing, or workflow attributes.",
+            "description": (
+                "Further attributes of the data source, as JSON; null when there are none."
+            ),
         },
     )
 
@@ -192,15 +191,34 @@ class PricingMarketDataSetBindingTable(MarketsMetaTableMixin, MarketsBase):
 class PricingMarketDataSetCurveBindingTable(MarketsMetaTableMixin, MarketsBase):
     """Binding from a market-data set valuation role to a curve identity."""
 
-    __metatable_identifier__ = "PricingMarketDataSetCurveBinding"
+    __tablename__ = "pricing_market_data_set_curve_binding"
     __metatable_description__ = (
-        "Pricing market-data set curve binding keyed by market_data_set_uid and "
-        "binding_key. Each row selects one CurveTable identity for a valuation "
-        "role, selector type, selector key, and optional quote side within a "
-        "pricing market-data set."
+        "One row per choice of a curve in a set of market data. The curve used for a currency, "
+        "index, asset or issuer, and its role, such as discounting or projection."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
+    __metatable_concept_name__ = "Pricing Curve Selection"
+    __metatable_labels__ = ["pricing", "market-data", "curves"]
+    __metatable_example_queries__ = [
+        {
+            "name": "Which curve discounts cash flows in each set of market data?",
+            "description": (
+                "The choices in use, with the currency, index, asset or issuer that each applies "
+                "to."
+            ),
+            "sql": (
+                "SELECT s.set_key, b.selector_type, b.selector_key, b.quote_side,\n"
+                "  c.unique_identifier AS curve\n"
+                "FROM mainsequence_markets.pricing_market_data_set_curve_binding AS b\n"
+                "JOIN mainsequence_markets.pricing_market_data_set AS s ON s.uid = b.market_data_set_uid\n"
+                "JOIN mainsequence_markets.curve AS c ON c.uid = b.curve_uid\n"
+                "WHERE b.role_key = 'discount'\n"
+                "  AND b.status = 'ACTIVE'\n"
+                "  AND s.status = 'ACTIVE'\n"
+                "ORDER BY s.set_key, b.selector_type, b.selector_key, b.quote_side"
+            ),
+        },
+    ]
+    __table_args__ = (
         Index(
             None,
             "market_data_set_uid",
@@ -236,7 +254,7 @@ class PricingMarketDataSetCurveBindingTable(MarketsMetaTableMixin, MarketsBase):
         default=new_markets_uid,
         info={
             "label": "UID",
-            "description": "Canonical UUID primary key for this curve binding.",
+            "description": "Permanent ID of the curve selection.",
         },
     )
     market_data_set_uid: Mapped[uuid.UUID] = mapped_column(
@@ -244,50 +262,55 @@ class PricingMarketDataSetCurveBindingTable(MarketsMetaTableMixin, MarketsBase):
         ForeignKey(f"{PricingMarketDataSetTable.__table__.fullname}.uid", ondelete="CASCADE"),
         nullable=False,
         info={
-            "label": "Market Data Set UID",
-            "description": "PricingMarketDataSet UID that owns this curve binding.",
+            "label": "Market data set UID",
+            "description": "Set that the choice belongs to.",
         },
     )
     binding_key: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
         info={
-            "label": "Binding Key",
-            "description": (
-                "Deterministic normalized key derived from role, selector, and quote side."
-            ),
+            "label": "Binding key",
+            "description": "Key of the choice, made of its role, selector and quote side.",
         },
     )
     role_key: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
         info={
-            "label": "Role Key",
-            "description": "Valuation role, such as discount, projection, or z_spread_base.",
+            "label": "Role key",
+            "description": (
+                "What the curve is used for, such as discount, projection or z_spread_base."
+            ),
         },
     )
     selector_type: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
         info={
-            "label": "Selector Type",
-            "description": "Selector domain, such as currency, index, global, asset, or issuer.",
+            "label": "Selector type",
+            "description": (
+                "What the curve is chosen for: a currency, index, asset or issuer, or global for "
+                "everything."
+            ),
         },
     )
     selector_key: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
         info={
-            "label": "Selector Key",
-            "description": "Selector value within selector_type, such as USD or an IndexTable.uid.",
+            "label": "Selector key",
+            "description": "The one it is chosen for, such as USD.",
         },
     )
     quote_side: Mapped[str | None] = mapped_column(
         String(32),
         nullable=True,
         info={
-            "label": "Quote Side",
-            "description": "Optional quote side such as bid, mid, offer, official, or model.",
+            "label": "Quote side",
+            "description": (
+                "Side of the quotes, such as bid, mid or offer; null when it applies to all."
+            ),
         },
     )
     curve_uid: Mapped[uuid.UUID] = mapped_column(
@@ -296,7 +319,7 @@ class PricingMarketDataSetCurveBindingTable(MarketsMetaTableMixin, MarketsBase):
         nullable=False,
         info={
             "label": "Curve UID",
-            "description": "CurveTable UID selected by this market-data-set binding.",
+            "description": "Curve that is used.",
         },
     )
     source: Mapped[str | None] = mapped_column(
@@ -304,7 +327,7 @@ class PricingMarketDataSetCurveBindingTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Source",
-            "description": "Source system, workflow, or provider that produced the binding row.",
+            "description": "System or provider that the choice came from; null when not stated.",
         },
     )
     priority: Mapped[int] = mapped_column(
@@ -313,7 +336,7 @@ class PricingMarketDataSetCurveBindingTable(MarketsMetaTableMixin, MarketsBase):
         default=0,
         info={
             "label": "Priority",
-            "description": "Reserved integer priority for future explicit selection policies.",
+            "description": "Number reserved for choosing between several curves; not used yet.",
         },
     )
     status: Mapped[str] = mapped_column(
@@ -322,7 +345,7 @@ class PricingMarketDataSetCurveBindingTable(MarketsMetaTableMixin, MarketsBase):
         default="ACTIVE",
         info={
             "label": "Status",
-            "description": "Operational status for selecting this curve binding.",
+            "description": "Whether the choice may be used for pricing.",
         },
     )
     metadata_json: Mapped[dict | None] = mapped_column(
@@ -331,7 +354,7 @@ class PricingMarketDataSetCurveBindingTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Metadata",
-            "description": "Structured metadata JSON for provider, pricing, or workflow attributes.",
+            "description": "Further attributes of the choice, as JSON; null when there are none.",
         },
     )
 

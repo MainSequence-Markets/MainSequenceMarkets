@@ -22,7 +22,7 @@ Use these adjacent skills when the task crosses their boundary:
   `.agents/skills/ms_markets/portfolios/portfolio_workflow/SKILL.md`
 - Asset-indexed updaters, price bars included:
   `.agents/skills/ms_markets/assets/asset_indexed_updaters/SKILL.md`
-- Roles on `mainsequence.markets` and migration wiring:
+- Roles on `mainsequence_markets` and migration wiring:
   `.agents/skills/ms_markets/platform/metatable_migrations/SKILL.md`
 - Bootstrap and runtime attachment:
   `.agents/skills/ms_markets/platform/bootstrap_registration/SKILL.md`
@@ -97,11 +97,11 @@ attaches the three models:
 ```python
 import msm
 
-msm.start_engine(models=["Calendar", "CalendarSessionRule", "CalendarException"])
+msm.start_engine(models=["calendar", "calendar_session_rule", "calendar_exception"])
 ```
 
 Every other application uses the remote backend and attaches nothing. It holds
-no role on `mainsequence.markets`:
+no role on `mainsequence_markets`:
 
 ```python
 from msm.api.remote import use_remote_backend
@@ -263,7 +263,7 @@ it; an application asks them:
 - Read the dry run first. A changed session moves the rebalance times of the
   portfolios on that calendar.
 - It runs on the Markets API project's branch, which holds `editor` on
-  `mainsequence.markets`.
+  `mainsequence_markets`.
 
 ## Markets API Routes
 
@@ -297,7 +297,7 @@ A client that does not use the Python row classes calls the routes:
 | `create_from_pandas_calendar(..., valid_from=..., valid_to=...)` | `create_from_pandas_calendar(library_name, stored_name)` |
 | calling it on a schedule to move `valid_to` forward | nothing; delete the call |
 | `materialize=False` to write only the header | `Calendar.create(...)` plus `CalendarSessionRule` rows |
-| `models=["Calendar", "CalendarDate", "CalendarSession"]` | `models=["Calendar", "CalendarSessionRule", "CalendarException"]` |
+| `models=["Calendar", "CalendarDate", "CalendarSession"]` | `models=["calendar", "calendar_session_rule", "calendar_exception"]` |
 | looking a calendar up by `source_identifier` | `Calendar.get_by_unique_identifier(...)` |
 | `build_always_open_calendar_materialization(...)` | `Calendar.create_from_pandas_calendar("24/7", "CRYPTO_24_7")` |
 | writing a holiday as a `CalendarDate` row | a `CalendarException` with `exception_type="CLOSED"` |
@@ -313,11 +313,14 @@ asset is linked to its trading calendar when it is registered, or in bulk
 ```python
 from msm.api.assets import Asset, AssetCalendar
 
-Asset.upsert_many(
+registered = Asset.upsert_many(
     [{"unique_identifier": "asset_us_equity_acme", "asset_type": "equity", "calendar_identifier": "NYSE"}]
 )
 result = AssetCalendar.link_many(["asset_us_equity_beta"], calendar_identifier="NYSE")
 ```
+
+An asset that names an unknown calendar is not written. `Asset.upsert_many` answers
+it in `registered.failed`, with the reason, and writes the others.
 
 `link_many` names assets by `unique_identifier`, writes one transaction, and
 returns `linked`, `moved`, `unchanged`, `kept` and `unknown`.

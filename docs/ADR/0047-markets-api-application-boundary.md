@@ -53,7 +53,7 @@ objects separate from table declarations), [ADR 0030](0030-explicit-portfolio-pr
 (explicit upstream references for portfolio inputs), [ADR 0037](0037-index-formula-and-custom-calculation-framework.md)
 and [ADR 0038](0038-index-user-api-and-fastapi-exploration.md) (Index datasets
 catalogued by table uid) and [ADR 0041](0041-installable-provider-http-toolkit.md)
-(installable HTTP contracts). It changes nothing in those decisions. It amends
+(installable HTTP contracts, superseded since). It changes nothing in those decisions. It amends
 [ADR 0043](0043-sdk-9-metatables-client-hard-cut.md) in one respect: the row
 API gains a remote backend, so a consumer no longer needs the MetaTables client
 to use `msm.api`.

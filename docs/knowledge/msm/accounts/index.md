@@ -18,6 +18,8 @@ reference records.
 - [Sizing Targets And Allocating](sizing_and_allocation.md) is the step-by-step
   guide for a library or application that uses ms-markets: what your code sizes
   with its own prices and rules, and what ms-markets records and assigns.
+- [Account Sync](account_sync.md) is the contract a venue connector answers when an
+  application asks it to capture an account's holdings.
 
 ## What Is Stored Where
 
@@ -53,7 +55,7 @@ from msm.api.accounts import (
     AccountTargetAllocation,
     PositionSet,
 )
-from msm.api.assets import Asset
+from msm.api.assets import Asset, AssetType
 from msm.api.calendars import Calendar
 from msm.api.portfolios import Portfolio
 from msm.services import build_target_positions_frame
@@ -76,6 +78,7 @@ account = Account.upsert(
     account_group_uid=account_group.uid,
 )
 
+AssetType.upsert(asset_type="crypto", display_name="Crypto")
 btc_asset = Asset.upsert(unique_identifier="BTC-USD", asset_type="crypto")
 calendar = Calendar.create_from_pandas_calendar(
     "24/7",
@@ -323,7 +326,7 @@ storage class with a fixed index and column contract.
 
 +-------------------------------+       uses registered     +-----------------------------+
 | AccountHoldings               |-------------------------->| AccountHoldingsStorage      |
-| TimeIndexTableUpdater class                |                           | AccountHoldingsTS           |
+| TimeIndexTableUpdater class                |                           | account_holdings            |
 |-------------------------------|                           |-----------------------------|
 | identifier, index contract,   |                           | time_index_name=time_index  |
 | and dtype contract derive     |                           | index_names:                |
@@ -371,6 +374,33 @@ without duplicating relationship metadata on the TimeIndexTableUpdater configura
 The holdings TimeIndexTableUpdater configuration does not carry `time_index_name`,
 `index_names`, nullable columns, or dtype declarations. Those are storage
 MetaTable fields on `AccountHoldingsStorage`.
+
+### When a holdings set is a snapshot
+
+An `AccountHoldingsSet` names one account at one time. Whether it is a snapshot depends on
+its rows and on `is_flat`:
+
+| Rows | `is_flat` | Meaning |
+|---|---|---|
+| yes | either | The account holds those positions. |
+| none | true | The account closed every position: a flat snapshot. |
+| none | false | The rows were never written. It is not a snapshot. |
+
+`AccountHoldingsSnapshots.get` and `get_many`, the holdings by fund and the virtual-fund
+allocation all apply this rule, so they agree on which snapshot is the latest. A flat
+snapshot is answered with its set UID, its time and an empty `holdings` list, and counts in
+`limit`.
+
+Only an empty `positions` list records a close, in `AccountHoldingsSnapshots.publish` or in
+an account registration. The row operations of `AccountHoldingsSet` read `is_flat` and do
+not accept it. An overwrite sets `is_flat` to match what it writes: true for an empty list,
+false for positions. An account that still holds cash is not flat: its cash is a position.
+
+The holdings updater writes rows to a set that already exists and never records a close.
+Rows it writes to a flat set are that set's positions, whatever `is_flat` says.
+
+A set stored without rows before `is_flat` existed counts as unfinished. If it was a close,
+publish it again at the same time with an empty list and `overwrite=True`.
 
 ## Account Virtual-Fund Allocation
 
@@ -428,8 +458,12 @@ and the apply flow.
 
 5. Read holdings
 
+   AccountHoldingsSnapshots.get(...) / get_many(...)
+     -> one or several snapshots, flat ones included
+
    AccountHoldings.get_holdings_history(...)
-     -> queries by account_uid plus date filters
+     -> the stored rows, by account_uid plus date filters
+     -> a flat snapshot has no rows, so it is not in them
 ```
 
 The registry and the historical observations stay separate:
@@ -450,7 +484,7 @@ uses:
 ```python
 import msm
 
-msm.start_engine(models=["Asset", "AccountAllocationModel", "AccountGroup", "Account"])
+msm.start_engine(models=["asset", "account_allocation_model", "account_group", "account"])
 ```
 
 Target portfolios and target position storage attach through core
@@ -462,13 +496,13 @@ import msm
 
 msm.start_engine(
     models=[
-        "AccountAllocationModel",
-        "AccountGroup",
-        "Account",
-        "AccountTargetAllocation",
-        "PositionSet",
-        "Portfolio",
-        "TargetPositionsStorage",
+        "account_allocation_model",
+        "account_group",
+        "account",
+        "account_target_allocation",
+        "position_set",
+        "portfolio",
+        "target_positions",
     ]
 )
 ```

@@ -308,6 +308,7 @@ class AccountHoldingsSet(MarketsMetaTableRow):
     account_uid: uuid.UUID
     time_index: dt.datetime
     source_storage_table_uid: uuid.UUID | None = None
+    is_flat: bool = False
 
     @classmethod
     def create(
@@ -622,11 +623,11 @@ class AccountHoldingsSnapshots(RemoteRowOperations, BaseModel):
 
     __resource__: ClassVar[str] = "account-holdings"
     __required_tables__: ClassVar[list[str]] = [
-        "Account",
-        "Asset",
-        "AccountHoldingsSet",
-        "AccountHoldingsStorage",
-        "AssetSnapshotsStorage",
+        "account",
+        "asset",
+        "account_holdings_set",
+        "account_holdings",
+        "asset_snapshots",
     ]
 
     @classmethod
@@ -643,7 +644,9 @@ class AccountHoldingsSnapshots(RemoteRowOperations, BaseModel):
 
         Each position has ``asset_identifier`` (or ``asset_uid``), ``quantity``
         and optionally ``direction``, ``position_type``, ``target_trade_time``
-        and ``extra_details``. Without ``overwrite`` an existing snapshot at
+        and ``extra_details``. An empty ``positions`` list records that the account
+        closed every position: a flat snapshot, which the reads answer with an empty
+        ``holdings`` list. Without ``overwrite`` an existing holdings set at
         ``holdings_date`` raises ``ValueError``.
         """
 
@@ -667,7 +670,12 @@ class AccountHoldingsSnapshots(RemoteRowOperations, BaseModel):
         order: str = "desc",
         include_asset_detail: bool = False,
     ) -> dict[str, Any] | None:
-        """One holdings snapshot: at ``holdings_date``, or the latest (``order="desc"``) or earliest."""
+        """One holdings snapshot: at ``holdings_date``, or the latest (``order="desc"``) or earliest.
+
+        A flat snapshot has its ``holdings_set_uid``, its ``holdings_date`` and no holdings.
+        Without a snapshot both are ``None``. A holdings set whose rows were never written
+        is not a snapshot.
+        """
 
         from msm.services import get_account_holdings_snapshot_response
 
@@ -690,7 +698,10 @@ class AccountHoldingsSnapshots(RemoteRowOperations, BaseModel):
         limit: int = 10,
         include_asset_detail: bool = False,
     ) -> list[dict[str, Any]] | None:
-        """Several snapshots in one call: at ``holdings_dates``, or the latest or earliest ``limit``."""
+        """Several snapshots in one call: at ``holdings_dates``, or the latest or earliest ``limit``.
+
+        Flat snapshots are among them and count in ``limit``.
+        """
 
         from msm.services import get_account_holdings_snapshots_response
 
@@ -1229,7 +1240,8 @@ class AccountRegistrationRequest(BaseModel):
     currency asset created the same way. A position may name one of them or an asset that
     already exists. The call is idempotent on ``(account.unique_identifier,
     holdings_date)``: stored holdings equal to ``positions`` are not written again, and
-    different ones are replaced only with ``overwrite``.
+    different ones are replaced only with ``overwrite``. An empty ``positions`` list records
+    that the account closed every position; an account that holds cash sends it as a position.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -1243,8 +1255,11 @@ class AccountRegistrationRequest(BaseModel):
     holdings_date: dt.datetime
     overwrite: bool = False
     positions: list[AccountRegistrationPosition] = Field(
-        min_length=1,
         max_length=ACCOUNT_REGISTRATION_MAX_POSITIONS,
+        description=(
+            "Everything the account holds at holdings_date. An empty list records that it "
+            "closed every position."
+        ),
     )
 
 

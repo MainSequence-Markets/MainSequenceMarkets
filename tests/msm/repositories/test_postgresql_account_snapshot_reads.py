@@ -13,6 +13,7 @@ import json
 import pytest
 
 from metatables.api.backend.backends.restricted_sql import parameters_for
+from msm.base import MARKETS_NAMESPACE
 from msm.time_index.assets.storage import AssetSnapshotsStorage
 from tests.support.account_snapshots import account_read_operations, seed_account_snapshots
 
@@ -27,9 +28,11 @@ def test_the_asset_snapshots_are_not_scanned_once_per_asset(
     engine, context, _operations = postgresql_markets
     with engine.begin() as connection:
         for (table,) in connection.exec_driver_sql(
-            "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"
+            f"SELECT tablename FROM pg_tables WHERE schemaname = '{MARKETS_NAMESPACE}'"
         ).all():
-            connection.exec_driver_sql(f'ALTER TABLE "{table}" SET (autovacuum_enabled = false)')
+            connection.exec_driver_sql(
+                f'ALTER TABLE {MARKETS_NAMESPACE}."{table}" SET (autovacuum_enabled = false)'
+            )
     account = seed_account_snapshots(engine, held=held, other_snapshots=20_000)
     if analyzed:
         with engine.begin() as connection:

@@ -144,9 +144,10 @@ written. Each statement is included only when it has something to write:
    differs from the second read: `INSERT ... ON CONFLICT (unique_identifier) DO UPDATE` with
    the request's fields. The account's other columns are not touched.
 5. **Holdings.** The holdings set, the removal of its rows when `overwrite` is true, and the
-   new rows. These are the statements `replace_account_holdings_snapshot` sends on SQLite,
-   with the account uid looked up as in decision 5. They are left out when the stored
-   holdings at `holdings_date` equal the request (decision 8).
+   new rows. The set is flat, and has no rows, when the request has no positions (decision 8).
+   These are the statements `replace_account_holdings_snapshot` sends, with the account uid
+   looked up as in decision 5. They are left out when the stored holdings at `holdings_date`
+   equal the request (decision 8).
 6. **Answer.** A final select returns the account row, the uid of every asset the request
    names and the holdings set uid. It also counts the rows this transaction created, found by
    the uids the route chose. A statement list returns only its last statement's rows.
@@ -224,6 +225,12 @@ The call is idempotent on `(account.unique_identifier, holdings_date)`. The seco
 returns the holdings stored at `holdings_date`. They equal the request when both name the same
 assets and, for each asset, the same `quantity` (as stored, a float), `direction`,
 `target_trade_time` and `extra_details`.
+
+An empty `positions` list records that the account closed every position (#185). The holdings
+set is then written with `is_flat` true and no rows. An empty list equals a stored set only
+when that set has no rows and `is_flat` is true. A set with no rows and `is_flat` false is a
+write that never finished: it is different from every request. Writing positions over a flat
+set makes `is_flat` false again. `positions` stays required.
 
 | Stored holdings at `holdings_date` | `overwrite: false` | `overwrite: true` |
 |---|---|---|
@@ -391,7 +398,7 @@ what is missing, and the caller makes any ownership check in its own sidecar.
 - **Second read.** It returns at most one row more than the request has positions. More
   stored rows than positions already means the holdings differ.
 - **Answer.** The final select returns one row per named asset, with the uid of its asset
-  type's row. Created asset types and assets are the rows carrying a uid the route
+  type's row, or the account's row alone when the request names no asset. Created asset types and assets are the rows carrying a uid the route
   chose.
 - **Tests.**
   - `tests/msm/repositories/test_sqlite_account_registration.py` runs the registration

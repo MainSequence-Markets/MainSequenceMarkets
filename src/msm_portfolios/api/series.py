@@ -256,7 +256,12 @@ class PortfolioWeightsSeries(_SeriesOperations, RemoteRowOperations, BaseModel):
         inclusive: bool = True,
         assets: Sequence[str] | None = None,
     ) -> SeriesRows:
-        """The last rows at or before ``at``: per key (its last weights) or per asset."""
+        """The last rows at or before ``at``: per key, or per asset with ``by="asset"``.
+
+        A portfolio's rows at its last time are only the assets that changed then. What it
+        holds is each asset's last row (``by="asset"``) except those at ``0``, which
+        ``msm_portfolios.recipes.weights_as_of`` answers.
+        """
 
         return cls._last(
             keys=list(keys),

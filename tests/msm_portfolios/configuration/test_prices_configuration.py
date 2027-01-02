@@ -43,7 +43,6 @@ def bound_tables(monkeypatch) -> Iterator[None]:
                 AssetSnapshotsStorage,
                 SOURCE_TABLE_UID,
                 cadence="1d",
-                physical_table_name=AssetSnapshotsStorage.__table__.name,
             )
         )
         stack.enter_context(_bound(PinnedInterpolatedPrices, PRICES_TABLE_UID, cadence="1d"))
@@ -70,7 +69,9 @@ def _api_price_source() -> TimeIndexTableRef:
         output_table=TimeIndexMetaTable.model_construct(
             uid=SOURCE_TIME_INDEX_META_TABLE_UID,
             data_source_uid="source-data-source",
-            physical_table_name="my_provider__bars__t_1d",
+            namespace="my_provider",
+            physical_schema="my_provider",
+            physical_table_name="bars__t_1d",
             time_indexed_profile=_Profile(),
         )
     )

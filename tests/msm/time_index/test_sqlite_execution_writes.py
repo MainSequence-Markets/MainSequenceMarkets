@@ -16,7 +16,6 @@ from metatables import MetaTable
 
 from msm.api import Order, OrderManager
 from msm.time_index.execution import OrderExecution, write_execution
-from msm.time_index.execution.upgrade import order_uid_for_identifier, orders_from_legacy_states
 from msm.time_index.execution.writes import MAX_TRANSACTION_STATEMENTS
 from tests.support.sqlite_markets import _account, _asset, _count, _rows, serve_row_operations
 
@@ -28,7 +27,7 @@ def markets(sqlite_markets, monkeypatch):
     serve_row_operations(monkeypatch, sqlite_markets)
     engine = sqlite_markets.engine
     account = _account(engine)
-    (row,) = _rows(engine, "SELECT unique_identifier FROM ms_markets__account WHERE uid = :uid", uid=account.hex)
+    (row,) = _rows(engine, "SELECT unique_identifier FROM mainsequence_markets__account WHERE uid = :uid", uid=account.hex)
     _asset(engine, "AAPL")
     _asset(engine, "MSFT")
     sqlite_markets.account = account
@@ -79,7 +78,7 @@ def test_a_batch_and_its_orders_are_one_transaction(markets) -> None:
     assert batch.order_manager.unique_identifier == "batch-1"
     assert [order.uid for order in batch.orders] == [order["uid"] for order in orders]
     assert {order.order_manager_identifier for order in batch.orders} == {"batch-1"}
-    assert _count(markets.engine, "ms_markets__order") == 2
+    assert _count(markets.engine, "order") == 2
 
 
 def test_a_batch_sent_again_writes_no_order_twice(markets) -> None:
@@ -89,7 +88,7 @@ def test_a_batch_sent_again_writes_no_order_twice(markets) -> None:
     again = _batch(markets, [{**orders[0], "quantity": 99.0}])
 
     assert again.failed == []
-    (stored,) = _rows(markets.engine, "SELECT quantity FROM ms_markets__order")
+    (stored,) = _rows(markets.engine, "SELECT quantity FROM mainsequence_markets__order")
     assert stored["quantity"] == 10.0  # an order never changes once written
 
 
@@ -105,8 +104,8 @@ def test_a_refused_order_does_not_stop_the_others(markets) -> None:
         (unknown_asset["uid"], None),
     ]
     assert "FOREIGN KEY" in batch.failed[1].detail
-    assert _count(markets.engine, "ms_markets__order") == 1
-    assert _count(markets.engine, "ms_markets__ordermanager") == 1
+    assert _count(markets.engine, "order") == 1
+    assert _count(markets.engine, "order_manager") == 1
 
 
 def test_an_order_of_another_batch_is_refused(markets) -> None:
@@ -172,9 +171,9 @@ def test_orders_with_their_states_events_and_trades_are_one_transaction(markets)
     assert [row["order_uid"] for row in written.order_states] == [first.uid, second.uid]
     assert written.trades[0] | {"account_identifier": markets.account_identifier} == written.trades[0]
     assert (written.trades[0]["order_uid"], written.trades[0]["asset_identifier"]) == (first.uid, "AAPL")
-    assert _count(markets.engine, "ms_markets__ordersts") == 2
-    assert _count(markets.engine, "ms_markets__ordereventsts") == 1
-    assert _count(markets.engine, "ms_markets__tradests") == 2
+    assert _count(markets.engine, "order_state") == 2
+    assert _count(markets.engine, "order_events") == 1
+    assert _count(markets.engine, "trades") == 2
 
 
 def test_writing_a_state_again_updates_it(markets) -> None:
@@ -183,7 +182,7 @@ def test_writing_a_state_again_updates_it(markets) -> None:
 
     write_execution([{"order": order, "states": [{"order_time": WHEN, "status": "filled"}]}])
 
-    assert _rows(markets.engine, "SELECT status FROM ms_markets__ordersts") == [{"status": "filled"}]
+    assert _rows(markets.engine, "SELECT status FROM mainsequence_markets__order_state") == [{"status": "filled"}]
 
 
 def test_a_trade_that_contradicts_its_order_is_refused_and_the_rest_written(markets) -> None:
@@ -238,8 +237,8 @@ def test_an_order_the_database_refuses_stays_out_alone(markets) -> None:
         ("order_states", {"order_time": WHEN.isoformat(), "order_uid": str(missing["uid"])}),
         ("trades", {"trade_time": WHEN.isoformat(), "trade_identifier": "fill-x"}),
     ]
-    assert _count(markets.engine, "ms_markets__ordersts") == 1
-    assert _count(markets.engine, "ms_markets__tradests") == 0
+    assert _count(markets.engine, "order_state") == 1
+    assert _count(markets.engine, "trades") == 0
 
 
 def test_a_trade_without_an_order_is_written(markets) -> None:
@@ -273,28 +272,4 @@ def test_a_call_too_large_for_one_transaction_writes_nothing(markets, monkeypatc
         write_execution([{"order": order, "states": states}])
 
     assert markets.transactions == []
-    assert _count(markets.engine, "ms_markets__ordersts") == 0
-
-
-# Upgrading an application's orders ------------------------------------------------------
-
-
-def test_an_applications_legacy_orders_become_order_rows(markets) -> None:
-    """Before an application re-keys its own instances, its orders get Order rows under the
-    uids revision 0037 gives identifiers (ADR 0064)."""
-
-    legacy = [
-        {"order_time": WHEN + dt.timedelta(minutes=1), "order_identifier": "broker-1",
-         "account_identifier": markets.account_identifier, "asset_identifier": "AAPL",
-         "order_manager_identifier": "", "limit_price": 101.0, "client_order_id": ""},
-        {"order_time": WHEN, "order_identifier": "broker-1",
-         "account_identifier": markets.account_identifier, "asset_identifier": "AAPL",
-         "order_manager_identifier": "", "limit_price": 100.0, "client_order_id": "c-1"},
-    ]
-
-    (row,) = Order.upsert_many(orders_from_legacy_states(legacy))
-
-    assert row.uid == order_uid_for_identifier("broker-1")
-    assert (row.limit_price, row.client_order_id, row.order_manager_identifier) == (100.0, "c-1", None)
-    with pytest.raises(ValueError, match="broker-1"):
-        orders_from_legacy_states([*legacy, {**legacy[0], "asset_identifier": "MSFT"}])
+    assert _count(markets.engine, "order_state") == 0

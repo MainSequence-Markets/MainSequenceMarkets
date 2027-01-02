@@ -66,8 +66,8 @@ process.
 ```python
 import msm
 
-runtime = msm.start_engine(models=["Asset"])   # attach a subset
-asset_table = runtime.table("Asset")            # low-level handle (internals only)
+runtime = msm.start_engine(models=["asset"])   # attach a subset
+asset_table = runtime.table("asset")            # low-level handle (internals only)
 ```
 
 Pass `models=[...]` to attach a subset; it expands foreign-key dependencies and
@@ -95,8 +95,8 @@ registration helpers from application code.
 
 ## Namespaces and sandboxes
 
-Markets' own tables are in the `mainsequence.markets` namespace, under fixed physical
-names. Neither the environment nor an argument of `start_engine(...)` changes that. A
+A namespace is the database schema a table is in. Markets' own tables are in the
+`mainsequence_markets` namespace, under fixed names: `mainsequence_markets.asset`. Neither the environment nor an argument of `start_engine(...)` changes that. A
 project's own tables are in the namespace that project declares, and the
 `__metatable_namespace__` its table classes state is final.
 

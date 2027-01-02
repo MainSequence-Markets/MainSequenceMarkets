@@ -29,10 +29,11 @@ from tests.support.postgresql_portfolios import (
     _portfolio,
     dataset_reads,
     explain,
+    lengthen_ledgers,
     series_indexes,
 )
 
-PROVIDER_TABLE = "provider_ns__portfoliosts__copy"
+PROVIDER_TABLE = "provider_ns__portfolio_values__copy"
 PROVIDER_CONSTRAINT = "fk_provider_ns_portfoliosts_copy_portfolio"
 
 
@@ -46,7 +47,7 @@ def markets(postgresql_markets, monkeypatch):
     monkeypatch.setattr(TimeIndexMetaTable, "delete_after_date", refuse_delete_after_date)
     monkeypatch.setattr(PortfolioTable, "get_meta_table", classmethod(lambda cls: None))
     engine, context, operations = postgresql_markets
-    _insert(engine, "ms_markets__asset", unique_identifier="AAA")
+    _insert(engine, "asset", unique_identifier="AAA")
     return engine, context, operations
 
 
@@ -56,8 +57,8 @@ def test_the_portfolio_and_its_seven_datasets_go_in_one_transaction(markets, mon
     _datasets(engine, identifier)
     other, other_identifier = _portfolio(engine)
     _datasets(engine, other_identifier)
-    group = _insert(engine, "ms_markets__portfoliogroup")
-    _insert(engine, "ms_markets__portfoliogroupmembership", portfolio_group_uid=group["uid"], portfolio_uid=portfolio)
+    group = _insert(engine, "portfolio_group")
+    _insert(engine, "portfolio_group_membership", portfolio_group_uid=group["uid"], portfolio_uid=portfolio)
     operations.clear()
 
     deleted = delete_portfolio_record(context, uid=portfolio)
@@ -66,7 +67,7 @@ def test_the_portfolio_and_its_seven_datasets_go_in_one_transaction(markets, mon
     assert operations == ["read", "transaction"]
     assert not _exists(engine, portfolio)
     assert set(_dataset_rows(engine, identifier).values()) == {0}
-    assert _count(engine, "SELECT count(*) FROM ms_markets__portfoliogroupmembership") == 0
+    assert _count(engine, "SELECT count(*) FROM mainsequence_markets.portfolio_group_membership") == 0
     assert _exists(engine, other)
     assert _dataset_rows(engine, other_identifier) == {key: 1 for key in DATASETS}
 
@@ -101,7 +102,7 @@ def test_a_restrict_key_of_another_application_refuses_everything_and_is_named(m
         connection.exec_driver_sql(
             f"CREATE TABLE {PROVIDER_TABLE} (time_index timestamptz NOT NULL, "
             f"portfolio_identifier varchar(255) NOT NULL CONSTRAINT {PROVIDER_CONSTRAINT} "
-            "REFERENCES ms_markets__portfolio (unique_identifier) ON DELETE RESTRICT)"
+            "REFERENCES mainsequence_markets.portfolio (unique_identifier) ON DELETE RESTRICT)"
         )
         connection.exec_driver_sql(
             f"INSERT INTO {PROVIDER_TABLE} VALUES (%(time)s, %(identifier)s)",
@@ -126,6 +127,7 @@ def test_each_count_reads_the_portfolios_rows_through_the_series_index(markets) 
         portfolio, identifier = _portfolio(engine)
         _datasets(engine, identifier)
         portfolios.append(portfolio)
+    lengthen_ledgers(engine)
 
     plan = explain(engine, repository.build_count_portfolio_delete_rows_operation(context, uids=portfolios))
 

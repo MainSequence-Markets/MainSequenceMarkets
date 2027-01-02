@@ -32,7 +32,7 @@ def _dataset(*, cadence: str = "1d") -> IndexDatasetDescriptor:
     return IndexDatasetDescriptor(
         meta_table_uid=str(uuid.uuid4()),
         identifier=f"IndexValuesTS.{cadence}",
-        namespace="mainsequence.markets",
+        namespace="mainsequence_markets",
         cadence=cadence,
         physical_table_name=f"index_values_{cadence}",
         time_index_name="time_index",
@@ -117,7 +117,7 @@ def test_catalog_availability_filter_uses_exists_without_value_table_scan(monkey
     )
 
     sql = "\n".join(str(statement) for statement in statements)
-    assert "ms_markets__indexdatasetavailability" in sql
+    assert "index_dataset_availability" in sql
     assert "EXISTS" in sql
     assert "population_state" in sql
     assert "DISTINCT" not in sql

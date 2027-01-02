@@ -13,7 +13,7 @@ and never sends Markets a table uid.
 ``signal_history``          first and last observation of many signals; their latest
                             observations as time by asset matrices
 ``portfolio_history``       a portfolio's values newest first, with the total count
-``weights_as_of``           each portfolio's latest weights at or before a time
+``weights_as_of``           the assets each portfolio holds at a time and their weights
 ``portfolio_preflight``     why a portfolio cannot run yet
 ``run_portfolios``          run many portfolios' chains, computed signals and the
                             producer's own updaters included, in one joined MetaTables
@@ -210,10 +210,13 @@ def portfolio_history(
 def weights_as_of(
     portfolio_identifiers: Sequence[str], at: dt.datetime | None = None
 ) -> pd.DataFrame:
-    """Each portfolio's latest executed weights at or before ``at`` (now when ``None``).
+    """The assets each portfolio holds at ``at`` (now when ``None``) and their weights.
 
-    Indexed by ``(time_index, portfolio_identifier, asset_identifier)``; a portfolio
-    without weights by then has no rows.
+    Each asset's last row at or before ``at``, indexed by ``(time_index,
+    portfolio_identifier, asset_identifier)``. ``time_index`` is the asset's own last
+    change, and ``weight`` its share of the net asset value after it, not one revalued at
+    later prices. An asset sold by then has no row, and neither has a portfolio that holds
+    nothing.
     """
 
     from msm_portfolios.api import PortfolioWeightsSeries
@@ -221,7 +224,8 @@ def weights_as_of(
     identifiers = list(dict.fromkeys(str(value) for value in portfolio_identifiers))
     if not identifiers:
         return pd.DataFrame()
-    return PortfolioWeightsSeries.last(identifiers, at=at, by="key").frame()
+    frame = PortfolioWeightsSeries.last(identifiers, at=at, by="asset").frame()
+    return frame[frame["weight"] != 0]
 
 
 @dataclass(frozen=True)
@@ -349,12 +353,12 @@ def run_portfolios(
     """Run many portfolios' chains in one MetaTables run and publish their weights and values.
 
     The heads of the run are the portfolios' ledgers (``PortfolioEngine``, into
-    ``event_ledger_output_table``, the producer's private ``PortfolioEventLedgerTS``
+    ``event_ledger_output_table``, the producer's private ``portfolio_event_ledger``
     instance). MetaTables joins their graphs by update uid (``run_updaters``, MetaTables
     ADR 0031), so a dependency several portfolios share, such as their valuation source,
     their calendar events, a computed signal or a strategy's declared input, runs once,
     before every node that reads it. Each ledger's graph holds its rebalance state (into
-    ``rebalance_output_table``, the private ``PortfolioRebalanceStateTS`` instance) and,
+    ``rebalance_output_table``, the private ``portfolio_rebalance_state`` instance) and,
     for a computed signal, the signal's node, which writes the producer's own signal
     table and publishes its new rows to Markets before the rebalance reads it. After the
     run each portfolio publishes the weights and values its ledger projects (ADR 0065),

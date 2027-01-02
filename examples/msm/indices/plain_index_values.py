@@ -1,7 +1,7 @@
 """Publish one Index identity through separate frequency-owned datasets.
 
 The two tables are the provider's own: class statements on its declarative base, in its
-namespace and storage app, migrated by its own provider
+namespace, which is their schema, migrated by its own provider
 (`index_values_frequency_migration.py`), which lists the classes.
 
 This is an identity and storage example. It deliberately does not model the
@@ -20,8 +20,7 @@ from msm.time_index.indices import IndexValuesInstance, IndexValuesUpdater
 from msm.api.indices import Index
 
 INDEX_IDENTIFIER = "USD_SWAP_10Y"
-PROVIDER_NAMESPACE = "index-values-example"
-PROVIDER_STORAGE_APP = "index_values_example"
+PROVIDER_NAMESPACE = "index_values_example"
 
 
 class ProviderBase(DeclarativeBase):
@@ -31,19 +30,28 @@ class ProviderBase(DeclarativeBase):
 
 
 class OneMinuteIndexValues(IndexValuesInstance, ProviderBase):
-    """`index_values_example__index_values__t_1m`."""
+    """`index_values_example.index_values__t_1m`."""
 
     __cadence__ = "1m"
     __metatable_namespace__ = PROVIDER_NAMESPACE
-    __markets_storage_app__ = PROVIDER_STORAGE_APP
+    __metatable_concept_name__ = "Index Values Example Minute Value"
+    __metatable_description__ = (
+        "One row per index and minute. The swap yields the Index values example publishes "
+        "every minute."
+    )
+    __metatable_labels__ = ["example", "indices"]
 
 
 class DailyIndexValues(IndexValuesInstance, ProviderBase):
-    """`index_values_example__index_values__t_1d`."""
+    """`index_values_example.index_values__t_1d`."""
 
     __cadence__ = "1d"
     __metatable_namespace__ = PROVIDER_NAMESPACE
-    __markets_storage_app__ = PROVIDER_STORAGE_APP
+    __metatable_concept_name__ = "Index Values Example Daily Value"
+    __metatable_description__ = (
+        "One row per index and day. The daily swap yields the Index values example publishes."
+    )
+    __metatable_labels__ = ["example", "indices"]
 
 
 FREQUENCY_STORAGE_MODELS = (OneMinuteIndexValues, DailyIndexValues)
@@ -154,6 +162,6 @@ if __name__ == "__main__":
     output = run()
     for frequency, dataset in output["frequency_datasets"].items():
         output_table = dataset["output_table"]
-        print(f"{frequency}: {output_table.__table__.name}")
+        print(f"{frequency}: {output_table.__table__.fullname}")
         print(dataset["values"])
     print(output["calculation_identity"])

@@ -33,22 +33,22 @@ class Base(DeclarativeBase):
 
 
 class MyProjectMarketsMetaTableMixin(MarketsMetaTableMixin):
-    """Project-local default namespace and physical table-name prefix."""
+    """The project's namespace: the schema its tables are in."""
 
     __abstract__ = True
-    __metatable_namespace__ = "com.my_project.markets"
-    __markets_storage_app__ = "my_project_markets"
+    __metatable_namespace__ = "my_project"
 
 
 class MyAssetDetailsTable(MyProjectMarketsMetaTableMixin, Base):
     """Project-local one-to-one asset detail table."""
 
-    __markets_base_identifier__ = "MyAssetDetails"
-    __metatable_extra_hash_components__ = {"storage_name": "my_asset_details"}
+    __tablename__ = "asset_details"
+    __metatable_concept_name__ = "Project Asset Detail"
     __metatable_description__ = (
-        "Project-local asset details keyed one-to-one by AssetTable.uid for custom "
-        "classification and analytics examples."
+        "One row per asset the project classifies. The project's own asset class of a Markets "
+        "asset, used in its analytics."
     )
+    __metatable_labels__ = ["assets", "classification"]
 
     asset_uid: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),

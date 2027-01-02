@@ -9,7 +9,6 @@ from sqlalchemy.types import JSON, Uuid
 from msm.base import (
     MarketsBase,
     MarketsMetaTableMixin,
-    markets_table_args,
     new_markets_uid,
 )
 
@@ -17,14 +16,14 @@ from msm.base import (
 class IssuerTable(MarketsMetaTableMixin, MarketsBase):
     """Reference row for organizations or entities that issue securities."""
 
-    __metatable_identifier__ = "Issuer"
+    __tablename__ = "issuer"
     __metatable_description__ = (
-        "Issuer registry keyed by unique_identifier. Stores organizations or "
-        "entities that issue securities and links them to asset detail tables such "
-        "as BondAssetDetails."
+        "One row per organization that issues securities, such as a government, a bank or a "
+        "company."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
+    __metatable_concept_name__ = "Securities Issuer"
+    __metatable_labels__ = ["fixed-income", "reference-data"]
+    __table_args__ = (
         Index(
             None,
             "unique_identifier",
@@ -42,31 +41,33 @@ class IssuerTable(MarketsMetaTableMixin, MarketsBase):
         default=new_markets_uid,
         info={
             "label": "UID",
-            "description": "Canonical UUID primary key for this MetaTable row.",
+            "description": "Permanent ID of the issuer.",
         },
     )
     unique_identifier: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
         info={
-            "label": "Unique Identifier",
-            "description": "Stable business identifier used for idempotent upserts, lookup, and joins.",
+            "label": "Unique identifier",
+            "description": (
+                "Business key of the issuer, unique and permanent, used to find and join it."
+            ),
         },
     )
     display_name: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
         info={
-            "label": "Display Name",
-            "description": "Human-readable display name for UI, logs, and operator workflows.",
+            "label": "Display name",
+            "description": "Name of the organization shown to people.",
         },
     )
     metadata_json: Mapped[dict | None] = mapped_column(
         JSON,
         nullable=True,
         info={
-            "label": "Metadata JSON",
-            "description": "Structured metadata JSON for provider, application, or workflow-specific attributes.",
+            "label": "Metadata",
+            "description": "Further attributes of the issuer, as JSON; null when there are none.",
         },
     )
 

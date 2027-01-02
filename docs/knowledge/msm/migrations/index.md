@@ -2,7 +2,7 @@
 
 `msm` schema creation and schema evolution are admin workflows. Runtime code
 attaches to already-registered `MetaTable` and `TimeIndexMetaTable` resources
-through direct backend lookups keyed by SQLAlchemy table name; it does not
+through direct backend lookups keyed by namespace and table name; it does not
 create tables, apply DDL, or repair schema drift.
 
 The package exposes one application-owned MetaTables Alembic provider:
@@ -15,45 +15,15 @@ That single provider covers core `msm`, `msm_portfolios`, and `msm_pricing`
 MetaTables. Do not create separate migration configurations for those packages.
 
 `msm.migrations:migration` remains a compatibility alias for the same provider
-object. The top-level `migrations` package shipped by `ms-markets` 2.0.x is no
-longer installed, because generic top-level package names collide with other
-distributions and shadow application-owned `migrations` packages. The rename
-does not change the provider key `msm:<namespace>` or the
-`ms_markets__alembic_version` table. See
-[ADR 0044](../../../ADR/0044-namespaced-migration-provider-package.md).
+object. The provider key is `msm:mainsequence_markets`, and the applied revision is in
+`mainsequence_markets.alembic_version`.
 
-Since 2.1.0 fresh databases start at `0018_initial_schema`. Release 2.2.7
-restores recognition of the retired `0017` head through a compatibility anchor
-and merge revision `0020`. A populated PostgreSQL database at `0017` upgrades
-in place; databases at `0018` or `0019` reach the same head. Applied revisions
-`0018` and `0019`, provider identity, and version-table binding are unchanged.
-
-The bridge validates all 62 application tables and their column contracts.
-Only ten known, formerly unbounded identifier columns may differ. It refuses
-values longer than 255 characters before bounding those columns, locks affected
-tables against writes, and verifies row counts and row multiset checksums before
-and after the change. Extra tables and columns remain intact. Already-current
-development columns need no alteration. No reset, downgrade, or manual stamp is
-needed. Revisions `0001`–`0016` remain unsupported; investigate those separately.
-The bridge is forward-only. See
-[ADR 0046](../../../ADR/0046-legacy-0017-schema-bridge.md).
-
-Release 3.0.0 adds revision `0022`. Each pre-3.0 `*_data_node_uid` column gets
-a successor named after the identity it holds, `*_table_update_uid` or
-`*storage_table_uid`, and the existing values are copied. ms-markets 3.x writes
-both columns and reads the pre-3.0 ones, because 2.x writers update only those;
-every release before 5.0.0 does the same. Release 5.0.0 adds revision `0035`,
-which copies each pre-3.0 column into its successor, makes `storage_table_uid`
-NOT NULL on pricing market-data bindings and drops the pre-3.0 columns. See
-[ADR 0048](../../../ADR/0048-time-index-vocabulary-rename.md).
-
-Revision `0019_ledger_hypertable_uniqueness` removes the event ledger's extra
-unique constraint that omitted the TimescaleDB partition key. The full-grain
-unique index and existing rows remain intact; the accounting engine validates
-cross-time economic identities. This is a forward repair, including when `0018`
-committed but hypertable/catalog finalization failed. Do not rewrite or stamp
-the applied revision. Once the ledger is a hypertable, TimescaleDB rejects a
-downgrade restoring the old non-time constraint; use a forward repair instead.
+The history starts at `0001_markets_tables`, which creates the 66 tables in the
+`mainsequence_markets` schema. It replaces every revision of earlier releases and takes
+over none of their tables: a database that holds tables of ms-markets 6.6 or earlier is
+emptied of them and loaded again
+([ADR 0070](../../../ADR/0070-markets-tables-are-named-by-hand-in-their-own-schema.md)).
+[Upgrading To 6.7](../../../upgrading-to-6-7.md) has the steps.
 
 ## Admin Commands
 
@@ -90,7 +60,7 @@ previous release keeps serving.
 
 ### Migration diagnostics and repeated runs
 
-ms-markets requires MetaTables 0.1.74 or later. Since 0.1.64 it waits out a MetaTables API
+ms-markets requires MetaTables 0.1.103 or later. Since 0.1.64 it waits out a MetaTables API
 rollout during discovery instead of failing (MetaTables#108). `upgrade_application()` automatically
 uses fresh table inventories and batched physical inspections; PostgreSQL
 reflection is batched by schema. Finalization requests remain bounded to ten
@@ -123,11 +93,9 @@ Legacy TimescaleDB finalization also requires the shared **MetaTables API
 a populated ordinary table and then reassigning it fails when the API login
 lacks `CREATE` on `_timescaledb_internal`. The API now transfers the ordinary
 table first, then converts it with `migrate_data`, in one transaction. This
-requires no new grant or application revision. If `0020` committed but
+requires no new grant or application revision. If a revision committed but
 finalization failed, deploy the repaired shared API and rerun the hosted Job at
-head; keep all existing application data and applied revisions. An already
-current development hypertable keeps its owner and rows. This is a server
-requirement; the Markets migration client requirement is separate (currently 0.1.74).
+head; keep all existing application data and applied revisions.
 
 The runner carries changed, non-empty authored table descriptions, labels, and
 column descriptions, labels, and logical names in each finalization batch. An
@@ -147,13 +115,12 @@ with `metatables copy-metatables-skills --path .` after updating the client.
 
 !!! warning "MetaTables roles for the deployment"
     The migration Job runs as its own workload User and needs the `editor` role on
-    the `mainsequence.markets` namespace. After each migration it declares `editor`
+    the `mainsequence_markets` namespace. After each migration it declares `editor`
     for every workload of the branch it runs from, the Markets API project's
     (`branch_access`), so the API and
-    the Jobs need no grant, also after the platform recreates them. Only a namespace
-    that existed before this declaration needs a person once: an owner grants the
-    branch `editor`. Without it the Job's registration fails with
-    `namespace_access_required` and the API is not deployed; see
+    the Jobs need no grant, also after the platform recreates them. The first run in an
+    Environment creates the namespace and its schema, and gets the role; the people who
+    manage the Job then grant an owner. See
     [MetaTables access in each Environment](https://github.com/MainSequence-Markets/ms-markets-backend/blob/main/docs/deployment.md#metatables-access-in-each-environment)
     in the Markets API project.
 
@@ -190,19 +157,12 @@ construction, metadata extraction, namespace version-location calculation, and
 the revision template should stay on the `metatables.migrations` helper path
 instead of local boilerplate.
 
-## Default Schema Rule
+## Schema Rule
 
-PostgreSQL `public` is the default schema. In this provider's SQLAlchemy
-metadata, default-schema tables must be authored with `schema=None`, not
-`schema="public"`.
-
-This matters for Alembic autogenerate. PostgreSQL reflection reports
-default-schema foreign keys as `schema=None`. If model metadata says
-`schema="public"`, Alembic treats identical foreign keys as changed and emits
-false `drop_constraint(...)` / `create_foreign_key(...)` pairs. Reject that
-generated revision; the model or migration environment is wrong.
-
-Use explicit schema metadata only for real non-default schemas.
+A table is in the schema its `__metatable_namespace__` names, and no Markets table is in
+`public`. Every operation of a revision names `schema="mainsequence_markets"`, and the
+tables its foreign keys point at name theirs. MetaTables creates the schema before the
+first revision runs; a revision never does.
 
 `upgrade` loads the provider in the application process, reserves its catalog
 entries through the MetaTables API, applies the Alembic migration with the
@@ -221,7 +181,7 @@ schema back to an earlier revision.
 3. Let `metatables migrations revision --provider msm_migrations:migration`
    generate a normal Alembic revision.
 4. Review the generated Alembic operations. A no-op model state must not produce
-   FK drop/create churn, index churn, or `public` versus default-schema churn.
+   FK drop/create churn or index churn.
 5. Apply and finalize the revision against the local runtime:
    ```bash
    metatables --local migrations upgrade --provider msm_migrations:migration head
@@ -231,7 +191,7 @@ schema back to an earlier revision.
    migration Job applies it to hosted environments before the API rolls out.
 
 `msm.start_engine(...)` is direct and read-only. It resolves selected backend
-tables by `model.__table__.name` and fails if required platform `MetaTable` or
+tables by namespace and table name and fails if required platform `MetaTable` or
 `TimeIndexMetaTable` resources are missing.
 
 ## Registry
@@ -256,8 +216,8 @@ The registry is built through the `metatables.migrations`
 detection, and provider order follow the same rules as other MetaTables
 migration providers.
 
-Time-index storage identifiers use the same `CamelCase` style as domain
-MetaTables plus a `TS` suffix, for example `OrdersTS` and `AssetSnapshotsTS`.
+Table names are full words in lowercase, without the package's name: `asset_category`,
+`asset_snapshots`. See [Models](../models/index.md#key-contracts).
 
 See the platform-focused migration reference for provider details:
 [MetaTable Migrations](../platform/metatable_migrations.md).

@@ -9,7 +9,6 @@ from sqlalchemy.types import JSON, Uuid
 from msm.base import (
     MarketsBase,
     MarketsMetaTableMixin,
-    markets_table_args,
     new_markets_uid,
 )
 
@@ -17,14 +16,14 @@ from msm.base import (
 class RebalanceStrategyMetadataTable(MarketsMetaTableMixin, MarketsBase):
     """Metadata row for a canonical portfolios rebalance strategy."""
 
-    __metatable_identifier__ = "RebalanceStrategyMetadata"
+    __tablename__ = "rebalance_strategy_metadata"
     __metatable_description__ = (
-        "Rebalance strategy metadata table keyed by rebalance_strategy_uid. Stores "
-        "descriptions and configuration payloads for canonical portfolio rebalance "
-        "strategies."
+        "One row per rebalance strategy: a way for a portfolio to trade towards its target "
+        "weights. Its description and settings."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
+    __metatable_concept_name__ = "Rebalance Strategy"
+    __metatable_labels__ = ["portfolios", "execution"]
+    __table_args__ = (
         Index(
             None,
             "rebalance_strategy_uid",
@@ -38,23 +37,23 @@ class RebalanceStrategyMetadataTable(MarketsMetaTableMixin, MarketsBase):
         default=new_markets_uid,
         info={
             "label": "UID",
-            "description": "Canonical UUID primary key for this MetaTable row.",
+            "description": "Permanent ID of the rebalance strategy record.",
         },
     )
     rebalance_strategy_uid: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
         info={
-            "label": "Rebalance Strategy UID",
-            "description": "Stable unique identifier for the rebalance strategy definition.",
+            "label": "Rebalance strategy UID",
+            "description": "Permanent key of the strategy, calculated from its settings.",
         },
     )
     rebalance_strategy_description: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,
         info={
-            "label": "Rebalance Strategy Description",
-            "description": "Human-readable description of the rebalance strategy.",
+            "label": "Rebalance strategy description",
+            "description": "What the strategy does; null when not described.",
         },
     )
     configuration_json: Mapped[dict | None] = mapped_column(
@@ -62,7 +61,7 @@ class RebalanceStrategyMetadataTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Configuration JSON",
-            "description": "Structured rebalance strategy configuration payload.",
+            "description": "Settings of the strategy, as JSON; null when not recorded.",
         },
     )
 

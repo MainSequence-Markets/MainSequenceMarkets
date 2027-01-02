@@ -31,10 +31,10 @@ def create_eurusd_currency_spot() -> dict[str, Any]:
     use_local_runtime()
     msm.start_engine(
         models=[
-            "AssetType",
-            "Asset",
-            "CurrencySpotAssetDetails",
-            "OpenFigiAssetDetails",
+            "asset_type",
+            "asset",
+            "currency_spot_asset_details",
+            "openfigi_asset_details",
         ],
     )
 

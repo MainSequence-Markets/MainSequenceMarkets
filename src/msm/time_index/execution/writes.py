@@ -2,8 +2,8 @@
 
 An application creates a batch's orders with ``OrderManager.create_batch`` (one Markets
 call: the ``OrderManager`` row and the ``Order`` rows). It then writes what happens to
-them with :func:`write_execution`: each order's state rows (``OrdersTS``), its events
-(``OrderEventsTS``) and its trades (``TradesTS``), written under the order, in one
+them with :func:`write_execution`: each order's state rows (``order_state``), its events
+(``order_events``) and its trades (``trades``), written under the order, in one
 MetaTables statement transaction on its own runtime. Trades of an order written by an
 earlier call go in ``trades``, with their ``order_uid``.
 
@@ -56,8 +56,8 @@ class ExecutionOrder(BaseModel):
 class OrderExecution(BaseModel):
     """One order with the rows written under it.
 
-    ``states`` are ``OrdersTS`` rows, ``events`` ``OrderEventsTS`` rows and ``trades``
-    ``TradesTS`` rows. Each takes the order's uid; a trade also its account and asset. A
+    ``states`` are ``order_state`` rows, ``events`` ``order_events`` rows and ``trades``
+    ``trades`` rows. Each takes the order's uid; a trade also its account and asset. A
     row may leave them out, and one that states a different value is refused.
     """
 
@@ -110,8 +110,8 @@ def write_execution(
     """Write ``orders`` with their state rows, events and trades, and ``trades``, in one
     transaction; answer the rows written per table and the rows refused.
 
-    The tables are the application's instances of ``OrdersTS``, ``OrderEventsTS`` and
-    ``TradesTS`` (``msm.storage_instances``), on its own runtime; the defaults are the
+    The tables are the application's instances of ``order_state``, ``order_events`` and
+    ``trades`` (``msm.storage_instances``), on its own runtime; the defaults are the
     Markets tables. Rows are upserted on each table's key. A call that does not fit one
     MetaTables transaction (32 statements, 12,100,000 bytes) raises ``ValueError`` before
     anything is sent.

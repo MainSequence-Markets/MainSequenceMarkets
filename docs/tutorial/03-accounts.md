@@ -20,14 +20,14 @@ from msm.services import virtual_fund_unique_identifier_for_target
 
 msm.start_engine(
     models=[
-        "Account",
-        "AccountAllocationModel",
-        "AccountTargetAllocation",
-        "Calendar",
-        "CalendarSessionRule",
-        "CalendarException",
-        "Portfolio",
-        "VirtualFund",
+        "account",
+        "account_allocation_model",
+        "account_target_allocation",
+        "calendar",
+        "calendar_session_rule",
+        "calendar_exception",
+        "portfolio",
+        "virtual_fund",
     ]
 )
 
@@ -90,11 +90,26 @@ Use this workflow when publishing and inspecting account positions:
    `error_on_last_update, holdings_frame = holdings_node.run(...)`.
 8. Pass only `holdings_frame` to `Account.pretty_print_positions(...)`.
 
+The holdings set is stored before its rows. Until the rows are written it is not a
+snapshot, and the snapshot reads skip it. To write a set and its rows in one call, use
+`AccountHoldingsSnapshots.publish(...)`. It is also how to record that the account closed
+every position, with an empty list:
+
+```python
+from msm.api.accounts import AccountHoldingsSnapshots
+
+AccountHoldingsSnapshots.publish(
+    account_uid=account.uid,
+    holdings_date="2026-05-26T00:00:00Z",
+    positions=[],
+)
+```
+
 ## Holdings and target positions
 
 ```python
 from msm.api.accounts import AccountHoldingsSet, PositionSet
-from msm.api.assets import Asset
+from msm.api.assets import Asset, AssetType
 from msm.api.portfolios import Portfolio
 from msm.services import build_account_holdings_frame
 from msm.services import build_target_positions_frame
@@ -117,6 +132,7 @@ position_set = PositionSet.upsert(
     account_target_allocation_uid=account_target_allocation.uid,
     position_set_time="2026-05-25T00:00:00Z",
 )
+AssetType.upsert(asset_type="crypto", display_name="Crypto")
 btc_asset = Asset.upsert(unique_identifier="BTC", asset_type="crypto")
 portfolio_sleeve = Portfolio.upsert(
     unique_identifier="account-main-sleeve",

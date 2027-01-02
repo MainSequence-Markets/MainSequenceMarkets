@@ -34,7 +34,7 @@ def markets(postgresql_markets, monkeypatch):
 
 def _count(markets, table: str, where: str = "true") -> int:
     with markets.engine.connect() as connection:
-        return connection.exec_driver_sql(f"SELECT count(*) FROM {table} WHERE {where}").scalar_one()
+        return connection.exec_driver_sql(f"SELECT count(*) FROM mainsequence_markets.{table} WHERE {where}").scalar_one()
 
 
 def test_a_library_calendar_is_written_to_its_horizon_in_one_transaction(markets) -> None:
@@ -44,11 +44,11 @@ def test_a_library_calendar_is_written_to_its_horizon_in_one_transaction(markets
 
     assert (calendar.valid_from, calendar.valid_to) == (dt.date(1990, 1, 1), dt.date(2200, 12, 31))
     assert markets.operations.count("transaction") == 1
-    assert _count(markets, "ms_markets__calendarsessionrule") == 1
-    exceptions = _count(markets, "ms_markets__calendarexception")
+    assert _count(markets, "calendar_session_rule") == 1
+    exceptions = _count(markets, "calendar_exception")
     assert 2000 < exceptions < 3000
     assert _count(
-        markets, "ms_markets__calendarexception", f"source = '{PANDAS_MARKET_CALENDARS_SOURCE}'"
+        markets, "calendar_exception", f"source = '{PANDAS_MARKET_CALENDARS_SOURCE}'"
     ) == exceptions
 
     # The exceptions of two centuries are more than one read returns: they are paged.
@@ -96,7 +96,7 @@ def test_writing_it_again_keeps_user_rows_and_writes_nothing_new(markets) -> Non
     assert (closed.source, full_day.source, closed.metadata_json) == ("user", "user", {"ticket": 7})
     assert (again.created, again.changed, dry.changed) == (False, False, False)
     assert markets.operations.count("transaction") == transactions
-    assert _count(markets, "ms_markets__calendarexception", "source = 'user'") == 2
+    assert _count(markets, "calendar_exception", "source = 'user'") == 2
     sessions = {
         session.local_date.isoformat(): session
         for session in Calendar.sessions(calendar_uid, dt.date(2024, 12, 23), dt.date(2024, 12, 31))
@@ -113,8 +113,8 @@ def test_writing_it_again_keeps_user_rows_and_writes_nothing_new(markets) -> Non
 
     # Deleting the calendar deletes its rules and exceptions.
     Calendar.delete(calendar_uid)
-    assert _count(markets, "ms_markets__calendarexception") == 0
-    assert _count(markets, "ms_markets__calendarsessionrule") == 0
+    assert _count(markets, "calendar_exception") == 0
+    assert _count(markets, "calendar_session_rule") == 0
 
 
 def test_assets_are_linked_in_bulk_and_at_registration(markets) -> None:

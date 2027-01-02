@@ -15,6 +15,7 @@ os.environ.setdefault("MAINSEQUENCE_REFRESH_TOKEN", "unit-test")
 
 from metatables import time_indexed_registration_request_from_sqlalchemy_model
 from msm.time_index.indices import IndexUpdaterConfiguration, IndexTimestampedUpdater
+from msm.base import table_identifier
 from msm.models import IndexTable
 from msm.models.registration import markets_foreign_key_target_identifiers
 from msm.settings import INDEX_IDENTIFIER_DIMENSION
@@ -54,7 +55,7 @@ def test_fixing_rates_node_resolves_index_storage_first_surface(monkeypatch) -> 
 
     assert issubclass(FixingRatesUpdater, IndexTimestampedUpdater)
     assert output_table is IndexFixingsStorage
-    assert output_table.metatable_identifier() == "IndexFixingsTS"
+    assert output_table.__table__.name == "index_fixings"
     assert output_table.__index_names__ == ["time_index", INDEX_IDENTIFIER_DIMENSION]
     assert output_table.__cadence__ == "1d"
     assert "__data_node_identifier__" not in FixingRatesUpdater.__dict__
@@ -68,7 +69,7 @@ def test_fixing_rates_node_resolves_index_storage_first_surface(monkeypatch) -> 
 
 
 def test_index_fixings_storage_has_index_foreign_key() -> None:
-    index_identifier = IndexTable.__table__.name
+    index_identifier = table_identifier(IndexTable)
     fk_column = IndexFixingsStorage.__table__.columns[INDEX_IDENTIFIER_DIMENSION]
 
     assert markets_foreign_key_target_identifiers(IndexFixingsStorage) == [index_identifier]

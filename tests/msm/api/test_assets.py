@@ -179,9 +179,9 @@ def test_asset_start_engine_merges_additional_models(monkeypatch) -> None:
 
     monkeypatch.setattr("msm.bootstrap.start_engine", fake_start_engine)
 
-    Asset.start_engine(models=["OpenFigiAssetDetails"])
+    Asset.start_engine(models=["openfigi_asset_details"])
 
-    assert calls == [{"models": [AssetTable, "OpenFigiAssetDetails"]}]
+    assert calls == [{"models": [AssetTable, "openfigi_asset_details"]}]
 
 
 def test_asset_create_schemas_warns_and_delegates(monkeypatch) -> None:
@@ -194,9 +194,9 @@ def test_asset_create_schemas_warns_and_delegates(monkeypatch) -> None:
     monkeypatch.setattr("msm.bootstrap.start_engine", fake_start_engine)
 
     with pytest.warns(DeprecationWarning, match="Asset.create_schemas"):
-        Asset.create_schemas(models=["OpenFigiAssetDetails"])
+        Asset.create_schemas(models=["openfigi_asset_details"])
 
-    assert calls == [{"models": [AssetTable, "OpenFigiAssetDetails"]}]
+    assert calls == [{"models": [AssetTable, "openfigi_asset_details"]}]
 
 
 def test_asset_upsert_uses_active_runtime(monkeypatch) -> None:
@@ -266,82 +266,6 @@ def test_asset_related_meta_tables_forwards_optional_filters(monkeypatch) -> Non
     assert calls == [
         ("asset", True, True),
         ("asset", False, False),
-    ]
-
-
-def test_currency_spot_upsert_owns_multitable_workflow(monkeypatch) -> None:
-    pair_uid = uuid.uuid4()
-    base_uid = uuid.uuid4()
-    quote_uid = uuid.uuid4()
-    context = object()
-    runtime = SimpleNamespace(context=context)
-    calls = []
-
-    def fake_resolve_runtime(**kwargs):
-        assert kwargs["models"] == CurrencySpot.__required_tables__
-        assert kwargs["row_model_name"] == "CurrencySpot"
-        return runtime
-
-    def fake_upsert_model(active_context, *, model, values, conflict_columns):
-        calls.append((active_context, model, values, conflict_columns))
-        if model is AssetTypeTable:
-            return {"row": {"uid": str(uuid.uuid4()), **values}}
-        if model is AssetTable:
-            return {"row": {"uid": str(pair_uid), **values}}
-        if model is CurrencySpotAssetDetailsTable:
-            return {"row": {**values}}
-        raise AssertionError(model)
-
-    serve_runtime(monkeypatch, fake_resolve_runtime)
-    monkeypatch.setattr("msm.api.assets.upsert_model", fake_upsert_model)
-
-    currency_spot = CurrencySpot.upsert(
-        CurrencySpotUpsert(
-            unique_identifier="BTC/USDT",
-            base_currency_uid=base_uid,
-            quote_currency_uid=quote_uid,
-        )
-    )
-
-    assert currency_spot == CurrencySpot(
-        uid=pair_uid,
-        asset_uid=pair_uid,
-        unique_identifier="BTC/USDT",
-        asset_type="currency_spot",
-        base_currency_uid=base_uid,
-        quote_currency_uid=quote_uid,
-    )
-    assert calls == [
-        (
-            context,
-            AssetTypeTable,
-            {
-                "asset_type": "currency_spot",
-                "display_name": "Currency Spot",
-                "description": "Tradable currency spot pair asset.",
-                "event_types": [],
-            },
-            ("asset_type",),
-        ),
-        (
-            context,
-            AssetTable,
-            {
-                "unique_identifier": "BTC/USDT",
-                "asset_type": "currency_spot",
-            },
-            ("unique_identifier",),
-        ),
-        (
-            context,
-            CurrencySpotAssetDetailsTable,
-            {
-                "asset_uid": pair_uid,
-                "base_currency_uid": base_uid,
-                "quote_currency_uid": quote_uid,
-            },
-            ("asset_uid",),
-        ),
     ]
 
 

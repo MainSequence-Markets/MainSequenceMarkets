@@ -7,21 +7,37 @@ from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index as SqlIndex,
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import Uuid
 
-from msm.base import MarketsBase, MarketsMetaTableMixin, markets_table_args, new_markets_uid
+from msm.base import MarketsBase, MarketsMetaTableMixin, new_markets_uid
 from msm.models.indices import IndexTable
 
 
 class IndexDatasetAvailabilityTable(MarketsMetaTableMixin, MarketsBase):
     """Rebuildable per-Index population state for canonical value datasets."""
 
-    __metatable_identifier__ = "IndexDatasetAvailability"
+    __tablename__ = "index_dataset_availability"
     __metatable_description__ = (
-        "Current reconciliation state for one Index in one canonical Index-values "
-        "MetaTable. This catalog metadata supports bounded availability filters and "
-        "does not replace the canonical value table."
+        "One row per index and table of index values. Whether the index has values there, how "
+        "many, and from when to when, as of the last check."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
+    __metatable_concept_name__ = "Index Data Availability"
+    __metatable_labels__ = ["indices", "data-quality"]
+    __metatable_example_queries__ = [
+        {
+            "name": (
+                "Which market indices have values, at which interval and until when?"
+            ),
+            "description": "Only the tables where values were found, as of the last check.",
+            "sql": (
+                "SELECT i.unique_identifier, i.display_name, a.cadence, a.row_count,\n"
+                "  a.earliest_time_index, a.latest_time_index, a.reconciled_at\n"
+                "FROM mainsequence_markets.index_dataset_availability AS a\n"
+                "JOIN mainsequence_markets.index AS i ON i.uid = a.index_uid\n"
+                "WHERE a.population_state = 'populated'\n"
+                "ORDER BY i.unique_identifier, a.cadence"
+            ),
+        },
+    ]
+    __table_args__ = (
         CheckConstraint(
             "(population_state = 'populated' AND row_count > 0 "
             "AND error_code IS NULL AND error_message IS NULL) OR "
@@ -43,7 +59,7 @@ class IndexDatasetAvailabilityTable(MarketsMetaTableMixin, MarketsBase):
         default=new_markets_uid,
         info={
             "label": "UID",
-            "description": "Canonical UUID primary key for this availability row.",
+            "description": "Permanent ID of the availability record.",
         },
     )
     index_uid: Mapped[uuid.UUID] = mapped_column(
@@ -52,7 +68,7 @@ class IndexDatasetAvailabilityTable(MarketsMetaTableMixin, MarketsBase):
         nullable=False,
         info={
             "label": "Index UID",
-            "description": "Index whose canonical dataset availability was reconciled.",
+            "description": "Index whose values were looked for.",
         },
     )
     meta_table_uid: Mapped[str] = mapped_column(
@@ -60,7 +76,7 @@ class IndexDatasetAvailabilityTable(MarketsMetaTableMixin, MarketsBase):
         nullable=False,
         info={
             "label": "MetaTable UID",
-            "description": "Canonical Index-values MetaTable contract identifier.",
+            "description": "Uid, in the MetaTables catalog, of the table that was checked.",
         },
     )
     cadence: Mapped[str] = mapped_column(
@@ -68,16 +84,17 @@ class IndexDatasetAvailabilityTable(MarketsMetaTableMixin, MarketsBase):
         nullable=False,
         info={
             "label": "Cadence",
-            "description": "Cadence declared by the canonical dataset contract.",
+            "description": "Interval between the values of that table, such as 1m, 1h or 1d.",
         },
     )
     population_state: Mapped[str] = mapped_column(
         String(32),
         nullable=False,
         info={
-            "label": "Population State",
+            "label": "Population state",
             "description": (
-                "Reconciled dataset state: populated, compatible_empty, or unavailable."
+                "What was found: populated, compatible_empty (the table fits and has no values of "
+                "the index) or unavailable (it could not be read)."
             ),
         },
     )
@@ -85,9 +102,9 @@ class IndexDatasetAvailabilityTable(MarketsMetaTableMixin, MarketsBase):
         Integer,
         nullable=True,
         info={
-            "label": "Row Count",
+            "label": "Row count",
             "description": (
-                "Exact canonical row count when reconciliation succeeded; null when unavailable."
+                "Number of values of the index in the table; null when it could not be read."
             ),
         },
     )
@@ -95,16 +112,16 @@ class IndexDatasetAvailabilityTable(MarketsMetaTableMixin, MarketsBase):
         DateTime(timezone=True),
         nullable=True,
         info={
-            "label": "Earliest Time Index",
-            "description": "Earliest canonical observation timestamp when populated.",
+            "label": "Earliest time index",
+            "description": "UTC time of the first value; null when there is none.",
         },
     )
     latest_time_index: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
         info={
-            "label": "Latest Time Index",
-            "description": "Latest canonical observation timestamp when populated.",
+            "label": "Latest time index",
+            "description": "UTC time of the last value; null when there is none.",
         },
     )
     reconciled_at: Mapped[datetime.datetime] = mapped_column(
@@ -112,24 +129,28 @@ class IndexDatasetAvailabilityTable(MarketsMetaTableMixin, MarketsBase):
         nullable=False,
         default=lambda: datetime.datetime.now(datetime.UTC),
         info={
-            "label": "Reconciled At",
-            "description": "UTC timestamp of the latest availability reconciliation.",
+            "label": "Reconciled at",
+            "description": "UTC time of the last check.",
         },
     )
     error_code: Mapped[str | None] = mapped_column(
         String(128),
         nullable=True,
         info={
-            "label": "Error Code",
-            "description": "Stable reconciliation error code when the dataset is unavailable.",
+            "label": "Error code",
+            "description": (
+                "Short code of the reason the table could not be read; null when it was read."
+            ),
         },
     )
     error_message: Mapped[str | None] = mapped_column(
         String(1024),
         nullable=True,
         info={
-            "label": "Error Message",
-            "description": "Diagnostic reconciliation message when the dataset is unavailable.",
+            "label": "Error message",
+            "description": (
+                "Explanation of why the table could not be read; null when it was read."
+            ),
         },
     )
 

@@ -16,7 +16,7 @@ import uuid
 
 import pytest
 import sqlalchemy as sa
-from metatables import TransferOutcomeUnknown
+from metatables import MetaTableImpact, TransferOutcomeUnknown
 from sqlalchemy.sql.util import find_tables
 
 from msm.models import PortfolioTable
@@ -38,6 +38,7 @@ from tests.support.portfolio_delete import (
     _exists,
     _identifier,
     _portfolio_with,
+    _rows,
     _reads,
     portfolio_markets,
     series_index,
@@ -55,19 +56,19 @@ from tests.support.sqlite_markets import (
     table_reads,
 )
 
-MARKETS_TABLES = {*DATASETS.values(), "ms_markets__portfolio", "ms_markets__virtualfund", "ms_markets__targetpositionsts"}
+MARKETS_TABLES = {*DATASETS.values(), "portfolio", "virtual_fund", "target_positions"}
 PORTFOLIO_TABLE_UID = "0e0e0e0e-0000-4000-8000-000000000001"
 PROVIDER_LEDGER_UID = "2c2c2c2c-0000-4000-8000-000000000003"
-PROVIDER_VALUES_TABLE = "provider_ns__portfoliosts__copy"
-PROVIDER_LEDGER_TABLE = "provider_ns__portfolioeventledgerts__copy"
+PROVIDER_VALUES_TABLE = "provider_ns__portfolio_values__copy"
+PROVIDER_LEDGER_TABLE = "provider_ns__portfolio_event_ledger__copy"
 PROVIDER_TABLES = (
     # Instances copy the contract's RESTRICT key on Portfolio.unique_identifier
     # (`_copy_contract_table`).
     f"CREATE TABLE {PROVIDER_VALUES_TABLE} (time_index DATETIME NOT NULL, "
-    "portfolio_identifier VARCHAR(255) NOT NULL REFERENCES ms_markets__portfolio "
+    "portfolio_identifier VARCHAR(255) NOT NULL REFERENCES mainsequence_markets__portfolio "
     "(unique_identifier) ON DELETE RESTRICT, close FLOAT)",
     f"CREATE TABLE {PROVIDER_LEDGER_TABLE} (time_index DATETIME NOT NULL, "
-    "portfolio_identifier VARCHAR(255) NOT NULL REFERENCES ms_markets__portfolio "
+    "portfolio_identifier VARCHAR(255) NOT NULL REFERENCES mainsequence_markets__portfolio "
     "(unique_identifier) ON DELETE RESTRICT, event_type VARCHAR(64))",
 )
 
@@ -86,7 +87,7 @@ def _virtual_fund(engine, portfolio: uuid.UUID) -> None:
     account = _account(engine)
     _insert(
         engine,
-        "ms_markets__virtualfund",
+        "virtual_fund",
         unique_identifier=f"fund-{uuid.uuid4().hex[:8]}",
         account_uid=account.hex,
         account_target_allocation_uid=_target_allocation(engine, account),
@@ -140,9 +141,9 @@ def _serve_impact(monkeypatch, *sources: dict) -> None:
         "type": "meta_table",
         "uid": PORTFOLIO_TABLE_UID,
         "identifier": "Portfolio",
-        "namespaces": ["mainsequence.markets"],
+        "namespace": "mainsequence_markets",
         "physical_schema": "main",
-        "physical_table_name": "ms_markets__portfolio",
+        "physical_table_name": "portfolio",
         "effects": ["delete"],
     }
     weights = {
@@ -150,7 +151,7 @@ def _serve_impact(monkeypatch, *sources: dict) -> None:
         "type": "meta_table",
         "uid": "3d3d3d3d-0000-4000-8000-000000000004",
         "identifier": "PortfolioWeightsTS",
-        "namespaces": ["mainsequence.markets"],
+        "namespace": "mainsequence_markets",
         "physical_schema": "main",
         "physical_table_name": DATASETS["weights"],
     }
@@ -174,16 +175,12 @@ def _serve_impact(monkeypatch, *sources: dict) -> None:
         "blockers": [],
     }
 
-    class _Impact:
-        def model_dump(self, mode="json"):
-            return payload
-
     class _PortfolioMetaTable:
         uid = PORTFOLIO_TABLE_UID
 
         def get_impact(self, *, action):
             assert action == "delete_rows"
-            return _Impact()
+            return MetaTableImpact.model_validate(payload)
 
     monkeypatch.setattr(PortfolioTable, "get_meta_table", classmethod(lambda cls: _PortfolioMetaTable()))
 
@@ -194,7 +191,7 @@ def _provider_node(uid: str, identifier: str, name: str) -> dict:
         "type": "meta_table",
         "uid": uid,
         "identifier": identifier,
-        "namespaces": ["provider-ns"],
+        "namespace": "provider_ns",
         "physical_schema": "main",
         "physical_table_name": name,
     }
@@ -208,7 +205,7 @@ def test_every_statement_targets_a_portfolio_dataset_or_the_portfolio() -> None:
 
     assert [getattr(item, "statement", item).table.name for item in statements] == [
         *DATASETS.values(),
-        "ms_markets__portfolio",
+        "portfolio",
     ]
     for item in statements:
         statement = getattr(item, "statement", item)
@@ -256,10 +253,10 @@ def test_a_portfolio_with_rows_in_one_dataset_is_deleted_with_them(markets) -> N
 def test_all_seven_datasets_go_in_one_transaction_with_the_portfolio(markets, monkeypatch) -> None:
     engine = markets.engine
     portfolio, identifier = _portfolio_with(engine, *DATASETS)
-    group = _insert(engine, "ms_markets__portfoliogroup")
+    group = _insert(engine, "portfolio_group")
     _insert(
         engine,
-        "ms_markets__portfoliogroupmembership",
+        "portfolio_group_membership",
         portfolio_group_uid=group["uid"],
         portfolio_uid=portfolio.hex,
     )
@@ -275,8 +272,8 @@ def test_all_seven_datasets_go_in_one_transaction_with_the_portfolio(markets, mo
     assert not any("provider_ns__" in sql for sql in markets.statements)
     assert not _exists(engine, portfolio)
     assert set(_dataset_rows(engine, identifier).values()) == {0}
-    assert _count(engine, "ms_markets__portfoliogroupmembership") == 0  # its CASCADE key
-    assert _count(engine, "ms_markets__portfoliogroup") == 1
+    assert _count(engine, "portfolio_group_membership") == 0  # its CASCADE key
+    assert _count(engine, "portfolio_group") == 1
 
 
 def test_the_read_and_the_transaction_run_under_the_delete_deadline(markets, monkeypatch) -> None:
@@ -406,7 +403,7 @@ def test_a_table_metatables_lists_is_never_read_and_the_database_refuses(
     assert not _exists(engine, clean) and set(_dataset_rows(engine, clean_identifier).values()) == {0}
     assert _exists(engine, portfolio)
     assert _dataset_rows(engine, identifier) == {key: 1 for key in DATASETS}
-    assert _count(engine, PROVIDER_LEDGER_TABLE) == 1
+    assert len(_rows(engine, f"SELECT 1 FROM {PROVIDER_LEDGER_TABLE}")) == 1
     assert not any("provider_ns__" in sql for sql in markets.statements)
 
 
@@ -419,7 +416,7 @@ def test_only_the_portfolios_manager_deletes_it(markets) -> None:
     portfolio, identifier = _portfolio_with(engine, *DATASETS)
     with engine.begin() as connection:
         connection.exec_driver_sql(
-            "UPDATE ms_markets__portfolio SET managed_by = 'branch:00000000-0000-4000-8000-00000000000a'"
+            "UPDATE mainsequence_markets__portfolio SET managed_by = 'branch:00000000-0000-4000-8000-00000000000a'"
         )
 
     with acting_manager_scope(lambda: Manager("branch:00000000-0000-4000-8000-00000000000b")):
@@ -454,7 +451,7 @@ def test_a_restrict_key_the_checks_cannot_see_refuses_the_whole_delete(markets) 
     assert len(_deletes(markets)) == len(DATASETS) + 1
     assert _exists(engine, portfolio)
     assert _dataset_rows(engine, identifier) == {key: 1 for key in DATASETS}
-    assert _count(engine, PROVIDER_VALUES_TABLE) == 1
+    assert len(_rows(engine, f"SELECT 1 FROM {PROVIDER_VALUES_TABLE}")) == 1
 
 
 # Changes between the checks and the delete -----------------------------------------------
@@ -496,7 +493,7 @@ def test_a_portfolio_deleted_in_between_is_not_found(markets, monkeypatch) -> No
     def remove() -> None:
         with engine.begin() as connection:
             connection.execute(
-                sa.text("DELETE FROM ms_markets__portfolio WHERE uid = :uid"), {"uid": portfolio.hex}
+                sa.text("DELETE FROM mainsequence_markets__portfolio WHERE uid = :uid"), {"uid": portfolio.hex}
             )
 
     _between(monkeypatch, remove)
@@ -511,7 +508,7 @@ def test_a_portfolio_renamed_in_between_is_kept(markets, monkeypatch) -> None:
     def rename() -> None:
         with engine.begin() as connection:
             connection.execute(
-                sa.text("UPDATE ms_markets__portfolio SET unique_identifier = 'renamed' WHERE uid = :uid"),
+                sa.text("UPDATE mainsequence_markets__portfolio SET unique_identifier = 'renamed' WHERE uid = :uid"),
                 {"uid": portfolio.hex},
             )
 
@@ -676,7 +673,7 @@ def test_a_key_the_read_cannot_see_keeps_only_its_portfolio(markets) -> None:
     assert not _exists(engine, clean) and set(_dataset_rows(engine, clean_identifier).values()) == {0}
     assert _exists(engine, blocked)
     assert _dataset_rows(engine, blocked_identifier) == {key: 1 for key in DATASETS}
-    assert _count(engine, PROVIDER_VALUES_TABLE) == 1
+    assert len(_rows(engine, f"SELECT 1 FROM {PROVIDER_VALUES_TABLE}")) == 1
 
 
 def test_a_blocker_on_the_whole_table_keeps_every_portfolio(markets, monkeypatch) -> None:
@@ -684,7 +681,7 @@ def test_a_blocker_on_the_whole_table_keeps_every_portfolio(markets, monkeypatch
 
     from msm_portfolios.services import portfolio_deletion as service
 
-    blocker = "ms_markets__portfolio: the caller cannot write this table."
+    blocker = "mainsequence_markets__portfolio: the caller cannot write this table."
     monkeypatch.setattr(
         service,
         "portfolio_delete_impact",
@@ -723,7 +720,7 @@ def test_a_plan_for_another_selection_is_refused(markets) -> None:
 def _remove(engine, portfolio: uuid.UUID) -> None:
     with engine.begin() as connection:
         connection.execute(
-            sa.text("DELETE FROM ms_markets__portfolio WHERE uid = :uid"), {"uid": portfolio.hex}
+            sa.text("DELETE FROM mainsequence_markets__portfolio WHERE uid = :uid"), {"uid": portfolio.hex}
         )
 
 
@@ -746,7 +743,7 @@ def test_a_bulk_delete_that_committed_without_an_answer_is_deleted(markets, monk
     # The transaction, then one read of the portfolio rows to confirm it.
     assert len(_deletes(markets)) == len(DATASETS) + 1
     (confirm,) = _reads(markets)
-    assert "ms_markets__portfolio" in confirm
+    assert "portfolio" in confirm
     assert not _exists(engine, first) and set(_dataset_rows(engine, first_identifier).values()) == {0}
     assert not _exists(engine, second) and set(_dataset_rows(engine, second_identifier).values()) == {0}
 

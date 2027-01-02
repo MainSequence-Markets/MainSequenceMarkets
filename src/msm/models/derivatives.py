@@ -11,7 +11,6 @@ from sqlalchemy.types import JSON, Uuid
 from msm.base import (
     MarketsBase,
     MarketsMetaTableMixin,
-    markets_table_args,
 )
 
 from .assets import AssetTable
@@ -21,14 +20,31 @@ from .indices import IndexTable
 class FutureAssetDetailsTable(MarketsMetaTableMixin, MarketsBase):
     """Future contract detail row linked to a canonical markets asset."""
 
-    __metatable_identifier__ = "FutureAssetDetails"
+    __tablename__ = "future_asset_details"
     __metatable_description__ = (
-        "One-to-one future contract detail table keyed by AssetTable.uid. Links a "
-        "future asset to its underlying Index, settlement and margin assets, "
-        "contract terms, expiry, and metadata."
+        "One row per futures contract, perpetual futures included. The index a future follows, "
+        "its contract size, how it is quoted, margined and settled, and when it expires."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
+    __metatable_concept_name__ = "Futures Contract"
+    __metatable_labels__ = ["derivatives", "assets", "reference-data"]
+    __metatable_example_queries__ = [
+        {
+            "name": "Which futures contracts expire in the next thirty days?",
+            "description": "Perpetual futures never expire, so they are left out.",
+            "sql": (
+                "SELECT a.unique_identifier AS future, i.unique_identifier AS underlying_index,\n"
+                "  f.contract_size, f.contract_unit, f.expires_at\n"
+                "FROM mainsequence_markets.future_asset_details AS f\n"
+                "JOIN mainsequence_markets.asset AS a ON a.uid = f.asset_uid\n"
+                "JOIN mainsequence_markets.index AS i ON i.uid = f.underlying_index_uid\n"
+                "WHERE f.kind = 'EXPIRING'\n"
+                "  AND f.expires_at >= now()\n"
+                "  AND f.expires_at < now() + INTERVAL '30 days'\n"
+                "ORDER BY f.expires_at, a.unique_identifier"
+            ),
+        },
+    ]
+    __table_args__ = (
         Index(
             None,
             "underlying_index_uid",
@@ -57,7 +73,9 @@ class FutureAssetDetailsTable(MarketsMetaTableMixin, MarketsBase):
         nullable=False,
         info={
             "label": "Asset UID",
-            "description": "Foreign key to the canonical AssetTable.uid for the referenced asset.",
+            "description": (
+                "Asset that this futures contract is, as something that can be priced and traded."
+            ),
         },
     )
     kind: Mapped[str] = mapped_column(
@@ -65,7 +83,9 @@ class FutureAssetDetailsTable(MarketsMetaTableMixin, MarketsBase):
         nullable=False,
         info={
             "label": "Kind",
-            "description": "Derivative kind or product family for the future contract.",
+            "description": (
+                "Kind of contract: EXPIRING, or PERPETUAL for a future without expiry."
+            ),
         },
     )
     underlying_index_uid: Mapped[uuid.UUID] = mapped_column(
@@ -76,16 +96,16 @@ class FutureAssetDetailsTable(MarketsMetaTableMixin, MarketsBase):
         ),
         nullable=False,
         info={
-            "label": "Underlying Index UID",
-            "description": "Foreign key to IndexTable.uid for the derivative underlying index.",
+            "label": "Underlying index UID",
+            "description": "Index whose value the contract follows.",
         },
     )
     quote_unit: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
         info={
-            "label": "Quote Unit",
-            "description": "Unit in which derivative prices are quoted.",
+            "label": "Quote unit",
+            "description": "Unit the price of the contract is quoted in.",
         },
     )
     settlement_asset: Mapped[uuid.UUID] = mapped_column(
@@ -96,8 +116,8 @@ class FutureAssetDetailsTable(MarketsMetaTableMixin, MarketsBase):
         ),
         nullable=False,
         info={
-            "label": "Settlement Asset",
-            "description": "Asset or currency delivered or paid at derivative settlement.",
+            "label": "Settlement asset",
+            "description": "Asset or currency paid or delivered when the contract settles.",
         },
     )
     margin_asset: Mapped[uuid.UUID] = mapped_column(
@@ -108,56 +128,58 @@ class FutureAssetDetailsTable(MarketsMetaTableMixin, MarketsBase):
         ),
         nullable=False,
         info={
-            "label": "Margin Asset",
-            "description": "Asset or currency used as margin for the derivative contract.",
+            "label": "Margin asset",
+            "description": "Asset or currency posted as margin for the contract.",
         },
     )
     settlement_model: Mapped[str] = mapped_column(
         String(32),
         nullable=False,
         info={
-            "label": "Settlement Model",
-            "description": "Derivative settlement model used by the contract.",
+            "label": "Settlement model",
+            "description": (
+                "How gains and losses are calculated: LINEAR, INVERSE, QUANTO or UNKNOWN."
+            ),
         },
     )
     settlement_method: Mapped[str] = mapped_column(
         String(32),
         nullable=False,
         info={
-            "label": "Settlement Method",
-            "description": "Derivative settlement method, such as cash or physical settlement.",
+            "label": "Settlement method",
+            "description": "How the contract settles: CASH, PHYSICAL or UNKNOWN.",
         },
     )
     contract_size: Mapped[Decimal] = mapped_column(
         Numeric(38, 18),
         nullable=False,
         info={
-            "label": "Contract Size",
-            "description": "Contract size multiplier for one derivative contract.",
+            "label": "Contract size",
+            "description": "Quantity of the underlying in one contract, in the contract unit.",
         },
     )
     contract_unit: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
         info={
-            "label": "Contract Unit",
-            "description": "Unit in which the derivative contract size is expressed.",
+            "label": "Contract unit",
+            "description": "Unit of the contract size.",
         },
     )
     expires_at: Mapped[dt.datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
         info={
-            "label": "Expires At",
-            "description": "UTC timestamp when the derivative contract expires.",
+            "label": "Expires at",
+            "description": "UTC time at which the contract expires; null for a perpetual future.",
         },
     )
     settles_at: Mapped[dt.datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
         info={
-            "label": "Settles At",
-            "description": "UTC timestamp when the derivative contract settles.",
+            "label": "Settles at",
+            "description": "UTC time at which the contract settles; null when not stated.",
         },
     )
     metadata_payload: Mapped[dict | None] = mapped_column(
@@ -166,7 +188,9 @@ class FutureAssetDetailsTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Metadata",
-            "description": "Structured metadata JSON for provider, pricing, or workflow-specific attributes.",
+            "description": (
+                "Further attributes of the contract, as JSON; null when there are none."
+            ),
         },
     )
 

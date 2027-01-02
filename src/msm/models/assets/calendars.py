@@ -9,7 +9,6 @@ from sqlalchemy.types import Uuid
 from msm.base import (
     MarketsBase,
     MarketsMetaTableMixin,
-    markets_table_args,
 )
 from msm.models.calendars import CalendarTable
 
@@ -19,16 +18,14 @@ from .core import AssetTable
 class AssetCalendarTable(MarketsMetaTableMixin, MarketsBase):
     """The stored calendar whose sessions say when an asset has price bars."""
 
-    __metatable_identifier__ = "AssetCalendar"
+    __tablename__ = "asset_calendar"
     __metatable_description__ = (
-        "One-to-one trading calendar link keyed by AssetTable.uid. Names the stored "
-        "Calendar whose sessions decide which price bars the asset has. An asset "
-        "without a row has no trading calendar, and its price updates are refused."
+        "One row per asset with a trading calendar. The calendar whose sessions decide on which "
+        "days and times the asset has prices."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
-        Index(None, "calendar_uid"),
-    )
+    __metatable_concept_name__ = "Asset Trading Calendar"
+    __metatable_labels__ = ["calendars", "assets", "reference-data"]
+    __table_args__ = (Index(None, "calendar_uid"),)
 
     asset_uid: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
@@ -40,7 +37,7 @@ class AssetCalendarTable(MarketsMetaTableMixin, MarketsBase):
         nullable=False,
         info={
             "label": "Asset UID",
-            "description": "Foreign key to the canonical AssetTable.uid for the linked asset.",
+            "description": "Asset that follows the calendar.",
         },
     )
     calendar_uid: Mapped[uuid.UUID] = mapped_column(
@@ -52,10 +49,7 @@ class AssetCalendarTable(MarketsMetaTableMixin, MarketsBase):
         nullable=False,
         info={
             "label": "Calendar UID",
-            "description": (
-                "CalendarTable.uid of the stored calendar whose sessions decide which "
-                "price bars the asset has."
-            ),
+            "description": "Calendar whose sessions decide when the asset has prices.",
         },
     )
 

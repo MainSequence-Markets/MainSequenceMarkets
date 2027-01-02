@@ -81,16 +81,34 @@ rows.
 Every model returned by `markets_sqlalchemy_models()` must be registerable as a
 MetaTable in both platform-managed and external-registered modes.
 
-Platform-managed models inherit `MarketsMetaTableMixin`, which assigns the
-physical SQLAlchemy table name through the package naming convention. Model
-classes should declare a logical identifier, `__metatable_description__`, and
-SQLAlchemy `__table_args__`, but should not hand-write `__tablename__`.
-The physical name is `ms_markets__<lowercase-concept>`, in every database.
+Platform-managed models inherit `MarketsMetaTableMixin`, which puts the table in the
+`mainsequence_markets` schema. Each model states, by hand:
 
-Project-local extension models can keep the markets mixins while using a
-project-owned physical table-name app segment. Set `__markets_storage_app__` in
-the SQLAlchemy model class, or in an abstract project-local mixin, before the
-model is imported and mapped. Declare the model on the project's own declarative
+- `__tablename__`: the concept in full words, without `markets`. `AssetCategoryTable` is
+  `mainsequence_markets.asset_category`, in every database.
+- `__metatable_concept_name__`: what one row is, as people say it, such as
+  `Asset Category`. Tables share one only when they hold the same thing, as the three
+  tables of Index values do.
+- `__metatable_description__`: starts with "One row per", and then the subject, the
+  source and the timing.
+- `__metatable_labels__`: two to six labels to find it by.
+- a `ForeignKey` for each relationship, with a column description that says what the
+  relationship means.
+
+MetaTables builds the business concepts of a deployment, and the links between them,
+from these five. Nothing warns about a missing one, so
+`tests/msm_migrations/test_metatable_models.py` checks them on every table.
+
+A table whose columns do not show how to answer a common question also states
+`__metatable_example_queries__`: the question, a description and the PostgreSQL query, with
+`mainsequence_markets` before every table name. What an account holds now is the example: its
+last snapshot can say that it holds nothing, so the last position is not the answer. Leave the
+examples out where the question is obvious. `tests/msm_migrations/test_example_queries.py`
+checks them, and runs each one when it has a PostgreSQL database.
+
+Project-local extension models keep the markets mixins and state their own
+`__metatable_namespace__`, in the model class or in an abstract project-local mixin.
+Declare the model on the project's own declarative
 base, never on `MarketsBase`, which is for built-in models, and pass Markets'
 column object to each key to Markets:
 
@@ -111,21 +129,23 @@ class Base(DeclarativeBase):
 
 class MyProjectMarketsMetaTableMixin(MarketsMetaTableMixin):
     __abstract__ = True
-    __metatable_namespace__ = "com.my_project"
-    __markets_storage_app__ = "my_project_markets"
+    __metatable_namespace__ = "my_project"
 
 
 class ProviderAccountDetailsTable(MyProjectMarketsMetaTableMixin, Base):
-    __markets_base_identifier__ = "ProviderAccountDetails"
+    __tablename__ = "provider_account"
+    __metatable_concept_name__ = "Provider Account"
     __metatable_description__ = (
-        "Project-local provider account details keyed by AccountTable.uid."
+        "One row per account the provider holds for the project. What the provider "
+        "calls a Markets account."
     )
+    __metatable_labels__ = ["accounts", "providers"]
 
     account_uid: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey(AccountTable.__table__.c.uid, ondelete="CASCADE"),
         primary_key=True,
-        info={"description": "Canonical AccountTable uid for this detail row."},
+        info={"label": "Account", "description": "The account these details describe."},
     )
 ```
 
@@ -133,36 +153,25 @@ The project's migration provider targets `Base.metadata`, so it migrates only
 the project's tables
 ([MetaTable migrations](../platform/metatable_migrations.md)).
 
-The storage app changes only the SQLAlchemy physical table name, for example
-`my_project_markets__provideraccountdetails`. The local mixin's
-`__metatable_namespace__` combines with `__markets_base_identifier__` to produce
-the globally unique logical catalog and row runtime identity:
-`com.my_project.ProviderAccountDetails`.
+The table is `my_project.provider_account`: the namespace is its schema, and the two
+together are its identity in the catalog and at runtime.
 
 The mixin namespace is final. Tests and examples are isolated by a
 [separate database](../../../concepts.md#namespaces-and-sandboxes), without changing
-the project-local model source. Existing models may still declare an already
-qualified `__metatable_identifier__`; new extension models should prefer
-`__markets_base_identifier__` so the default namespace rule is visible.
+the project-local model source.
 
 `__metatable_description__` is required on every concrete markets MetaTable,
-including `PlatformTimeIndexMetaTable` storage classes used by updaters. The
-description is table-level discovery text: it should identify the row grain,
-business intention, and expected use of the table. Column labels and column
-descriptions stay on SQLAlchemy column `info` metadata. Built-in markets and
+including `PlatformTimeIndexMetaTable` storage classes used by updaters. Column labels
+and column descriptions stay on SQLAlchemy column `info` metadata. Built-in markets and
 pricing tables are validated so every physical column has a non-empty
 description before registration-facing tests pass.
-
-Built-in ms-markets models author `__metatable_identifier__` as the bare logical
-name, such as `Asset`. The shared markets identifier rule keeps the bare name in
-the Markets namespace and prefixes a project's namespace to the identifiers of
-that project's tables, such as `com.my_project.ProviderAccountDetails`.
 
 ## Extension Notes
 
 When adding a built-in library model:
 
-1. Define the SQLAlchemy class in the relevant module with a `Table` suffix.
+1. Define the SQLAlchemy class in the relevant module with a `Table` suffix, its table
+   name, concept name, description and labels.
 2. Add it to `markets_sqlalchemy_models()` in dependency order.
 3. Add repository operations if application code needs compiled database access.
 4. Add a `MarketsMetaTableRow` Pydantic row model under `msm.api` when users

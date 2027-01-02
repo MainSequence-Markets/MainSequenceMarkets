@@ -31,7 +31,7 @@ _EXPORTS = {
     "IndexValues1m": ".indices",
     "IndexValuesInstance": ".indices",
     "IndexValuesStorage": ".indices",
-    "index_values_storage_identity_components": ".indices",
+    "index_values_cadence": ".indices",
     "index_values_output_table_name": ".indices",
     "normalize_index_values_frame": ".indices",
     "OrderEvents": ".execution",

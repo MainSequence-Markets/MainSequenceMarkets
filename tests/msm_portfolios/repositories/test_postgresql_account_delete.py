@@ -43,31 +43,35 @@ from tests.support.postgresql_portfolios import (
     _rows_in,
     dataset_reads,
     explain,
+    lengthen_ledgers,
     series_indexes,
 )
 
 WHEN = dt.datetime(2026, 11, 10, 15, 30, tzinfo=dt.UTC)
 DATASETS = {table.key: table.table_name for table in PORTFOLIO_DATASET_TABLES}
-PROVIDER_TABLE = "provider_ns__portfolioeventledgerts__copy"
+PROVIDER_TABLE = "provider_ns__portfolio_event_ledger__copy"
 PROVIDER_CONSTRAINT = "fk_provider_ns_portfolioeventledgerts_copy_portfolio"
 ACCOUNT_STATEMENTS = 15
 HISTORY_TABLES = {
-    "ms_markets__accountholdingsts",
-    "ms_markets__accountallocationlinests",
-    "ms_markets__virtualfundholdingsts",
-    "ms_markets__ordersts",
-    "ms_markets__tradests",
-    "ms_markets__ordereventsts",
+    "account_holdings",
+    "account_allocation_lines",
+    "virtual_fund_holdings",
+    "order_state",
+    "trades",
+    "order_events",
 }
 FOREIGN_KEY_INDEXES = """
-SELECT con.conrelid::regclass::text AS child, att.attname AS fk_column,
+SELECT child.relname AS child, att.attname AS fk_column,
        EXISTS (
          SELECT 1 FROM pg_index AS i
          WHERE i.indrelid = con.conrelid AND i.indkey[0] = con.conkey[1]
        ) AS indexed
 FROM pg_constraint AS con
 JOIN pg_attribute AS att ON att.attrelid = con.conrelid AND att.attnum = con.conkey[1]
-WHERE con.contype = 'f' AND con.confrelid::regclass::text = ANY(:tables)
+JOIN pg_class AS child ON child.oid = con.conrelid
+JOIN pg_class AS parent ON parent.oid = con.confrelid
+WHERE con.contype = 'f' AND parent.relnamespace = 'mainsequence_markets'::regnamespace
+  AND parent.relname = ANY(:tables)
 """
 PORTFOLIO_STATEMENTS = len(DATASETS) + 1
 
@@ -80,14 +84,14 @@ def markets(postgresql_markets, monkeypatch):
     monkeypatch.setattr(deletion, "account_delete_impact", no_impact)
     monkeypatch.setattr(AccountTable, "get_meta_table", classmethod(lambda cls: None))
     engine, context, operations = postgresql_markets
-    _insert(engine, "ms_markets__asset", unique_identifier="AAA")
+    _insert(engine, "asset", unique_identifier="AAA")
     return engine, context, operations
 
 
 def _account(engine, context, *portfolios: uuid.UUID) -> uuid.UUID:
     """An account whose target rows name each portfolio, with a virtual fund on the first."""
 
-    account = _insert(engine, "ms_markets__account", is_paper=True, account_is_active=True)
+    account = _insert(engine, "account", is_paper=True, account_is_active=True)
     allocation = uuid.uuid4()
     written = replace_account_target_positions_snapshot(
         context,
@@ -112,7 +116,7 @@ def _account(engine, context, *portfolios: uuid.UUID) -> uuid.UUID:
     assert len(written["rows"]) == len(portfolios)
     _insert(
         engine,
-        "ms_markets__virtualfund",
+        "virtual_fund",
         account_uid=account["uid"],
         account_target_allocation_uid=allocation,
         target_portfolio_uid=portfolios[0],
@@ -121,7 +125,7 @@ def _account(engine, context, *portfolios: uuid.UUID) -> uuid.UUID:
 
 
 def _accounts(engine) -> int:
-    return _count(engine, "SELECT count(*) FROM ms_markets__account")
+    return _count(engine, "SELECT count(*) FROM mainsequence_markets.account")
 
 
 def test_the_account_and_its_portfolios_go_in_one_transaction(markets) -> None:
@@ -181,7 +185,7 @@ def test_a_restrict_key_of_another_application_keeps_the_portfolio_and_names_it(
         connection.exec_driver_sql(
             f"CREATE TABLE {PROVIDER_TABLE} (time_index timestamptz NOT NULL, "
             f"portfolio_identifier varchar(255) NOT NULL CONSTRAINT {PROVIDER_CONSTRAINT} "
-            "REFERENCES ms_markets__portfolio (unique_identifier) ON DELETE RESTRICT)"
+            "REFERENCES mainsequence_markets.portfolio (unique_identifier) ON DELETE RESTRICT)"
         )
         connection.exec_driver_sql(
             f"INSERT INTO {PROVIDER_TABLE} VALUES (%(time)s, %(identifier)s)",
@@ -208,21 +212,21 @@ def test_the_account_alone_goes_with_its_orders_trades_and_events(markets) -> No
     account = _account(engine, context, portfolio)
     with engine.connect() as connection:
         account_identifier = connection.execute(
-            sa.text("SELECT unique_identifier FROM ms_markets__account WHERE uid = :uid"), {"uid": account}
+            sa.text("SELECT unique_identifier FROM mainsequence_markets.account WHERE uid = :uid"), {"uid": account}
         ).scalar_one()
     order = uuid.uuid4()
     _insert(
         engine,
-        "ms_markets__order",
+        "order",
         uid=order,
         account_identifier=account_identifier,
         order_manager_identifier=None,
         asset_identifier="AAA",
     )
-    _insert(engine, "ms_markets__ordersts", order_time=WHEN, order_uid=order)
+    _insert(engine, "order_state", order_time=WHEN, order_uid=order)
     _insert(
         engine,
-        "ms_markets__tradests",
+        "trades",
         trade_time=WHEN,
         trade_identifier="trade-1",
         account_identifier=account_identifier,
@@ -231,7 +235,7 @@ def test_the_account_alone_goes_with_its_orders_trades_and_events(markets) -> No
         commission_asset_identifier=None,
         settlement_asset_identifier=None,
     )
-    _insert(engine, "ms_markets__ordereventsts", event_time=WHEN, order_uid=order)
+    _insert(engine, "order_events", event_time=WHEN, order_uid=order)
     operations.clear()
 
     deleted = delete_account(context, uid=account)
@@ -263,6 +267,7 @@ def test_the_read_counts_each_portfolio_through_the_series_index(markets) -> Non
     operations.clear()
 
     read = portfolio_repository.read_account_with_portfolios(context, uid=account)
+    lengthen_ledgers(engine)
     plan = explain(engine, portfolio_repository.build_read_account_with_portfolios_operation(context, uid=account))
 
     assert operations == ["read"]

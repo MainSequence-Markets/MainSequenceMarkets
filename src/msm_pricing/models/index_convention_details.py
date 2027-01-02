@@ -9,7 +9,6 @@ from sqlalchemy.types import JSON, Uuid
 from msm.base import (
     MarketsBase,
     MarketsMetaTableMixin,
-    markets_table_args,
 )
 from msm.models import IndexTable
 
@@ -17,14 +16,14 @@ from msm.models import IndexTable
 class IndexConventionDetailsTable(MarketsMetaTableMixin, MarketsBase):
     """Pricing convention details linked to a canonical market index."""
 
-    __metatable_identifier__ = "IndexConventionDetails"
+    __tablename__ = "index_convention_details"
     __metatable_description__ = (
-        "Pricing index convention detail table keyed by IndexTable.uid. Stores "
-        "serialized convention payloads, index family, format, source, and metadata "
-        "used to reconstruct QuantLib index definitions."
+        "One row per interest rate index with a pricing convention. The rules that rebuild a "
+        "reference rate to value bonds and swaps, stored as one payload."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
+    __metatable_concept_name__ = "Index Convention"
+    __metatable_labels__ = ["fixed-income", "interest-rates", "reference-data"]
+    __table_args__ = (
         Index(
             None,
             "index_family",
@@ -45,31 +44,33 @@ class IndexConventionDetailsTable(MarketsMetaTableMixin, MarketsBase):
         nullable=False,
         info={
             "label": "Index UID",
-            "description": "Foreign key to the canonical index or index convention row used by pricing.",
+            "description": "Index that the convention is for.",
         },
     )
     index_family: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
         info={
-            "label": "Index Family",
-            "description": "Pricing index family used to dispatch index convention reconstruction.",
+            "label": "Index family",
+            "description": (
+                "Family of the index, such as SOFR or EURIBOR, which decides how it is rebuilt."
+            ),
         },
     )
     convention_dump: Mapped[dict] = mapped_column(
         JSON,
         nullable=False,
         info={
-            "label": "Convention Dump",
-            "description": "Serialized index convention payload used to rebuild pricing index objects.",
+            "label": "Convention dump",
+            "description": "The convention itself, in the serialization format.",
         },
     )
     serialization_format: Mapped[str] = mapped_column(
         String(128),
         nullable=False,
         info={
-            "label": "Serialization Format",
-            "description": "Serialization format used for the stored pricing payload.",
+            "label": "Serialization format",
+            "description": "Format of the stored convention.",
         },
     )
     source: Mapped[str | None] = mapped_column(
@@ -77,7 +78,9 @@ class IndexConventionDetailsTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Source",
-            "description": "Source system, workflow, or provider that produced the row.",
+            "description": (
+                "System or provider that the convention came from; null when not stated."
+            ),
         },
     )
     metadata_json: Mapped[dict | None] = mapped_column(
@@ -86,7 +89,9 @@ class IndexConventionDetailsTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Metadata",
-            "description": "Structured metadata JSON for provider, pricing, or workflow-specific attributes.",
+            "description": (
+                "Further attributes of the convention, as JSON; null when there are none."
+            ),
         },
     )
 

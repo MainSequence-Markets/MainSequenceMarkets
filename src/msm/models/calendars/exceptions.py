@@ -10,7 +10,6 @@ from sqlalchemy.types import JSON, Uuid
 from msm.base import (
     MarketsBase,
     MarketsMetaTableMixin,
-    markets_table_args,
     new_markets_uid,
 )
 
@@ -20,16 +19,33 @@ from .core import CalendarTable
 class CalendarExceptionTable(MarketsMetaTableMixin, MarketsBase):
     """One dated departure from a calendar's session rules (ADR 0055)."""
 
-    __metatable_identifier__ = "CalendarException"
+    __tablename__ = "calendar_exception"
     __metatable_description__ = (
-        "Calendar exception table keyed by calendar_uid, local_date, "
-        "session_label, exception_type and source. Each row is one dated "
-        "departure from the calendar's session rules: a closed day, an early "
-        "close, a late open, or a session on a date the rules have none. "
-        "source records who wrote the row: an adapter's name or user."
+        "One row per date on which a market departs from its regular hours: a holiday, an early "
+        "close, a late open or an extra session."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
+    __metatable_concept_name__ = "Trading Calendar Exception"
+    __metatable_labels__ = ["calendars", "reference-data"]
+    __metatable_example_queries__ = [
+        {
+            "name": "Which market holidays come in the next thirty days?",
+            "description": (
+                "Dates on which a market is closed all day. An empty session label means the whole "
+                "day."
+            ),
+            "sql": (
+                "SELECT c.unique_identifier, c.display_name, x.local_date, x.name\n"
+                "FROM mainsequence_markets.calendar_exception AS x\n"
+                "JOIN mainsequence_markets.calendar AS c ON c.uid = x.calendar_uid\n"
+                "WHERE x.exception_type = 'CLOSED'\n"
+                "  AND x.session_label = ''\n"
+                "  AND x.local_date >= CURRENT_DATE\n"
+                "  AND x.local_date < CURRENT_DATE + 30\n"
+                "ORDER BY x.local_date, c.unique_identifier"
+            ),
+        },
+    ]
+    __table_args__ = (
         Index(
             None,
             "calendar_uid",
@@ -47,7 +63,7 @@ class CalendarExceptionTable(MarketsMetaTableMixin, MarketsBase):
         default=new_markets_uid,
         info={
             "label": "UID",
-            "description": "Canonical UUID primary key for this calendar exception row.",
+            "description": "Permanent ID of the calendar exception.",
         },
     )
     calendar_uid: Mapped[uuid.UUID] = mapped_column(
@@ -56,15 +72,15 @@ class CalendarExceptionTable(MarketsMetaTableMixin, MarketsBase):
         nullable=False,
         info={
             "label": "Calendar UID",
-            "description": "CalendarTable.uid for the calendar that owns this exception.",
+            "description": "Calendar whose regular hours do not hold on this date.",
         },
     )
     local_date: Mapped[dt.date] = mapped_column(
         Date,
         nullable=False,
         info={
-            "label": "Local Date",
-            "description": "Calendar-local date this exception applies to.",
+            "label": "Local date",
+            "description": "Date of the exception, in the calendar's timezone.",
         },
     )
     session_label: Mapped[str] = mapped_column(
@@ -72,32 +88,38 @@ class CalendarExceptionTable(MarketsMetaTableMixin, MarketsBase):
         nullable=False,
         default="",
         info={
-            "label": "Session Label",
-            "description": "Session the exception changes; empty for the whole day.",
+            "label": "Session label",
+            "description": "Session that changes; empty when it is the whole day.",
         },
     )
     exception_type: Mapped[str] = mapped_column(
         String(32),
         nullable=False,
         info={
-            "label": "Exception Type",
-            "description": "CLOSED, EARLY_CLOSE, LATE_OPEN, or OPEN.",
+            "label": "Exception type",
+            "description": "What changes: CLOSED, EARLY_CLOSE, LATE_OPEN or OPEN.",
         },
     )
     opens_at_local: Mapped[str | None] = mapped_column(
         String(8),
         nullable=True,
         info={
-            "label": "Opens At (Local)",
-            "description": "Wall-clock open time HH:MM:SS that replaces the rule's; null where the rule's holds.",
+            "label": "Opens at (local)",
+            "description": (
+                "Opening time on this date, HH:MM:SS in the calendar's timezone; null when the "
+                "regular one holds."
+            ),
         },
     )
     closes_at_local: Mapped[str | None] = mapped_column(
         String(8),
         nullable=True,
         info={
-            "label": "Closes At (Local)",
-            "description": "Wall-clock close time HH:MM:SS that replaces the rule's; null where the rule's holds.",
+            "label": "Closes at (local)",
+            "description": (
+                "Closing time on this date, HH:MM:SS in the calendar's timezone; null when the "
+                "regular one holds."
+            ),
         },
     )
     name: Mapped[str | None] = mapped_column(
@@ -105,7 +127,9 @@ class CalendarExceptionTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Name",
-            "description": "Optional name of the exception, such as Thanksgiving Day.",
+            "description": (
+                "Name of the exception, such as Thanksgiving Day; null when it has none."
+            ),
         },
     )
     source: Mapped[str] = mapped_column(
@@ -114,15 +138,19 @@ class CalendarExceptionTable(MarketsMetaTableMixin, MarketsBase):
         default="user",
         info={
             "label": "Source",
-            "description": "Who wrote the row: an adapter's name such as pandas_market_calendars, or user.",
+            "description": (
+                "Who wrote it: the name of a source, such as pandas_market_calendars, or user."
+            ),
         },
     )
     metadata_json: Mapped[dict | None] = mapped_column(
         JSON,
         nullable=True,
         info={
-            "label": "Metadata JSON",
-            "description": "Structured metadata for this exception.",
+            "label": "Metadata",
+            "description": (
+                "Further attributes of the exception, as JSON; null when there are none."
+            ),
         },
     )
 

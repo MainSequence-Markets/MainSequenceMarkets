@@ -12,7 +12,6 @@ import datetime as dt
 import uuid
 
 import pytest
-import sqlalchemy as sa
 
 from metatables.api.backend.backends.restricted_sql import parameters_for
 from msm.repositories import complete_reads
@@ -35,7 +34,15 @@ from msm.services.accounts.account_virtual_allocations import (
 from msm.services.target_positions import AccountTargetPositionsSnapshotExistsError
 from tests.support.account_registration import _record_operations
 from tests.support.account_snapshots import account_read_operations, seed_account_snapshots
-from tests.support.sqlite_markets import WHEN, _account, _asset, _insert, _portfolio, _rows
+from tests.support.sqlite_markets import (
+    WHEN,
+    _account,
+    _asset,
+    _insert,
+    _portfolio,
+    _rows,
+    reflected_table,
+)
 
 EARLIER = WHEN - dt.timedelta(days=1)
 
@@ -88,7 +95,7 @@ def _in_asset(asset, quantity):
 def _copies(engine, table_name, template, rows):
     """Insert ``rows``, each ``template`` with its own values, in one statement."""
 
-    table = sa.Table(table_name, sa.MetaData(), autoload_with=engine)
+    table = reflected_table(engine, table_name)
     with engine.begin() as connection:
         connection.execute(table.insert(), [{**template, **row} for row in rows])
 
@@ -96,7 +103,7 @@ def _copies(engine, table_name, template, rows):
 def _snapshot(engine, name, when, label, ticker):
     _insert(
         engine,
-        "ms_markets__assetsnapshotsts",
+        "asset_snapshots",
         time_index=when,
         asset_identifier=name,
         name=label,
@@ -113,7 +120,7 @@ def test_a_target_read_is_one_statement_with_its_labels(sqlite_markets, monkeypa
     portfolio = _portfolio(engine)
     (identifier,) = _rows(
         engine,
-        "SELECT unique_identifier FROM ms_markets__portfolio WHERE uid = :uid",
+        "SELECT unique_identifier FROM mainsequence_markets__portfolio WHERE uid = :uid",
         uid=portfolio.hex,
     )
     _target(sqlite_markets, account, [_in_portfolio(portfolio, 0.5)], when=EARLIER)
@@ -182,10 +189,10 @@ def test_a_target_read_finds_the_latest_of_many_snapshots(sqlite_markets) -> Non
     account = _account(engine)
     portfolio = _portfolio(engine)
     _target(sqlite_markets, account, [_in_portfolio(portfolio, 0.1)], when=EARLIER)
-    (template,) = _rows(engine, "SELECT * FROM ms_markets__positionset")
+    (template,) = _rows(engine, "SELECT * FROM mainsequence_markets__position_set")
     _copies(
         engine,
-        "ms_markets__positionset",
+        "position_set",
         template,
         [
             {"uid": uuid.uuid4().hex, "position_set_time": EARLIER - dt.timedelta(minutes=minute)}
@@ -209,10 +216,10 @@ def test_a_target_read_labels_a_portfolio_whatever_the_number_of_portfolios(
     engine = sqlite_markets.engine
     account = _account(engine)
     first = _portfolio(engine)
-    (template,) = _rows(engine, "SELECT * FROM ms_markets__portfolio WHERE uid = :uid", uid=first.hex)
+    (template,) = _rows(engine, "SELECT * FROM mainsequence_markets__portfolio WHERE uid = :uid", uid=first.hex)
     _copies(
         engine,
-        "ms_markets__portfolio",
+        "portfolio",
         template,
         [{"uid": uuid.uuid4().hex, "unique_identifier": f"filler-{index}"} for index in range(500)],
     )
@@ -527,10 +534,10 @@ def test_holdings_by_fund_find_the_latest_of_many_holdings_sets(sqlite_markets) 
     account = _account(engine)
     _asset(engine, "AAPL")
     _holdings(sqlite_markets, account, [("AAPL", 1.0)], when=EARLIER)
-    (template,) = _rows(engine, "SELECT * FROM ms_markets__accountholdingsset")
+    (template,) = _rows(engine, "SELECT * FROM mainsequence_markets__account_holdings_set")
     _copies(
         engine,
-        "ms_markets__accountholdingsset",
+        "account_holdings_set",
         template,
         [
             {"uid": uuid.uuid4().hex, "time_index": EARLIER - dt.timedelta(minutes=minute)}

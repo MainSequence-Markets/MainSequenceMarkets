@@ -243,10 +243,10 @@ steps are now `0024` to `0026`, and ADR 0048 and the 3.x upgrade guide say so.
   counts current targets again after the update and, if any appeared, clears
   `retired_at` again (only while it still holds the value it set) and answers
   `409`. The target write is the other half: it locks the named `Portfolio` rows
-  `FOR SHARE` in a CTE and gates its allocation upsert on every one being live,
-  so a write that waited on an uncommitted retirement writes nothing once it
-  commits. A refused write runs only the idempotent default allocation-model
-  upsert. Both orderings were run against PostgreSQL 16 with two sessions.
+  `FOR SHARE` in its first statement and is refused unless every one is live,
+  so a write that waited on an uncommitted retirement is refused once it
+  commits. A refused write changes nothing (#188). Both orderings are tested on
+  PostgreSQL with two sessions.
 - **Virtual funds.** Decision 4's rule is applied per allocation run: applying an
   allocation whose snapshot time is at or after a fund portfolio's `retired_at`
   writes nothing, in the Markets API route and in

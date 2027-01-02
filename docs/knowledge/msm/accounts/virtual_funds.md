@@ -188,7 +188,9 @@ PositionSetTable.uid
   -> AssetTable identity rows
 ```
 
-The holdings set is the one captured at exactly `valuation_time`. The target is
+The holdings set is the one captured at exactly `valuation_time`. A set whose rows were
+never written is refused as not found; a flat one is allocated with no holdings
+([when a holdings set is a snapshot](index.md#when-a-holdings-set-is-a-snapshot)). The target is
 the `PositionSet` the caller passes, used as it is. A target is in force from
 its own `position_set_time` on, so a capture taken after the target was written
 is allocated against it. A `PositionSet` written after `valuation_time` is
@@ -299,7 +301,7 @@ No fund is written for a portfolio retired at or before the plan's time
 
 ## Markets API
 
-An application without grants on `mainsequence.markets` allocates through the
+An application without grants on `mainsequence_markets` allocates through the
 Markets API. It sends the sized targets and no price:
 
 | Route | `MarketsClient` method |

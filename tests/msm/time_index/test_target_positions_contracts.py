@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from msm.base import table_identifier
 from msm.time_index.accounts import TargetPositions, TargetPositionsConfiguration
 from msm.time_index.accounts.constants import TARGET_TYPE_ASSET, TARGET_TYPE_PORTFOLIO
 from msm.time_index.accounts.storage import TargetPositionsStorage
@@ -21,9 +22,9 @@ from msm.services.target_positions import (
 
 def test_target_positions_storage_declares_target_foreign_keys() -> None:
     assert set(markets_foreign_key_target_identifiers(TargetPositionsStorage)) == {
-        AssetTable.__table__.name,
-        PortfolioTable.__table__.name,
-        PositionSetTable.__table__.name,
+        table_identifier(AssetTable),
+        table_identifier(PortfolioTable),
+        table_identifier(PositionSetTable),
     }
 
     position_set_column = TargetPositionsStorage.__table__.columns["position_set_uid"]

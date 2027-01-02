@@ -10,7 +10,6 @@ from sqlalchemy.types import JSON, Uuid
 from msm.base import (
     MarketsBase,
     MarketsMetaTableMixin,
-    markets_table_args,
     new_markets_uid,
 )
 
@@ -18,15 +17,14 @@ from msm.base import (
 class CalendarTable(MarketsMetaTableMixin, MarketsBase):
     """Calendar identity and the range its rules and exceptions are complete for."""
 
-    __metatable_identifier__ = "Calendar"
+    __tablename__ = "calendar"
     __metatable_description__ = (
-        "Calendar identity table keyed by unique_identifier. Stores the durable "
-        "calendar definition, source adapter identity, timezone, and the range "
-        "its session rules and exceptions are complete for. Used by portfolios, "
-        "execution, pricing, settlement, and custom market workflows."
+        "One row per calendar, such as the trading days of a stock exchange or the settlement "
+        "days of a currency. Its timezone, its source, and the dates it is complete for."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
+    __metatable_concept_name__ = "Trading Calendar"
+    __metatable_labels__ = ["calendars", "reference-data"]
+    __table_args__ = (
         Index(None, "unique_identifier", unique=True),
         Index(None, "calendar_type"),
         Index(None, "source", "source_identifier"),
@@ -38,31 +36,36 @@ class CalendarTable(MarketsMetaTableMixin, MarketsBase):
         default=new_markets_uid,
         info={
             "label": "UID",
-            "description": "Canonical UUID primary key for this calendar identity row.",
+            "description": "Permanent ID of the calendar.",
         },
     )
     unique_identifier: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
         info={
-            "label": "Unique Identifier",
-            "description": "Stable business key used for idempotent calendar lookup and joins.",
+            "label": "Unique identifier",
+            "description": (
+                "Business key of the calendar, unique and permanent, used to find and join it."
+            ),
         },
     )
     display_name: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
         info={
-            "label": "Display Name",
-            "description": "Human-readable calendar name shown in tools, examples, and reports.",
+            "label": "Display name",
+            "description": "Name of the calendar shown to people.",
         },
     )
     calendar_type: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
         info={
-            "label": "Calendar Type",
-            "description": "Calendar purpose such as TRADING, SETTLEMENT, FIXING, BUSINESS, HOLIDAY, EVENT, or CUSTOM.",
+            "label": "Calendar type",
+            "description": (
+                "What the calendar is for, such as TRADING, SETTLEMENT, FIXING, BUSINESS, "
+                "HOLIDAY, EVENT or CUSTOM."
+            ),
         },
     )
     timezone: Mapped[str] = mapped_column(
@@ -71,7 +74,9 @@ class CalendarTable(MarketsMetaTableMixin, MarketsBase):
         default="UTC",
         info={
             "label": "Timezone",
-            "description": "IANA timezone used to interpret local calendar dates and session labels.",
+            "description": (
+                "IANA timezone of its local dates and times, such as America/New_York."
+            ),
         },
     )
     source: Mapped[str | None] = mapped_column(
@@ -79,39 +84,48 @@ class CalendarTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Source",
-            "description": "Adapter or provider that wrote this calendar's rules and exceptions.",
+            "description": "Source that wrote its hours and exceptions; null when not stated.",
         },
     )
     source_identifier: Mapped[str | None] = mapped_column(
         String(255),
         nullable=True,
         info={
-            "label": "Source Identifier",
-            "description": "Provider-specific calendar key such as NYSE, TARGET, CME_EQ_INDEX, or a user-defined name.",
+            "label": "Source identifier",
+            "description": (
+                "Name of the calendar at its source, such as NYSE or TARGET; null when it has none."
+            ),
         },
     )
     valid_from: Mapped[dt.date | None] = mapped_column(
         Date,
         nullable=True,
         info={
-            "label": "Valid From",
-            "description": "First local date the calendar's rules and exceptions are complete for; null when unbounded.",
+            "label": "Valid from",
+            "description": (
+                "First local date its hours and exceptions are complete for; null when there is "
+                "no limit."
+            ),
         },
     )
     valid_to: Mapped[dt.date | None] = mapped_column(
         Date,
         nullable=True,
         info={
-            "label": "Valid To",
-            "description": "Last local date the calendar's source can answer for; null when unbounded.",
+            "label": "Valid to",
+            "description": (
+                "Last local date its source can answer for; null when there is no limit."
+            ),
         },
     )
     metadata_json: Mapped[dict | None] = mapped_column(
         JSON,
         nullable=True,
         info={
-            "label": "Metadata JSON",
-            "description": "Structured metadata for provider, desk, market, or workflow-specific calendar attributes.",
+            "label": "Metadata",
+            "description": (
+                "Further attributes of the calendar, as JSON; null when there are none."
+            ),
         },
     )
 

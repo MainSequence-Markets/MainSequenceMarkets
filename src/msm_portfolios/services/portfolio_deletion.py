@@ -34,9 +34,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from mainsequence.logconf import logger as _mainsequence_logger
-from metatables import TransferOutcomeUnknown
+from metatables import MetaTableImpact, TransferOutcomeUnknown
 
-from msm.api.http import TableImpact
 from msm.models import PortfolioTable
 from msm.repositories.account_deletion import ACCOUNT_HISTORY_REFERENCES
 from msm.repositories.base import MarketsRepositoryContext
@@ -73,7 +72,7 @@ _CONFLICT_MARKERS = ("foreign key", "violates", "referenced", "restrict", "const
 class PortfolioDeleteImpact:
     """MetaTables' delete impact for the portfolio table, passed through as it answers."""
 
-    impact: TableImpact | None
+    impact: MetaTableImpact | None
     warnings: list[str] = field(default_factory=list)
     blockers: list[str] = field(default_factory=list)
 

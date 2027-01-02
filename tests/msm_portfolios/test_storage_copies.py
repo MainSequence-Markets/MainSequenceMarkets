@@ -21,8 +21,8 @@ class ProviderBase(DeclarativeBase):
 
 class CopyTestLedger(PortfolioEventLedgerInstance, ProviderBase):
     __instance_key__ = "copytest"
-    __metatable_namespace__ = "my-provider"
-    __markets_storage_app__ = "my_provider"
+    __metatable_concept_name__ = "Copy Test Ledger"
+    __metatable_namespace__ = "my_provider"
 
 
 def test_the_real_copier_keeps_one_identity_per_source_and_target() -> None:
@@ -35,7 +35,9 @@ def test_the_real_copier_keeps_one_identity_per_source_and_target() -> None:
         TimeIndexMetaTable.model_construct(
             uid="instance-uid",
             data_source_uid="00000000-0000-0000-0000-000000000001",
-            identifier=instance.__metatable_identifier__,
+            namespace=instance.__table__.schema,
+            physical_schema=instance.__table__.schema,
+            physical_table_name=instance.__table__.name,
         )
     )
     try:

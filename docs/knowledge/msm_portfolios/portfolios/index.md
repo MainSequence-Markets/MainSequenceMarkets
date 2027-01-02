@@ -184,10 +184,9 @@ Portfolio updaters use canonical time-indexed frames. Portfolio identity should
 be deterministic: configuration hashes and signal/rebalance UIDs must be stable
 for equivalent configuration payloads.
 
-Canonical markets updaters derive their published identifiers from the same
-rule as MetaTables: the Markets namespace keeps bare logical identifiers, and a
-producer's namespace prefixes those of its own tables. The default TimeIndexTableUpdater
-`hash_namespace` is `mainsequence.markets`. An explicit one isolates update identities
+Canonical markets updaters take their published identifiers from their tables'
+namespaces and names. The default TimeIndexTableUpdater
+`hash_namespace` is `mainsequence_markets`. An explicit one isolates update identities
 for tests or experiments; it isolates no data.
 
 Signal observation, rebalance decision, execution, valuation, and analytical
@@ -204,7 +203,7 @@ from msm.api.calendars import Calendar
 from msm.api.portfolios import Portfolio
 
 msm.start_engine(
-    models=["Calendar", "CalendarSessionRule", "CalendarException", "Portfolio"]
+    models=["calendar", "calendar_session_rule", "calendar_exception", "portfolio"]
 )
 
 calendar = Calendar.create_from_pandas_calendar(
@@ -501,11 +500,35 @@ Every read is compiled SQL on Markets' own tables (`PortfoliosStorage`,
 `PortfolioWeightsStorage`, `SignalWeightsStorage`) and on nothing else. A
 published series is stored only there, whichever application computed it.
 
-`latest_portfolio_weights(...)` reads portfolio weights by
-`PortfolioTable.unique_identifier`, which is the storage-facing
-`portfolio_identifier`. Pass `as_of=True` for latest-at-or-before snapshot
-selection, `as_of=False` for exact timestamp matching, and `order="asc"` for
-the earliest snapshot when no `weights_date` is given.
+`latest_portfolio_weights(...)` answers the assets each portfolio holds and
+their weights, by `PortfolioTable.unique_identifier`. The weights table has a row
+for an asset only at the times its position changed
+([ADR 0065](../../../ADR/0065-every-portfolio-keeps-a-ledger.md)), so the read
+takes each asset's last row, not the rows at the portfolio's last time:
+
+| Time | Asset | Weight | Held now |
+| --- | --- | --- | --- |
+| Monday | A | 0.5 | Yes: its last row |
+| Monday | B | 0.3 | |
+| Monday | C | 0.2 | Yes: its last row |
+| Tuesday | B | 0.0 | No: sold |
+
+- **As of a time.** The default. Each asset's last row at or before
+  `weights_date`, or its last row of all without one. An asset whose last weight
+  is zero was sold and is left out.
+- **What a weight is.** The asset's share of the net asset value after its own
+  last change, which is the row's `time_index`. It is not revalued at today's
+  prices: A has not traded since Monday, so its weight is Monday's. The weights of
+  one portfolio can be from different times and are not shares of one total.
+- **At exactly a time.** `as_of=False` with a `weights_date` answers the rows
+  written at that time: what changed then, with a sold asset at zero, and not all
+  the assets held. On Tuesday that is B alone.
+- **The first change.** `order="asc"` answers as of each portfolio's first change
+  instead of its last, or as of its first change at or after `weights_date`.
+
+`get_portfolio_weights_snapshot_response(...)` answers the same weights for one
+portfolio. Its `weights_date` is the time of the portfolio's last change, also when
+that change sold an asset. With a `weights_date` it answers exactly that time.
 
 `portfolio_values(...)` reads value rows for one or more portfolios, with
 optional `start`, `end`, `latest_only` and `limit`. `signal_weights(...)`
@@ -551,7 +574,7 @@ each operation is compiled SQL on Markets' table; under `remote` it is
 | --- | --- |
 | `publish(key, rows)` | Writes rows of one key in one transaction. A row equal to the stored row of the same time (and asset) is skipped; a different one refuses the call and nothing is written. At most `PUBLISH_MAX_ROWS` (10,000) rows per call. Answers a `SeriesPublication`: rows written and skipped, and the key's first time, last time and row count after the call. |
 | `window(keys, start, end, columns, ...)` | Rows of several keys with `start <= time_index <= end`, one page of at most `limit` rows (default 5,000, at most `READ_MAX_ROWS`, 9,000) from `offset`; `newest_first` reverses the order. The two weights series also take `assets`. |
-| `last(keys, at, ...)` | The last rows at or before `at` (before it with `inclusive=False`): per key, or per asset with `by="asset"` on the two weights series. At most 9,000 rows. |
+| `last(keys, at, ...)` | The last rows at or before `at` (before it with `inclusive=False`): per key, or per asset with `by="asset"` on the two weights series. A portfolio's weights per key are only the assets that changed last; `weights_as_of` answers what it holds. At most 9,000 rows. |
 | `bounds(keys)` | First time, last time and row count of each key, in the order given. |
 | `assets(key)` | Every asset the key has ever had a row for. The values series answers the assets of the portfolio's weights. |
 | `delete_after(key, time)` | Deletes the key's rows after `time`, so they can be published again. |
@@ -635,12 +658,12 @@ uses the latest observation at or before each rebalance date.
 
 - **The node.** `SignalWeights` and its subclasses (`FixedWeights`, `MarketCap`,
   `ExternalWeights`, `IntradayTrend`, `ETFReplicator`) are MetaTables updaters.
-  Their `output_table=` is the producer's own `SignalWeightsTS` instance, which
+  Their `output_table=` is the producer's own `signal_weights` instance, which
   holds every signal it computes, keyed by `signal_uid`. Markets' own table is
   refused: only publishing writes it.
 - **Its update.** It writes the signal's `SignalMetadata` row when that is
   missing or changed. It keeps the computed rows after the signal's last row in
-  its table, publishes them to Markets' `SignalWeightsTS` (`SignalWeightsSeries`,
+  its table, publishes them to Markets' `signal_weights` (`SignalWeightsSeries`,
   with the publish rules and the manager check), and returns them, and MetaTables
   writes them to the table.
 - **Failures.** A failed publish writes nothing. A write that fails after the
@@ -662,9 +685,13 @@ from msm_portfolios.time_index.signals.storage import SignalWeightsInstance
 
 
 class ProviderSignalWeights(SignalWeightsInstance, ProviderBase):  # its own base
-    __instance_key__ = "signals"
-    __metatable_namespace__ = "my-provider"
-    __markets_storage_app__ = "my_provider"
+    __instance_key__ = "signals"  # my_provider.signal_weights__signals
+    __metatable_namespace__ = "my_provider"
+    __metatable_concept_name__ = "My Provider Signal Weight"
+    __metatable_description__ = (
+        "One row per signal, asset and time. The weight a signal My Provider computes "
+        "gives an asset."
+    )
 ```
 
 ```python
@@ -674,7 +701,7 @@ from my_provider.tables import ProviderSignalWeights
 signal = FixedWeights.from_signal_configuration(
     fixed_weights_configuration,
     output_table=ProviderSignalWeights,
-    namespace="my-provider",
+    namespace="my_provider",
 )
 ```
 
@@ -819,7 +846,7 @@ it calls one.
 | `publish_signal_weights(signal_uid, observations, *, description=None)` | Creates the signal's `SignalMetadata` row on its first publication (its manager is the caller), publishes `{time: {asset: weight}}` observations, and answers rows written and skipped, the assets, and the first and last time. |
 | `signal_history(signal_uids, *, latest=0)` | First and last observation of many signals in one call; with `latest`, each signal's latest observations as a time by asset matrix. |
 | `portfolio_history(portfolio_identifier, *, limit=100, offset=0)` | A portfolio's values newest first, with the total count. |
-| `weights_as_of(portfolio_identifiers, at=None)` | Each portfolio's latest executed weights at or before `at`. |
+| `weights_as_of(portfolio_identifiers, at=None)` | The assets each portfolio holds at `at`, or now, and their weights: each asset's last row by then, without the assets sold. A weight is the one after the asset's last change, not revalued at later prices. |
 | `portfolio_preflight(portfolio_configuration, *, portfolio_identifier=None)` | Why a portfolio cannot run yet, for example a published signal with no observation. A computed signal is computed by the run. |
 | `run_portfolios(portfolio_configurations, *, rebalance_output_table=None, event_ledger_output_table=None, namespace=None, portfolio_resolver=None, updaters=(), node_job=None, max_parallel_nodes=-1)` | Runs every portfolio's ledger, and the producer's own `updaters`, in one joined MetaTables run from each signal's first observation (shared prices, calendar events, computed signals and inputs once, each rebalance, each ledger), in this process or in node Jobs. Creates each `Portfolio` row when it does not exist (its manager is the caller), publishes the weights and values each ledger projects, and answers `ran`, `failed` and `updaters` (see "Running portfolios"). |
 | `run_portfolio(portfolio_configuration, *, rebalance_output_table=None, event_ledger_output_table=None, ..., node_job=None, max_parallel_nodes=-1)` | `run_portfolios` for one portfolio: answers what was written and whether a first rebalance happened, or raises what stopped it. |
@@ -855,14 +882,21 @@ class ProviderBase(DeclarativeBase):
 
 class ProviderRebalanceState(PortfolioRebalanceStateInstance, ProviderBase):
     __instance_key__ = "main"
-    __metatable_namespace__ = "my-provider"
-    __markets_storage_app__ = "my_provider"
+    __metatable_namespace__ = "my_provider"
+    __metatable_concept_name__ = "My Provider Rebalance State"
+    __metatable_description__ = (
+        "One row per portfolio, asset and time. What each rebalance of My Provider's "
+        "portfolios still has to trade."
+    )
 
 
 class ProviderEventLedger(PortfolioEventLedgerInstance, ProviderBase):
     __instance_key__ = "main"
-    __metatable_namespace__ = "my-provider"
-    __markets_storage_app__ = "my_provider"
+    __metatable_namespace__ = "my_provider"
+    __metatable_concept_name__ = "My Provider Portfolio Event"
+    __metatable_description__ = (
+        "One row per event that changed a portfolio My Provider runs."
+    )
 ```
 
 ```python
@@ -880,13 +914,13 @@ Each class is a `class` statement at the top level of a module of the
 application's repository, never one a function returns or one in the script that
 is run: a node Job run in another process imports it by its address
 (`my_provider.tables:ProviderRebalanceState`, ADR 0066). Its own attributes say
-which instance it is: `__instance_key__`, `__metatable_namespace__` and
-`__markets_storage_app__` are required, and none falls back to Markets' own
-namespace or app. The class also inherits the application's declarative base.
+which instance it is: `__instance_key__` and `__metatable_namespace__` are required, and
+neither falls back to Markets' own. The class also states its own concept name and
+description, which two projects cannot share, and inherits the application's declarative
+base. The columns' texts come from the contract.
 
-Its table is `<storage_app>__<contract>__<instance_key>` and its MetaTable
-identifier `<Contract>.<instance_key>`, prefixed with the namespace when it is not
-the default Markets one (`my-provider.PortfolioRebalanceStateTS.main`). The
+Its table is `<contract>__<instance_key>` in the application's namespace:
+`my_provider.portfolio_rebalance_state__main`. The
 application's Alembic provider targets its base's metadata and lists the classes
 as `metatable_models`. The instance's foreign keys point at Markets' own column
 objects and no Markets table is copied into that metadata, so autogenerate
@@ -898,7 +932,7 @@ the same way; `__cadence__` is for a contract that declares none.
 Bind the engine to them with `rebalance_output_table=` and
 `event_ledger_output_table=` on `PortfolioValues`, `PortfolioWeights` and
 `run_portfolio`, and with `output_table=` on the calendar events updater and on a
-computed signal (its `SignalWeightsTS` instance,
+computed signal (its `signal_weights` instance,
 [A Computed Signal Is Its Own Node](#a-computed-signal-is-its-own-node)). `namespace=` on a node is the MetaTables
 hash namespace of the chain, not a table's namespace; a private table's
 namespace comes from its class. `InterpolatedPrices` requires `output_table=`,
@@ -1184,12 +1218,12 @@ signal, which their producer declares and migrates:
 | PortfolioRebalance          |------------------------------->| PortfolioRebalanceStateStorage       |
 | PortfolioEngine             |------------------------------->| PortfolioEventLedgerStorage          |
 | PortfolioWeights            |------------------------------->| PortfolioWeightsStorage              |
-| SignalWeights               |------------------------------->| producer's SignalWeightsTS           |
+| SignalWeights               |------------------------------->| producer's signal_weights instance   |
 |                             |        and publishes to        | Markets' SignalWeightsStorage        |
 | PortfolioValues             |------------------------------->| PortfoliosStorage                    |
 | PortfolioAnalytics         |------------------------------->| PortfolioAnalyticsStorage           |
 | External price updaters     |------------------------------->| ExternalPricesStorage                |
-| InterpolatedPrices          |------------------------------->| producer's InterpolatedPricesTS      |
+| InterpolatedPrices          |------------------------------->| producer's interpolated prices       |
 +-----------------------------+                                +--------------------------------------+
           engine node                                                         PlatformTimeIndexMetaTable
 
@@ -1398,13 +1432,16 @@ class Base(DeclarativeBase):
 
 class MyInterpolatedPrices(InterpolatedPricesInstance, Base):
     __instance_key__ = interpolated_prices_instance_key(
-        source_table_name="my_app__bars_1d",  # MyBars.__table__.name
+        source_table="my_app.daily_bars",  # MyBars.__table__.fullname
         source_cadence="1d",
         upsample_frequency_id="1d",
         intraday_bar_interpolation_rule="ffill",
     )
-    __metatable_namespace__ = "my-app"
-    __markets_storage_app__ = "my_app"
+    __metatable_namespace__ = "my_app"
+    __metatable_concept_name__ = "My App Interpolated Price"
+    __metatable_description__ = (
+        "One row per asset and day. My App's daily bars with the gaps filled."
+    )
     __cadence__ = "1d"  # the upsample frequency
 
 
@@ -1412,8 +1449,7 @@ class MyInterpolatedPrices(InterpolatedPricesInstance, Base):
 INTERPOLATED_PRICES_BY_PROFILE = {("1d", "ffill"): MyInterpolatedPrices}
 ```
 
-The table is `<storage_app>__interpolatedpricests__<key>`, identified as
-`<namespace>.InterpolatedPricesTS.<key>` outside Markets' namespace. MetaTables puts
+The table is `interpolated_prices__<key>` in the application's namespace. MetaTables puts
 `t_` before a key that starts with a digit and shortens a name longer than 63
 characters, so read the name from `MyInterpolatedPrices.__table__.name`. One committed
 revision creates it in every Environment.

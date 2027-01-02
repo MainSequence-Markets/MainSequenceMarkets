@@ -19,7 +19,7 @@ from msm.services.portfolios import bulk_delete_portfolio_group_memberships
 from tests.support.sqlite_markets import _count, _insert, _insert_many
 from tests.support.unanswered_calls import unanswered_reads, unanswered_write
 
-MEMBERSHIPS = "ms_markets__portfoliogroupmembership"
+MEMBERSHIPS = "portfolio_group_membership"
 
 
 def _uid(value) -> str:
@@ -27,14 +27,14 @@ def _uid(value) -> str:
 
 
 def _group(engine) -> str:
-    return _uid(_insert(engine, "ms_markets__portfoliogroup")["uid"])
+    return _uid(_insert(engine, "portfolio_group")["uid"])
 
 
 def _portfolios(engine, count: int) -> list[str]:
-    calendar = _insert(engine, "ms_markets__calendar")
+    calendar = _insert(engine, "calendar")
     rows = _insert_many(
         engine,
-        "ms_markets__portfolio",
+        "portfolio",
         [
             {"calendar_uid": calendar["uid"], "unique_identifier": f"portfolio-{index}"}
             for index in range(count)

@@ -36,14 +36,14 @@ def create_index_future_from_openfigi() -> dict[str, Any]:
     use_local_runtime()
     msm.start_engine(
         models=[
-            "AssetType",
-            "Asset",
-            "IndexType",
-            "Index",
-            "IndexDatasetAvailability",
-            "IndexFormulaDefinition",
-            "IndexFormulaInput",
-            "FutureAssetDetails",
+            "asset_type",
+            "asset",
+            "index_type",
+            "index",
+            "index_dataset_availability",
+            "index_formula_definition",
+            "index_formula_input",
+            "future_asset_details",
         ],
     )
 

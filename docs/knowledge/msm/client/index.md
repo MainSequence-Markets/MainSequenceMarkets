@@ -32,7 +32,7 @@ tables with MetaTables and Markets registries through the API.
 
 Under `remote`, `start_engine()` on a Markets row class attaches nothing.
 Remove `msm.start_engine(models=[...])` calls for Markets tables from such an
-application; it holds no grant on `mainsequence.markets`. When it attaches its
+application; it holds no grant on `mainsequence_markets`. When it attaches its
 own tables, a Markets table that is only a foreign-key target of one of them is
 referenced by physical name and not attached; a provider's own row classes
 should list only its own tables in `__required_tables__`.
@@ -183,13 +183,30 @@ same list to finish; the rows already written come back unchanged.
 equality, `<field>_contains`, `<field>__in` and `<field>__gte`/`__gt`/`__lte`/
 `__lt` filters, `order_by` (`-column` for descending), `limit` and `offset`;
 `count` takes the same filters. Remote values are typed by the row model's
-field, so a date bound arrives as a date.
+field, so a date bound arrives as a date. Every matching row up to `limit` comes
+back, 500 by default; see
+[Reads with a limit](../repositories/index.md#reads-with-a-limit).
 
-The typed asset composites batch as well: `CurrencySpot.upsert_many` and
-`Future.upsert_many` upsert the assets, then their details, each as one list,
-and `CurrencySpot.filter(asset_uids=, base_currency_uids=, quote_currency_uids=)`
+`Asset.upsert_many`, `CurrencySpot.upsert_many` and `Future.upsert_many` answer
+differently. Each asset is written with its details and its trading calendar or
+not at all, and a refused item does not stop the others. The answer has
+`upserted`, the rows written in the order given, and `failed`, the
+`unique_identifier` and `detail` of each refused item:
+
+```python
+result = Future.upsert_many(futures)
+for failure in result.failed:
+    print(failure.unique_identifier, failure.detail)  # FUT-B Calendar 'X' was not found.
+```
+
+Correct the refused items and send the list again: the assets already written
+come back unchanged. See
+[ADR 0057](../../../ADR/0057-asset-calendar-links-in-bulk-and-at-registration.md).
+
+The typed asset composites are read in bulk too: `CurrencySpot.filter(asset_uids=, base_currency_uids=, quote_currency_uids=)`
 and `Future.filter(asset_uids=, underlying_index_uids=, kinds=)` read them with
-their details.
+their details, ordered by asset uid. Each page of `limit` and `offset` is one
+MetaTables read when one answer holds its rows: at most 10,000 rows and 8 MiB.
 
 ## Holdings And Asset Snapshots
 
@@ -213,6 +230,12 @@ published = AssetSnapshots.publish(
 )
 current = AssetSnapshots.latest(tickers=["ACME"])
 ```
+
+An empty `positions` list records that the account closed every position. `get` and
+`get_many` answer that flat snapshot with its `holdings_set_uid`, its `holdings_date` and an
+empty `holdings` list. Without `overwrite=True`, a time that already has a holdings set is
+refused. `positions` is always required, and an account that still holds cash sends it as a
+position. `register_account` takes an empty list the same way.
 
 `AssetSnapshots.publish` writes only the rows that change their asset's
 snapshot at their `time_index` and returns an `AssetSnapshotPublication`
@@ -408,7 +431,8 @@ fixings, pricing details, index values, orders, trades, account holdings, target
 positions, virtual-fund holdings ...) with a class statement
 on the contract's base and its own Alembic base, for example
 `class MyTrades(TradesInstance, MyBase)` with `__instance_key__`,
-`__metatable_namespace__` and `__markets_storage_app__` (`msm.storage_instances`).
+`__metatable_namespace__`, and the concept name and description of its own rows
+(`msm.storage_instances`).
 The class gets the core storage's columns, foreign keys and grain index; the
 provider's migration provider lists it, and the provider binds its updater with
 `output_table=`. Pricing

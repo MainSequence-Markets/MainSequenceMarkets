@@ -1,6 +1,6 @@
 """One interpolation configuration is one table, declared by the producer that writes it (#95).
 
-The key is the configuration's: the source's physical table name and cadence, the upsample
+The key is the configuration's: the source's namespace, table name and cadence, the upsample
 frequency and the interpolation rule. So one committed revision names the table in every
 Environment, whatever UID the source has there.
 """
@@ -17,7 +17,6 @@ from sqlalchemy.orm import DeclarativeBase
 from metatables import (
     TimeIndexMetaTable,
     TimeIndexTableRef,
-    schema_table_name,
     sqlalchemy_naming_convention,
 )
 from msm_portfolios.contrib.prices.updaters import InterpolatedPrices, InterpolatedPricesConfig
@@ -29,11 +28,11 @@ from msm_portfolios.time_index.prices.storage import (
 )
 from tests.support.pinned_identities import DATA_SOURCE_UID, PRICES_TABLE_UID, _bound
 
-BARS = "my_provider__bars_1d"
+BARS = "my_provider.bars_1d"
 DEVELOPMENT_BARS_UID = "d0000000-0000-4000-8000-000000000001"
 PRODUCTION_BARS_UID = "e0000000-0000-4000-8000-000000000001"
 CONFIGURATION = {
-    "source_table_name": BARS,
+    "source_table": BARS,
     "source_cadence": "1d",
     "upsample_frequency_id": "1d",
     "intraday_bar_interpolation_rule": "ffill",
@@ -48,7 +47,7 @@ def _table(
     contract: type = InterpolatedPricesInstance,
     *,
     cadence: str | None = "1d",
-    storage_app: str = "my_provider",
+    namespace: str = "my_provider",
     **changed: Any,
 ) -> type:
     """A provider's table, declared on a base of its own for each case."""
@@ -58,8 +57,8 @@ def _table(
 
     attributes = {
         "__instance_key__": _key(**changed),
-        "__metatable_namespace__": "my-provider",
-        "__markets_storage_app__": storage_app,
+        "__metatable_namespace__": namespace,
+        "__metatable_concept_name__": "Provider Interpolated Price",
     }
     if cadence is not None:
         attributes["__cadence__"] = cadence
@@ -67,12 +66,15 @@ def _table(
 
 
 def _bars(
-    uid: str = DEVELOPMENT_BARS_UID, *, name: str = BARS, cadence: str = "1d"
+    uid: str = DEVELOPMENT_BARS_UID, *, table: str = BARS, cadence: str = "1d"
 ) -> TimeIndexTableRef:
+    namespace, _, name = table.rpartition(".")
     return TimeIndexTableRef(
         output_table=TimeIndexMetaTable.model_construct(
             uid=uid,
             data_source_uid=DATA_SOURCE_UID,
+            namespace=namespace,
+            physical_schema=namespace,
             physical_table_name=name,
             time_indexed_profile=None,
             cadence=cadence,
@@ -103,7 +105,7 @@ def _configuration(**changed: Any) -> InterpolatedPricesConfig:
 
 def test_each_of_the_four_values_is_part_of_the_key() -> None:
     changed = (
-        {"source_table_name": "my_provider__other_bars_1d"},
+        {"source_table": "my_provider.other_bars_1d"},
         {"source_cadence": "5m"},
         {"upsample_frequency_id": "5m"},
         {"intraday_bar_interpolation_rule": "None"},
@@ -119,7 +121,7 @@ def test_each_of_the_four_values_is_part_of_the_key() -> None:
         {"upsample_frequency_id": " 1D "},
         {"upsample_frequency_id": None},
         {"upsample_frequency_id": ""},
-        {"source_table_name": f" {BARS} "},
+        {"source_table": f" {BARS} "},
         {"intraday_bar_interpolation_rule": " ffill "},
     ],
 )
@@ -129,7 +131,7 @@ def test_the_key_reads_a_cadence_as_the_updater_does(same) -> None:
 
 @pytest.mark.parametrize("empty", [None, "", "  "])
 @pytest.mark.parametrize(
-    "argument", ["source_table_name", "source_cadence", "intraday_bar_interpolation_rule"]
+    "argument", ["source_table", "source_cadence", "intraday_bar_interpolation_rule"]
 )
 def test_the_key_needs_the_source_and_the_rule(argument, empty) -> None:
     with pytest.raises(ValueError, match=argument):
@@ -142,10 +144,7 @@ def test_the_key_needs_the_source_and_the_rule(argument, empty) -> None:
 def test_one_table_serves_a_configuration_whatever_uid_its_source_has() -> None:
     table = _table()
 
-    assert table.__table__.name == schema_table_name(
-        "my_provider", "interpolatedpricests", suffix=_key()
-    )
-    assert table.__metatable_identifier__ == f"my-provider.InterpolatedPricesTS.{_key()}"
+    assert table.__table__.fullname == f"my_provider.interpolated_prices__{_key()}"
     with _registered(table):
         for uid in (DEVELOPMENT_BARS_UID, PRODUCTION_BARS_UID):
             source = _bars(uid)
@@ -156,7 +155,7 @@ def test_one_table_serves_a_configuration_whatever_uid_its_source_has() -> None:
 
 
 def test_the_bound_table_is_where_rows_land_and_not_the_update_identity() -> None:
-    one, other = _table(), _table(storage_app="other_provider")
+    one, other = _table(), _table(namespace="other_provider")
     with _registered(one), _registered(other, "c0000000-0000-4000-8000-000000000001"):
         configuration = _configuration()
         first = InterpolatedPrices(configuration, output_table=one)
@@ -196,7 +195,7 @@ def test_the_updater_normalizes_as_the_migration_does(
 
 OTHER_TABLES = {
     "another contract": lambda: _table(ExternalPricesInstance),
-    "another source": lambda: _table(source_table_name="my_provider__other_bars_1d"),
+    "another source": lambda: _table(source_table="my_provider.other_bars_1d"),
     "another source cadence": lambda: _table(source_cadence="5m"),
     "another upsample frequency": lambda: _table(upsample_frequency_id="5m"),
     "another rule": lambda: _table(intraday_bar_interpolation_rule="None"),

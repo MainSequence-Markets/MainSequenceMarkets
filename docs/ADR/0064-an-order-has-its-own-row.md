@@ -220,7 +220,8 @@ limit.
   `Order` only from Markets' own `OrdersTS`. `msm.time_index.execution.upgrade` maps an
   application's orders as `0037` maps Markets' own (`order_uid_for_identifier`,
   `orders_from_legacy_states`, for `Order.upsert_many`); a test holds the two to the same
-  namespace and terms. The skill `accounts/execution_workflow` has the steps.
+  namespace and terms. Removed for 6.7.0 with revision `0037`
+  ([ADR 0070](0070-markets-tables-are-named-by-hand-in-their-own-schema.md)).
 - **Model ordering.** `msm.models.registration` no longer counts a key into a model's own
   table as a dependency.
 

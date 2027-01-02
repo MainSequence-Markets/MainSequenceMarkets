@@ -14,6 +14,7 @@ from msm_pricing.config import (
 from msm_pricing.models import (
     CurveBuildingDetailsTable,
     CurveTable,
+    IndexConventionDetailsTable,
     PricingMarketDataSetBindingTable,
     PricingMarketDataSetCurveBindingTable,
     PricingMarketDataSetTable,
@@ -99,35 +100,24 @@ def install_fake_pricing_bootstrap(monkeypatch):
 
     def fake_resolve_pricing_meta_table_models(models=None):
         resolved = []
-        for model in list(models or ["CurveTable"]):
-            if model == "PricingMarketDataSetTable":
+        for model in list(models or ["curve"]):
+            if model == "pricing_market_data_set":
                 resolved.append(PricingMarketDataSetTable)
-            elif model == "PricingMarketDataSetBindingTable":
+            elif model == "pricing_market_data_set_binding":
                 resolved.append(PricingMarketDataSetBindingTable)
-            elif model == "PricingMarketDataSetCurveBindingTable":
+            elif model == "pricing_market_data_set_curve_binding":
                 resolved.append(PricingMarketDataSetCurveBindingTable)
-            elif model == "CurveBuildingDetailsTable":
+            elif model == "curve_building_details":
                 resolved.append(CurveBuildingDetailsTable)
-            elif model == "CurveTable":
+            elif model == "curve":
                 resolved.append(CurveTable)
-            elif model == "DiscountCurvesStorage":
+            elif model == "discount_curves":
                 resolved.append(DiscountCurvesStorage)
-            elif model == "IndexFixingsStorage":
+            elif model == "index_fixings":
                 resolved.append(IndexFixingsStorage)
             else:
                 resolved.append(model)
         return resolved
-
-    def fake_pricing_meta_table_identifier(model):
-        model_name = str(getattr(model, "__name__", model))
-        return {
-            "CurveTable": "Curve",
-            "CurveBuildingDetailsTable": "CurveBuildingDetails",
-            "IndexConventionDetailsTable": "IndexConventionDetails",
-            "PricingMarketDataSetTable": "PricingMarketDataSet",
-            "PricingMarketDataSetBindingTable": "PricingMarketDataSetBinding",
-            "PricingMarketDataSetCurveBindingTable": "PricingMarketDataSetCurveBinding",
-        }.get(model_name, model_name)
 
     def fake_resolve_registered_markets_meta_tables(**kwargs):
         attach_calls.append(kwargs)
@@ -148,11 +138,6 @@ def install_fake_pricing_bootstrap(monkeypatch):
         fake_resolve_pricing_meta_table_models,
     )
     monkeypatch.setattr(
-        pricing_bootstrap,
-        "pricing_meta_table_identifier",
-        fake_pricing_meta_table_identifier,
-    )
-    monkeypatch.setattr(
         "msm.models.registration.resolve_registered_markets_meta_tables",
         fake_resolve_registered_markets_meta_tables,
     )
@@ -163,11 +148,11 @@ def test_attach_pricing_schemas_returns_cached_runtime_for_same_config(monkeypat
     attach_calls = install_fake_pricing_bootstrap(monkeypatch)
 
     first_runtime = pricing_bootstrap.attach_pricing_schemas(
-        models=["CurveTable"],
+        models=["curve"],
         seed_default_market_data_bindings=False,
     )
     second_runtime = pricing_bootstrap.attach_pricing_schemas(
-        models=["CurveTable"],
+        models=["curve"],
         seed_default_market_data_bindings=False,
     )
 
@@ -199,7 +184,7 @@ def test_attach_pricing_schemas_installs_market_data_configuration_override(
     install_fake_pricing_bootstrap(monkeypatch)
 
     pricing_bootstrap.attach_pricing_schemas(
-        models=["CurveTable"],
+        models=["curve"],
         seed_default_market_data_bindings=False,
         market_data_configuration={
             "market_data_set": "eod",
@@ -228,7 +213,7 @@ def test_attach_pricing_schemas_without_market_data_override_leaves_defaults(
     install_fake_pricing_bootstrap(monkeypatch)
 
     pricing_bootstrap.attach_pricing_schemas(
-        models=["CurveTable"],
+        models=["curve"],
         seed_default_market_data_bindings=False,
     )
 
@@ -267,7 +252,7 @@ def test_attach_pricing_schemas_seeds_default_market_data_bindings(
     monkeypatch.setattr(pricing_bootstrap, "create_model", fake_create_model)
 
     pricing_bootstrap.attach_pricing_schemas(
-        models=["PricingMarketDataSetBindingTable"],
+        models=["pricing_market_data_set_binding"],
         seed_default_market_data_bindings=True,
     )
 
@@ -325,7 +310,7 @@ def test_default_market_data_binding_seeding_does_not_overwrite_existing_rows(
     monkeypatch.setattr(pricing_bootstrap, "create_model", fake_create_model)
 
     runtime = pricing_bootstrap.attach_pricing_schemas(
-        models=["PricingMarketDataSetBindingTable"],
+        models=["pricing_market_data_set_binding"],
         seed_default_market_data_bindings=True,
     )
 
@@ -351,7 +336,7 @@ def test_default_market_data_binding_seeding_replaces_when_requested(
     monkeypatch.setattr(pricing_bootstrap, "upsert_model", fake_upsert_model)
 
     runtime = pricing_bootstrap.attach_pricing_schemas(
-        models=["PricingMarketDataSetBindingTable"],
+        models=["pricing_market_data_set_binding"],
         seed_default_market_data_bindings=True,
         replace_default_market_data_bindings=True,
     )
@@ -376,7 +361,7 @@ def test_resolve_pricing_runtime_requires_initialized_runtime(monkeypatch) -> No
 
     with pytest.raises(RuntimeError, match="initialized pricing runtime"):
         pricing_bootstrap.resolve_pricing_runtime(
-            models=["CurveTable"],
+            models=["curve"],
             row_model_name="Curve",
         )
 
@@ -387,13 +372,13 @@ def test_resolve_pricing_runtime_returns_active_runtime(monkeypatch) -> None:
     attach_calls = install_fake_pricing_bootstrap(monkeypatch)
 
     runtime = pricing_bootstrap.attach_pricing_schemas(
-        models=["CurveTable"],
+        models=["curve"],
         seed_default_market_data_bindings=False,
     )
 
     assert (
         pricing_bootstrap.resolve_pricing_runtime(
-            models=["CurveTable"],
+            models=["curve"],
             row_model_name="Curve",
         )
         is runtime
@@ -401,14 +386,11 @@ def test_resolve_pricing_runtime_returns_active_runtime(monkeypatch) -> None:
     assert len(attach_calls) == 1
 
 
-def test_resolve_pricing_runtime_uses_identifier_after_physical_binding(
+def test_resolve_pricing_runtime_accepts_the_model_itself(
     monkeypatch,
 ) -> None:
     from msm.repositories.base import MarketsRepositoryContext
-    from msm_pricing.meta_tables import pricing_meta_table_identifier
-    from msm_pricing.models import CurveTable
 
-    identifier = pricing_meta_table_identifier(CurveTable)
     registration = SimpleNamespace(
         meta_tables=["curve-meta-table"],
         models=[CurveTable],
@@ -418,15 +400,7 @@ def test_resolve_pricing_runtime_uses_identifier_after_physical_binding(
         context=MarketsRepositoryContext(),
     )
     monkeypatch.setattr(pricing_bootstrap, "_PRICING_RUNTIME", runtime)
-    monkeypatch.setitem(CurveTable.__table__.info, "identifier", identifier)
     monkeypatch.setattr(CurveTable, "__metatable_uid__", "curve-meta-table-uid", raising=False)
-    monkeypatch.setattr(CurveTable.__table__, "name", "backend_physical_curve")
-    monkeypatch.setattr(
-        CurveTable.__table__,
-        "fullname",
-        "public.backend_physical_curve",
-        raising=False,
-    )
 
     assert (
         pricing_bootstrap.resolve_pricing_runtime(
@@ -443,13 +417,13 @@ def test_resolve_pricing_runtime_missing_tables_error_names_declarations(
     install_fake_pricing_bootstrap(monkeypatch)
 
     pricing_bootstrap.attach_pricing_schemas(
-        models=["CurveTable"],
+        models=["curve"],
         seed_default_market_data_bindings=False,
     )
 
-    with pytest.raises(RuntimeError, match="IndexConventionDetailsTable") as exc_info:
+    with pytest.raises(RuntimeError, match="index_convention_details") as exc_info:
         pricing_bootstrap.resolve_pricing_runtime(
-            models=["IndexConventionDetailsTable"],
+            models=[IndexConventionDetailsTable],
             row_model_name="IndexConventionDetails",
         )
 

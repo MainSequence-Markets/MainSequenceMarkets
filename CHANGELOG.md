@@ -7,6 +7,152 @@ and this project follows versioned releases.
 
 ## [Unreleased]
 
+## [6.7.0] - 2027-01-02
+
+Minor release 6.7.0. Every Markets table has a new name in its own database schema, with a business
+concept, and the migration history starts again.
+
+**Do not deploy it on a database that holds Markets tables of 6.6 or earlier.** They are not upgraded:
+they are dropped, created again and loaded again, one Environment at a time.
+[Upgrading To 6.7](https://mainsequence-markets.github.io/MainSequenceMarkets/upgrading-to-6-7/) has the
+order and what a project changes in its code.
+
+### Added
+
+- **An account that closed every position has a flat snapshot** (#185).
+  `AccountHoldingsSnapshots.publish` and account registration accept an empty `positions` list and
+  store the holdings set with the new `AccountHoldingsSet.is_flat`. `positions` stays required.
+  - `get`, `get_many` and the holdings by fund answer a flat snapshot with its set UID, its time and
+    no holdings, and agree on the latest snapshot. Flat snapshots count in `limit`.
+  - With `overwrite=True`, an empty list replaces the positions stored at that time, and positions
+    replace a flat snapshot. The set keeps its UID.
+  - A set that is not marked and has no rows counts as unfinished.
+
+### Changed
+
+- **Breaking change**. Every Markets table has a new name, in the schema `mainsequence_markets`, and
+  the migration history starts again
+  ([ADR 0070](https://mainsequence-markets.github.io/MainSequenceMarkets/ADR/0070-markets-tables-are-named-by-hand-in-their-own-schema/)).
+  - **Names.** `public.ms_markets__accountallocationlinests` is
+    `mainsequence_markets.account_allocation_lines`. The
+    [list of the 66 tables](https://mainsequence-markets.github.io/MainSequenceMarkets/planning/implementation_tasks/table_names_and_concepts_plan/)
+    has each old and new name. Change them in your SQL, your revisions and your lookups.
+  - **Existing databases are not upgraded.** One revision, `0001_markets_tables`, replaces the 25
+    earlier ones and creates every table. A database that holds Markets tables of 6.6 or earlier
+    must be emptied of them, and of the tables with foreign keys to them, before this release
+    migrates it, and then loaded again. Nothing does that by itself.
+  - **Concepts.** Every table has a business concept name, labels, and a description that says what
+    one row is. The descriptions of the foreign keys say what each relationship means.
+  - **Example queries.** 32 tables state questions with the SQL that answers them, such as what an
+    account holds now or what each portfolio returned in each month.
+  - **Three new foreign keys.** Register an `AssetType` before an asset has it, and an `IndexType`
+    before an index has it: a type that is not registered is refused, and a type in use cannot be
+    deleted. A portfolio's description is deleted with the portfolio.
+  - **Your own tables.** `__metatable_identifier__`, `__markets_base_identifier__` and
+    `__markets_storage_app__` are gone. State `__tablename__`, and a `__metatable_namespace__` that
+    is a schema name: `my_project`, not `my-project` or `com.my_project`. An instance of a
+    Markets contract is `<contract>__<instance_key>` in your schema, such as
+    `my_provider.trades__main`. Its class states its own `__metatable_concept_name__`: without one, or
+    with one inherited from a base, it raises `ValueError`, because MetaTables refuses a name two
+    projects share and reports it only in its log. It inherits no example queries either, and its
+    description can come from a base of yours.
+  - **`interpolated_prices_instance_key`** takes `source_table`, the source's namespace and name
+    (`my_project.daily_bars`), instead of `source_table_name`. Every key changes.
+  - **Text that selects a model is the table's name**: `msm.start_engine(models=["asset"])`, not
+    `"Asset"`.
+  - **Every updater starts a new update history**, because MetaTables hashes the namespace into the
+    update's identity.
+  - `msm.time_index.execution.upgrade`, which mapped orders from before 6.0.0, is removed.
+- **Breaking change**. The `msm.api.http` package has been removed. Install
+  [ms-markets-connectors](https://github.com/MainSequence-Markets/ms-markets-connectors)
+  to use the account sync contract. Generic HTTP helpers ship with
+  `mainsequence-command-center` (#183). Update imports before upgrading.
+
+  | Was in `msm.api.http` | Import it from |
+  | --- | --- |
+  | Account sync models, action and path constants | `ms_markets_connectors.contracts.account_sync` |
+  | The models, builders and constants of resource collections, discovery and bulk actions | `mainsequence_command_center` |
+  | `ApiErrorDetail`, `ApiErrorDetailWithInputs`, `ApiErrorResponse`, `ApiErrorWithInputsResponse`, `ApiInputError`, `ErrorCode`, `ErrorResponse` | `mainsequence_command_center` |
+  | `ObservableOperation`, `InMemoryOperationStore` and the other `Operation*` names | `mainsequence_command_center` |
+  | `accepts_progress_stream`, `progress_event`, `iter_progress_stream`, the `ProgressStream*` names and the event constants | `mainsequence_command_center` |
+  | `api_error`, `api_error_with_inputs`, `api_http_error`, `bad_request`, `not_found`, `conflict`, `dependency_unavailable` | `mainsequence_command_center.fastapi` |
+  | `resource_collection_response`, `result_event`, `error_event`, `progress_stream_response` | `mainsequence_command_center.fastapi` |
+  | `TableImpact`, `TableImpactNode`, `TableImpactEdge`, `TableImpactBlocker` | `metatables`, as `MetaTableImpact`, `MetaTableImpactNode`, `MetaTableImpactEdge`, `MetaTableImpactBlocker` |
+  | `CORE_TABULAR_FRAME_CONTRACT`, the `TabularFrame*` models, `build_tabular_field`, `build_tabular_frame` | Nowhere: the Command Center SDK no longer has `core.tabular_frame@v1`. An application that still answers it keeps its own models. |
+  | `BulkDeletePreflightResponse` | Nowhere: it was the Markets API's own answer, and the Markets API declares it. |
+
+  `api_http_error` answers `409` only for the exceptions passed in `conflict_types`. To keep the
+  answer for a platform conflict, pass
+  `conflict_types=(mainsequence.client.exceptions.ConflictError,)`.
+- The account and portfolio delete impacts are MetaTables' own `MetaTableImpact` (#183), with the
+  same fields.
+- `fastapi` is no longer a dependency of `ms-markets` (#183). An application that serves HTTP
+  declares it itself, or installs `mainsequence-command-center[fastapi]`.
+- **Breaking change**. `Asset.upsert_many`, `CurrencySpot.upsert_many` and `Future.upsert_many`
+  return what they wrote and what they refused, not a list of rows (#184). A refused item, such as
+  one that names an unknown calendar, no longer stops the others. Read `upserted` where you read
+  the list, and check `failed`, which has the `unique_identifier` and `detail` of each refused
+  item. An identifier given twice is written once, with its last payload. Every other
+  `upsert_many` still returns a list. Upgrade the Markets API and its clients together: an older
+  client cannot read the new answer.
+- **Breaking change**. `build_markets_registration_requests` no longer takes
+  `protect_from_deletion` (#187). The next MetaTables release removes the argument from the functions
+  it calls, and every call would have failed. Tables that migrations create stay protected from a
+  normal delete.
+- **Requires `mainsequence` 9.0.58 and `mainsequence-metatable` 0.1.103**
+  (`mainsequence>=9.0.58,<10`, `mainsequence-metatable>=0.1.103,<0.2`).
+- `Future.filter` and `CurrencySpot.filter` send one MetaTables read for each page instead of two
+  (#186). Their arguments, rows, order and paging are the same.
+
+### Fixed
+
+- **Registering an asset no longer leaves a partial asset** (#184). An asset, its details and its
+  trading calendar link are written together or not at all, for `Asset`, `CurrencySpot`, `Bond`
+  and `Future`. Before, an unknown calendar or a failed write left an asset without its details or
+  its calendar. A failed update now keeps the previous details and calendar.
+- **`filter` returns every row asked for** (#189). `filter`, `filter_by_uids` and
+  `get_many_by_unique_identifier` returned at most 1,000 rows, whatever the limit or the number of
+  identifiers, without an error. They now return every matching row up to the limit, also above
+  10,000 rows. If the table keeps changing while several answers are read, they raise
+  `IncompleteReadError`. With more than 1,000 index formulas stored, a cycle between them is now
+  refused too.
+  - Other reads with a limit, such as `AssetCalendar.unlinked_assets`, return up to 10,000 rows and
+    raise `ValueError` for a larger limit.
+- **Two overwrites of one account snapshot at the same time no longer keep the rows of both** (#188).
+  On PostgreSQL, a holdings or target snapshot overwritten twice at once could store both sets of
+  rows, fail with a unique-key error, or keep the rows of a target that was cleared. The write that
+  finishes last now replaces the other.
+- **A portfolio's weights hold every asset it still holds** (#190). A weight row is written only for
+  the assets a ledger event changed, but the reads took only the rows at the portfolio's latest time.
+  After a rebalance that traded some of the assets, the others were missing, and a sold asset was
+  listed at 0. `latest_portfolio_weights`, `get_portfolio_weights_snapshot_response` and
+  `recipes.weights_as_of` now answer each asset's last row, without the assets sold.
+  - A weight is the one after the asset's last change, at the row's `time_index`, and is not
+    revalued at later prices. The rows of one portfolio can have different times.
+  - The snapshot's `weights_date` is still the time of the portfolio's last change, also when that
+    change sold an asset.
+  - `as_of=False` with a `weights_date` still answers the rows written at exactly that time.
+  - `latest_portfolio_weights` raises `ValueError` above 9,000 rows. Before, its answer was cut at
+    1,000 without an error.
+  - `PortfolioWeights` publishes `price_before` and `volume_before` from the asset's own previous
+    change. They were empty when that change was older than the last published time. Rows already
+    published keep what they have.
+- **A holdings set whose rows were never written is no longer read as an empty account** (#185). The
+  holdings by fund answered such a set as the latest one, while the snapshot reads skipped it. Now
+  all of them skip it, and a virtual fund allocation at its time is refused as not found.
+- **`AccountSyncOperation` accepts the answer of a sync that also allocated the holdings**
+  (#182, now delivered by `ms-markets-connectors`). A connector that allocates the synced holdings to the account's virtual funds
+  answers four more fields. `AccountSyncResult` refused them, so a caller got a validation
+  error for a sync that had succeeded. They are now optional fields of the result:
+  - `position_set_uid`, `allocation_applied` and `lines`, a list of
+    `AccountVirtualFundAllocationLine`: what was allocated.
+  - `allocation_deferred`, the new `AccountSyncAllocationDeferred`: why nothing was allocated
+    yet. Its `portfolios` are `AccountSyncPendingRebalance`.
+
+  The result also ignores fields it does not know, as the account answer types do, so a
+  connector on a newer release does not break its callers. The snapshot fields stay required.
+  Connectors can use these types instead of their own.
+
 ## [6.6.3] - 2026-12-28
 
 Patch release 6.6.3. A portfolio's ledger goes on when an asset joins the portfolio, and

@@ -6,18 +6,14 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sqlalchemy import (
-    Boolean,
     DateTime,
     Float,
     Integer,
-    JSON,
     SmallInteger,
     String,
     Uuid,
     bindparam,
-    case,
     cast,
-    column,
     delete,
     false,
     func,
@@ -26,14 +22,10 @@ from sqlalchemy import (
     null,
     or_,
     select,
-    true,
     union_all,
     update,
-    values,
 )
 from sqlalchemy import and_
-from sqlalchemy.dialects.postgresql import insert as postgresql_insert
-from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import aliased
 
 from metatables import MetaTableCompiledSQLDialect, MetaTableCompiledSQLOperation
@@ -62,6 +54,7 @@ from .base import (
     resolve_markets_sql_target,
     with_max_rows,
 )
+from .asset_registration import dialect_insert
 from .complete_reads import answering_a_write, page_context, whole_page
 from .write_inputs import input_rows as write_input_rows
 from .crud import (
@@ -70,8 +63,7 @@ from .crud import (
     build_search_model_operation,
 )
 
-# Guard labels of the SQLite statement lists. Each marks a write the single
-# PostgreSQL statement would also have refused by writing nothing.
+# Labels of the guards that refuse a snapshot write; a refused write changes nothing.
 LIVE_PORTFOLIOS_GUARD = "live_portfolios"
 POSITION_SET_GUARD = "position_set"
 HOLDINGS_SET_GUARD = "holdings_set"
@@ -752,277 +744,115 @@ def build_replace_account_holdings_snapshot_operation(
     overwrite: bool = False,
     dialect: MetaTableCompiledSQLDialect | None = None,
 ) -> MarketsCompiledWrite:
-    """Write one account holdings snapshot atomically.
+    """Write one account holdings snapshot: ordered statements for one transaction.
 
-    On PostgreSQL this is one statement. SQLite accepts only `SELECT` inside
-    `WITH`, so there the same steps run as a statement list in one transaction
-    (MetaTables ADR 0026). Either way the write returns the inserted rows, and
-    nothing when the snapshot exists and `overwrite` is false.
+    1. Upsert the holdings set. It is flat, `is_flat`, when there are no positions. The
+       `holdings_set` guard refuses the write when the set exists and `overwrite` is
+       false.
+    2. With `overwrite`, delete the set's rows.
+    3. Insert the new rows and answer them. A flat snapshot answers its
+       `holdings_set_uid` and `time_index`.
+
+    The upsert locks the set, so of two overwrites at the same time one waits there. Its
+    delete must be a later statement: a PostgreSQL statement does not see the rows that
+    were committed after it started (#188).
     """
 
-    if not positions:
-        raise ValueError("Account holdings snapshot replacement requires positions.")
-
-    normalized_holdings_date = _utc_timestamp(holdings_date, field_name="holdings_date")
     data_source_uid, dialect = resolve_markets_sql_target(context, dialect=dialect)
-    if dialect == "sqlite":
-        return compile_markets_statements(
-            _holdings_snapshot_statement_list(
-                holdings_set_uid=holdings_set_uid,
-                account_uid=account_uid,
-                holdings_date=normalized_holdings_date,
-                positions=positions,
-                overwrite=overwrite,
-            ),
-            context=context,
-            operation="upsert",
-            data_source_uid=data_source_uid,
-            dialect=dialect,
+    account = uuid.UUID(str(account_uid))
+    when = _utc_timestamp(holdings_date, field_name="holdings_date")
+    this_set = and_(
+        AccountHoldingsSetTable.account_uid == account,
+        AccountHoldingsSetTable.time_index == when,
+    )
+    set_insert = dialect_insert(AccountHoldingsSetTable, dialect).values(
+        uid=uuid.UUID(str(holdings_set_uid)),
+        account_uid=account,
+        time_index=when,
+        is_flat=not positions,
+    )
+    conflict_keys = [AccountHoldingsSetTable.account_uid, AccountHoldingsSetTable.time_index]
+    upsert_set = (
+        set_insert.on_conflict_do_update(
+            index_elements=conflict_keys, set_={"is_flat": set_insert.excluded.is_flat}
         )
-    holdings_set_uid_param = bindparam(
-        "holdings_set_uid",
-        value=uuid.UUID(str(holdings_set_uid)),
-        type_=Uuid(as_uuid=True),
+        if overwrite
+        else set_insert.on_conflict_do_nothing(index_elements=conflict_keys)
     )
-    account_uid_param = bindparam(
-        "account_uid",
-        value=uuid.UUID(str(account_uid)),
-        type_=Uuid(as_uuid=True),
-    )
-    holdings_date_param = bindparam(
-        "holdings_date",
-        value=normalized_holdings_date,
-        type_=DateTime(timezone=True),
-    )
-    overwrite_param = bindparam("overwrite", value=bool(overwrite))
-
-    holdings_set = (
-        postgresql_insert(AccountHoldingsSetTable)
-        .values(
-            uid=cast(holdings_set_uid_param, Uuid(as_uuid=True)),
-            account_uid=cast(account_uid_param, Uuid(as_uuid=True)),
-            time_index=cast(holdings_date_param, DateTime(timezone=True)),
+    statements: list[GuardedStatement | Any] = [
+        GuardedStatement(
+            upsert_set.returning(AccountHoldingsSetTable.uid),
+            expect_rows=1,
+            label=HOLDINGS_SET_GUARD,
         )
-        .on_conflict_do_update(
-            index_elements=[
-                AccountHoldingsSetTable.account_uid,
-                AccountHoldingsSetTable.time_index,
-            ],
-            set_={
-                "time_index": cast(
-                    bindparam(
-                        "holdings_date",
-                        value=normalized_holdings_date,
-                        type_=DateTime(timezone=True),
-                    ),
-                    DateTime(timezone=True),
-                )
-            },
-            where=overwrite_param,
+    ]
+    if overwrite:
+        statements.append(
+            delete(AccountHoldingsStorage).where(
+                AccountHoldingsStorage.holdings_set_uid
+                == select(AccountHoldingsSetTable.uid).where(this_set).scalar_subquery()
+            )
         )
-        .returning(AccountHoldingsSetTable.uid)
-        .cte("holdings_set")
-    )
-
-    input_rows = write_input_rows(
-        "input_rows",
-        _HOLDING_INPUT_COLUMNS,
-        [
-            {
-                **position,
-                "target_trade_time": _utc_timestamp(
-                    position.get("target_trade_time") or normalized_holdings_date,
-                    field_name=f"positions[{index}].target_trade_time",
-                ),
-                "quantity": _python_scalar(position.get("quantity")),
-                "direction": int(position.get("direction", 1)),
-            }
-            for index, position in enumerate(positions)
-        ],
-        postgresql=True,
-    )
-    deleted = (
-        delete(AccountHoldingsStorage)
-        .where(overwrite_param)
-        .where(AccountHoldingsStorage.holdings_set_uid == holdings_set.c.uid)
-        .returning(true())
-        .cte("deleted")
-    )
-    deleted_gate = (
-        select(func.count().label("deleted_count")).select_from(deleted).cte("deleted_gate")
-    )
-    statement = (
-        insert(AccountHoldingsStorage)
-        .from_select(
+    if positions:
+        input_rows = write_input_rows(
+            "input_rows",
+            _HOLDING_INPUT_COLUMNS,
             [
-                "time_index",
-                "account_uid",
-                "asset_identifier",
-                "holdings_set_uid",
-                "is_trade_snapshot",
-                "quantity",
-                "direction",
-                "target_trade_time",
-                "extra_details",
+                {
+                    **position,
+                    "target_trade_time": _utc_timestamp(
+                        position.get("target_trade_time") or when,
+                        field_name=f"positions[{index}].target_trade_time",
+                    ),
+                    "quantity": _python_scalar(position.get("quantity")),
+                    "direction": int(position.get("direction", 1)),
+                }
+                for index, position in enumerate(positions)
             ],
-            select(
-                cast(holdings_date_param, DateTime(timezone=True)),
-                cast(account_uid_param, Uuid(as_uuid=True)),
-                input_rows.c.asset_identifier,
-                holdings_set.c.uid,
-                false(),
-                input_rows.c.quantity,
-                input_rows.c.direction,
-                input_rows.c.target_trade_time,
-                input_rows.c.extra_details,
-            ).select_from(input_rows.join(holdings_set, true()).join(deleted_gate, true())),
+            postgresql=dialect == "postgresql",
         )
-        .returning(AccountHoldingsStorage)
-        .add_cte(holdings_set)
-        .add_cte(deleted)
-        .add_cte(deleted_gate)
-    )
-    return compile_markets_statement(
-        statement,
+        statements.append(
+            insert(AccountHoldingsStorage)
+            .from_select(
+                [
+                    "time_index",
+                    "account_uid",
+                    "asset_identifier",
+                    "holdings_set_uid",
+                    "is_trade_snapshot",
+                    "quantity",
+                    "direction",
+                    "target_trade_time",
+                    "extra_details",
+                ],
+                select(
+                    AccountHoldingsSetTable.time_index,
+                    AccountHoldingsSetTable.account_uid,
+                    input_rows.c.asset_identifier,
+                    AccountHoldingsSetTable.uid,
+                    false(),
+                    input_rows.c.quantity,
+                    input_rows.c.direction,
+                    input_rows.c.target_trade_time,
+                    input_rows.c.extra_details,
+                ).select_from(input_rows.join(AccountHoldingsSetTable, this_set)),
+            )
+            .returning(AccountHoldingsStorage)
+        )
+    else:
+        statements.append(
+            select(
+                AccountHoldingsSetTable.uid.label("holdings_set_uid"),
+                AccountHoldingsSetTable.time_index,
+            ).where(this_set)
+        )
+    return compile_markets_statements(
+        statements,
         context=context,
         operation="upsert",
-        dialect=dialect,
         data_source_uid=data_source_uid,
+        dialect=dialect,
     )
-
-
-def _holdings_snapshot_statement_list(
-    *,
-    holdings_set_uid: uuid.UUID | str,
-    account_uid: uuid.UUID | str,
-    holdings_date: dt.datetime,
-    positions: Sequence[Mapping[str, Any]],
-    overwrite: bool,
-) -> list[GuardedStatement | Any]:
-    """The holdings snapshot write as ordered statements for one transaction.
-
-    Upsert the holdings set, refused by the `holdings_set` guard when it exists
-    and `overwrite` is false; with `overwrite`, delete its rows; insert the new
-    rows. Later statements find the set by its key. Values bind without casts:
-    SQLite casts `DATETIME` and `JSON` to numbers.
-    """
-
-    account = uuid.UUID(str(account_uid))
-
-    def account_param() -> Any:
-        return bindparam("account_uid", value=account, type_=Uuid(as_uuid=True))
-
-    def holdings_date_param() -> Any:
-        return bindparam("holdings_date", value=holdings_date, type_=DateTime(timezone=True))
-
-    def overwrite_param() -> Any:
-        return bindparam("overwrite", value=bool(overwrite), type_=Boolean())
-
-    def holdings_set_lookup() -> Any:
-        return (
-            select(AccountHoldingsSetTable.uid)
-            .where(AccountHoldingsSetTable.account_uid == account_param())
-            .where(AccountHoldingsSetTable.time_index == holdings_date_param())
-            .scalar_subquery()
-        )
-
-    holdings_set_insert = sqlite_insert(AccountHoldingsSetTable).values(
-        uid=bindparam(
-            "holdings_set_uid", value=uuid.UUID(str(holdings_set_uid)), type_=Uuid(as_uuid=True)
-        ),
-        account_uid=account_param(),
-        time_index=holdings_date_param(),
-    )
-    upsert_holdings_set = GuardedStatement(
-        holdings_set_insert.on_conflict_do_update(
-            index_elements=[AccountHoldingsSetTable.account_uid, AccountHoldingsSetTable.time_index],
-            set_={"time_index": holdings_set_insert.excluded.time_index},
-            where=overwrite_param(),
-        ).returning(AccountHoldingsSetTable.uid),
-        expect_rows=1,
-        label=HOLDINGS_SET_GUARD,
-    )
-    remove_rows = (
-        delete(AccountHoldingsStorage)
-        .where(overwrite_param())
-        .where(AccountHoldingsStorage.holdings_set_uid == holdings_set_lookup())
-    )
-
-    input_rows = (
-        values(
-            column("asset_identifier", String()),
-            column("quantity", Float()),
-            column("direction", SmallInteger()),
-            column("target_trade_time", DateTime(timezone=True)),
-            column("extra_details", JSON()),
-            name="input_rows",
-        )
-        .data(
-            [
-                (
-                    bindparam(
-                        f"asset_identifier_{index}",
-                        value=str(position["asset_identifier"]),
-                        type_=String(),
-                    ),
-                    bindparam(
-                        f"quantity_{index}",
-                        value=_python_scalar(position.get("quantity")),
-                        type_=Float(),
-                    ),
-                    bindparam(
-                        f"direction_{index}",
-                        value=int(position.get("direction", 1)),
-                        type_=SmallInteger(),
-                    ),
-                    bindparam(
-                        f"target_trade_time_{index}",
-                        value=_utc_timestamp(
-                            position.get("target_trade_time") or holdings_date,
-                            field_name=f"positions[{index}].target_trade_time",
-                        ),
-                        type_=DateTime(timezone=True),
-                    ),
-                    bindparam(
-                        f"extra_details_{index}",
-                        value=position.get("extra_details") or {},
-                        type_=JSON(),
-                    ),
-                )
-                for index, position in enumerate(positions)
-            ]
-        )
-        .cte("input_rows")
-    )
-    insert_rows = (
-        insert(AccountHoldingsStorage)
-        .from_select(
-            [
-                "time_index",
-                "account_uid",
-                "asset_identifier",
-                "holdings_set_uid",
-                "is_trade_snapshot",
-                "quantity",
-                "direction",
-                "target_trade_time",
-                "extra_details",
-            ],
-            select(
-                holdings_date_param(),
-                account_param(),
-                input_rows.c.asset_identifier,
-                holdings_set_lookup(),
-                false(),
-                input_rows.c.quantity,
-                input_rows.c.direction,
-                input_rows.c.target_trade_time,
-                input_rows.c.extra_details,
-            ).select_from(input_rows),
-        )
-        .returning(AccountHoldingsStorage)
-    )
-    return [upsert_holdings_set, remove_rows, insert_rows]
 
 
 def replace_account_holdings_snapshot(
@@ -1052,538 +882,51 @@ def build_replace_account_target_positions_snapshot_operation(
     include_asset_detail: bool = True,
     dialect: MetaTableCompiledSQLDialect | None = None,
 ) -> MarketsCompiledWrite:
-    """Write one account target-position snapshot atomically.
+    """Write one account target-position snapshot: ordered statements for one transaction.
+
+    1. With portfolio positions, the `live_portfolios` guard: every named portfolio
+       exists and is not retired, whatever the snapshot's date (ADR 0049). It locks them
+       ``FOR SHARE``, so the write cannot interleave with a retirement of one of them. On
+       SQLite the transaction holds the database's write lock instead.
+    2. Upsert the account's allocation model, then its target allocation, which is active
+       when the snapshot has positions.
+    3. Upsert the `PositionSet`. The `position_set` guard refuses the write when it exists
+       and `overwrite` is false.
+    4. With `overwrite`, delete the snapshot's rows.
+    5. Create the virtual funds the target requests that do not exist (ADR 0053), then
+       insert the new rows and answer them.
+
+    A refused write changes nothing. With no positions the target is cleared: the empty
+    `PositionSet` records when, and the write answers its ``uid``.
+
+    Of two writes for one account at the same time, one waits at step 2. Its delete must
+    be a later statement: a PostgreSQL statement does not see the rows that were committed
+    after it started (#188).
 
     ``virtual_funds`` are the funds the target requests, one per portfolio it
     names: ``unique_identifier``, ``target_portfolio_uid`` and a
-    ``virtual_fund_uid`` to use when the fund is new. A fund that does not exist
-    is created with the snapshot (ADR 0053); an existing one is left as it is.
-    Their keys were built from ``account_target_allocation_uid``, so none is
-    created when the account's stored target allocation has another uid.
-
-    On PostgreSQL this is one statement. SQLite accepts only `SELECT` inside
-    `WITH`, so there the same steps run as a statement list in one transaction
-    (MetaTables ADR 0026), and a refused write changes nothing at all.
+    ``virtual_fund_uid`` to use when the fund is new. Their keys were built from
+    ``account_target_allocation_uid``, so none is created when the account's stored
+    target allocation has another uid.
 
     With ``read_back`` and positions, the transaction ends by reading the snapshot
     as ``read_account_target_snapshot`` does, so the write answers it in the same
-    request (issue 94). On PostgreSQL the write is then a guarded statement of
-    that transaction, so there too a refused write changes nothing at all.
-
-    With positions, the account's target allocation becomes active and the
-    snapshot's rows replace any rows at ``target_positions_date``. With no
-    positions, the target is cleared: an empty ``PositionSet`` is written at
-    ``target_positions_date`` and the target allocation becomes inactive, so
-    the target's history records when it was cleared.
-
-    The allocation's ``is_active`` changes only when the snapshot write goes
-    through; a refused write (the snapshot exists and ``overwrite`` is false)
-    leaves it as it was. The statement returns the inserted target rows, or
-    the cleared ``PositionSet`` uid, and nothing when the write was refused.
-
-    A snapshot that names a retired portfolio is refused whatever its date
-    (ADR 0049): the statement locks the named ``Portfolio`` rows ``FOR SHARE``
-    and writes nothing unless every one is live, so it cannot interleave with a
-    retirement of one of them. On SQLite the transaction holds the database's
-    write lock instead, and the ``live_portfolios`` guard refuses the write.
+    request (issue 94).
     """
 
-    clearing = not positions
-    normalized_target_positions_date = _utc_timestamp(
-        target_positions_date,
-        field_name="target_positions_date",
-    )
     data_source_uid, dialect = resolve_markets_sql_target(context, dialect=dialect)
-    answer = []
-    if read_back and not clearing:
-        # Imported here: that module loads storage whose package imports the services,
-        # and they import this one.
-        from .account_snapshot_reads import account_target_snapshot_select
-
-        answer = [
-            account_target_snapshot_select(
-                account_uid=account_uid,
-                order="desc",
-                target_positions_date=normalized_target_positions_date,
-                include_asset_detail=include_asset_detail,
-            )
-        ]
-        context = page_context(context)
-    if dialect == "sqlite":
-        return compile_markets_statements(
-            [
-                *_target_positions_snapshot_statement_list(
-                    account_allocation_model_uid=account_allocation_model_uid,
-                    account_target_allocation_uid=account_target_allocation_uid,
-                    position_set_uid=position_set_uid,
-                    account_uid=account_uid,
-                    account_name=account_name,
-                    target_positions_date=normalized_target_positions_date,
-                    positions=positions,
-                    overwrite=overwrite,
-                    virtual_funds=virtual_funds,
-                ),
-                *answer,
-            ],
-            context=context,
-            operation="upsert",
-            data_source_uid=data_source_uid,
-            dialect=dialect,
-        )
-    account_uid_param = bindparam(
-        "account_uid",
-        value=uuid.UUID(str(account_uid)),
-        type_=Uuid(as_uuid=True),
-    )
-    account_name_param = bindparam("account_name", value=str(account_name), type_=String())
-    target_positions_date_param = bindparam(
-        "target_positions_date",
-        value=normalized_target_positions_date,
-        type_=DateTime(timezone=True),
-    )
-    overwrite_param = bindparam("overwrite", value=bool(overwrite))
-    is_active_param = bindparam("is_active", value=not clearing, type_=Boolean())
-    existing_allocation = AccountTargetAllocationTable.__table__.alias("existing_allocation")
-    existing_position_set = PositionSetTable.__table__.alias("existing_position_set")
-    snapshot_exists = (
-        select(existing_position_set.c.uid)
-        .join(
-            existing_allocation,
-            existing_position_set.c.account_target_allocation_uid == existing_allocation.c.uid,
-        )
-        .where(existing_allocation.c.unique_identifier == cast(account_uid_param, String()))
-        .where(
-            existing_position_set.c.position_set_time
-            == cast(target_positions_date_param, DateTime(timezone=True))
-        )
-        .exists()
-    )
-
-    account_allocation_model = (
-        postgresql_insert(AccountAllocationModelTable)
-        .values(
-            uid=cast(
-                bindparam(
-                    "account_allocation_model_uid",
-                    value=uuid.UUID(str(account_allocation_model_uid)),
-                    type_=Uuid(as_uuid=True),
-                ),
-                Uuid(as_uuid=True),
-            ),
-            allocation_model_name=cast(account_uid_param, String()),
-            allocation_model_description=(
-                f"Default target allocation model for account {uuid.UUID(str(account_uid))!s}"
-            ),
-            metadata_json=cast(
-                bindparam(
-                    "account_allocation_model_metadata_json",
-                    value={"source": "apps.v1"},
-                    type_=JSON(),
-                ),
-                JSON(),
-            ),
-        )
-        .on_conflict_do_update(
-            index_elements=[AccountAllocationModelTable.allocation_model_name],
-            set_={
-                "allocation_model_description": (
-                    f"Default target allocation model for account {uuid.UUID(str(account_uid))!s}"
-                ),
-                "metadata_json": cast(
-                    bindparam(
-                        "account_allocation_model_metadata_json",
-                        value={"source": "apps.v1"},
-                        type_=JSON(),
-                    ),
-                    JSON(),
-                ),
-            },
-        )
-        .returning(AccountAllocationModelTable.uid)
-        .cte("account_allocation_model")
-    )
-    named_portfolio_uids = sorted(
-        {
-            uuid.UUID(str(position["portfolio_uid"]))
-            for position in positions
-            if position.get("portfolio_uid") not in (None, "")
-        }
-    )
-    live_portfolio_gate = None
-    if named_portfolio_uids:
-        live_portfolios = (
-            select(PortfolioTable.uid)
-            .where(PortfolioTable.uid.in_(named_portfolio_uids))
-            .where(PortfolioTable.retired_at.is_(None))
-            .with_for_update(read=True)
-            .cte("live_portfolios")
-        )
-        live_portfolio_gate = select(func.count()).select_from(
-            live_portfolios
-        ).scalar_subquery() == literal(len(named_portfolio_uids))
-    account_target_allocation_values = select(
-        cast(
-            bindparam(
-                "account_target_allocation_uid",
-                value=uuid.UUID(str(account_target_allocation_uid)),
-                type_=Uuid(as_uuid=True),
-            ),
-            Uuid(as_uuid=True),
-        ),
-        cast(account_uid_param, String()),
-        cast(account_uid_param, Uuid(as_uuid=True)),
-        account_allocation_model.c.uid,
-        account_name_param,
-        is_active_param,
-        literal("apps.v1"),
-        cast(
-            bindparam(
-                "account_target_allocation_metadata_json",
-                value={},
-                type_=JSON(),
-            ),
-            JSON(),
-        ),
-    ).select_from(account_allocation_model)
-    if live_portfolio_gate is not None:
-        account_target_allocation_values = account_target_allocation_values.where(
-            live_portfolio_gate
-        )
-    account_target_allocation_insert = postgresql_insert(AccountTargetAllocationTable).from_select(
-        [
-            "uid",
-            "unique_identifier",
-            "account_uid",
-            "account_allocation_model_uid",
-            "display_name",
-            "is_active",
-            "source",
-            "metadata_json",
-        ],
-        account_target_allocation_values,
-    )
-    account_target_allocation = (
-        account_target_allocation_insert.on_conflict_do_update(
-            index_elements=[AccountTargetAllocationTable.unique_identifier],
-            set_={
-                "account_uid": account_target_allocation_insert.excluded.account_uid,
-                "account_allocation_model_uid": (
-                    account_target_allocation_insert.excluded.account_allocation_model_uid
-                ),
-                "display_name": account_target_allocation_insert.excluded.display_name,
-                "is_active": case(
-                    (
-                        or_(overwrite_param, ~snapshot_exists),
-                        account_target_allocation_insert.excluded.is_active,
-                    ),
-                    else_=AccountTargetAllocationTable.is_active,
-                ),
-                "source": account_target_allocation_insert.excluded.source,
-                "metadata_json": account_target_allocation_insert.excluded.metadata_json,
-            },
-        )
-        .returning(AccountTargetAllocationTable.uid)
-        .cte("account_target_allocation")
-    )
-    position_set_insert = postgresql_insert(PositionSetTable).from_select(
-        [
-            "uid",
-            "account_target_allocation_uid",
-            "position_set_time",
-            "source",
-            "metadata_json",
-        ],
-        select(
-            cast(
-                bindparam(
-                    "position_set_uid",
-                    value=uuid.UUID(str(position_set_uid)),
-                    type_=Uuid(as_uuid=True),
-                ),
-                Uuid(as_uuid=True),
-            ),
-            account_target_allocation.c.uid,
-            cast(target_positions_date_param, DateTime(timezone=True)),
-            literal("apps.v1"),
-            cast(
-                bindparam(
-                    "position_set_metadata_json",
-                    value={"account_uid": str(account_uid)},
-                    type_=JSON(),
-                ),
-                JSON(),
-            ),
-        ).select_from(account_target_allocation),
-    )
-    position_set_upsert = position_set_insert.on_conflict_do_update(
-        index_elements=[
-            PositionSetTable.account_target_allocation_uid,
-            PositionSetTable.position_set_time,
-        ],
-        set_={
-            "source": position_set_insert.excluded.source,
-            "metadata_json": position_set_insert.excluded.metadata_json,
-        },
-        where=overwrite_param,
-    ).returning(PositionSetTable.uid)
-
-    if clearing:
-        cleared_rows = (
-            delete(TargetPositionsStorage)
-            .where(overwrite_param)
-            .where(
-                TargetPositionsStorage.position_set_uid.in_(
-                    select(existing_position_set.c.uid)
-                    .where(
-                        existing_position_set.c.account_target_allocation_uid.in_(
-                            select(account_target_allocation.c.uid)
-                        )
-                    )
-                    .where(
-                        existing_position_set.c.position_set_time
-                        == cast(target_positions_date_param, DateTime(timezone=True))
-                    )
-                )
-            )
-            .returning(true())
-            .cte("cleared_rows")
-        )
-        return compile_markets_statement(
-            position_set_upsert.add_cte(account_allocation_model)
-            .add_cte(account_target_allocation)
-            .add_cte(cleared_rows),
-            context=context,
-            operation="upsert",
-            dialect=dialect,
-            data_source_uid=data_source_uid,
-        )
-
-    position_set = position_set_upsert.cte("position_set")
-
-    input_rows = write_input_rows(
-        "input_rows",
-        _TARGET_INPUT_COLUMNS,
-        [
-            {
-                **position,
-                **{
-                    name: _python_scalar(position.get(name))
-                    for name in ("weight_notional_exposure", "single_asset_quantity")
-                },
-            }
-            for position in positions
-        ],
-        postgresql=True,
-    )
-    deleted = (
-        delete(TargetPositionsStorage)
-        .where(overwrite_param)
-        .where(TargetPositionsStorage.position_set_uid == position_set.c.uid)
-        .returning(true())
-        .cte("deleted")
-    )
-    deleted_gate = (
-        select(func.count().label("deleted_count")).select_from(deleted).cte("deleted_gate")
-    )
-    statement = (
-        insert(TargetPositionsStorage)
-        .from_select(
-            [
-                "time_index",
-                "position_set_uid",
-                "target_type",
-                "target_uid",
-                "asset_uid",
-                "portfolio_uid",
-                "weight_notional_exposure",
-                "single_asset_quantity",
-                "metadata_json",
-            ],
-            select(
-                cast(target_positions_date_param, DateTime(timezone=True)),
-                position_set.c.uid,
-                input_rows.c.target_type,
-                input_rows.c.target_uid,
-                input_rows.c.asset_uid,
-                input_rows.c.portfolio_uid,
-                input_rows.c.weight_notional_exposure,
-                input_rows.c.single_asset_quantity,
-                input_rows.c.metadata_json,
-            ).select_from(input_rows.join(position_set, true()).join(deleted_gate, true())),
-        )
-        .returning(TargetPositionsStorage)
-        .add_cte(account_allocation_model)
-        .add_cte(account_target_allocation)
-        .add_cte(position_set)
-        .add_cte(deleted)
-        .add_cte(deleted_gate)
-    )
-    if virtual_funds:
-        fund_inputs = (
-            values(
-                column("unique_identifier", String()),
-                column("virtual_fund_uid", Uuid(as_uuid=True)),
-                column("target_portfolio_uid", Uuid(as_uuid=True)),
-                name="fund_inputs",
-            )
-            .data(
-                [
-                    (
-                        bindparam(
-                            f"fund_unique_identifier_{index}",
-                            value=str(fund["unique_identifier"]),
-                            type_=String(),
-                        ),
-                        cast(
-                            bindparam(
-                                f"fund_uid_{index}",
-                                value=uuid.UUID(str(fund["virtual_fund_uid"])),
-                                type_=Uuid(as_uuid=True),
-                            ),
-                            Uuid(as_uuid=True),
-                        ),
-                        cast(
-                            bindparam(
-                                f"fund_target_portfolio_uid_{index}",
-                                value=uuid.UUID(str(fund["target_portfolio_uid"])),
-                                type_=Uuid(as_uuid=True),
-                            ),
-                            Uuid(as_uuid=True),
-                        ),
-                    )
-                    for index, fund in enumerate(virtual_funds)
-                ]
-            )
-            .cte("fund_inputs")
-        )
-        # The funds are created only when the snapshot write went through
-        # (``position_set`` returned its row) and the keys match the stored
-        # target allocation. PostgreSQL runs a data-modifying CTE to completion
-        # whether or not the main statement reads it.
-        created_virtual_funds = (
-            postgresql_insert(VirtualFundTable)
-            .from_select(
-                [
-                    "uid",
-                    "unique_identifier",
-                    "account_uid",
-                    "account_target_allocation_uid",
-                    "target_portfolio_uid",
-                ],
-                select(
-                    fund_inputs.c.virtual_fund_uid,
-                    fund_inputs.c.unique_identifier,
-                    cast(account_uid_param, Uuid(as_uuid=True)),
-                    account_target_allocation.c.uid,
-                    fund_inputs.c.target_portfolio_uid,
-                )
-                .select_from(
-                    fund_inputs.join(position_set, true()).join(account_target_allocation, true())
-                )
-                .where(
-                    account_target_allocation.c.uid
-                    == cast(
-                        bindparam(
-                            "fund_account_target_allocation_uid",
-                            value=uuid.UUID(str(account_target_allocation_uid)),
-                            type_=Uuid(as_uuid=True),
-                        ),
-                        Uuid(as_uuid=True),
-                    )
-                ),
-            )
-            .on_conflict_do_nothing(index_elements=[VirtualFundTable.unique_identifier])
-            .returning(VirtualFundTable.uid)
-            .cte("created_virtual_funds")
-        )
-        statement = statement.add_cte(fund_inputs).add_cte(created_virtual_funds)
-    if answer:
-        # The select is a statement of its own: one statement never sees the rows its
-        # own data-modifying CTEs write.
-        return compile_markets_statements(
-            [
-                GuardedStatement(statement, expect_rows="at_least_one", label=POSITION_SET_GUARD),
-                *answer,
-            ],
-            context=context,
-            operation="upsert",
-            dialect=dialect,
-            data_source_uid=data_source_uid,
-        )
-    return compile_markets_statement(
-        statement,
-        context=context,
-        operation="upsert",
-        dialect=dialect,
-        data_source_uid=data_source_uid,
-    )
-
-
-def _target_positions_snapshot_statement_list(
-    *,
-    account_allocation_model_uid: uuid.UUID | str,
-    account_target_allocation_uid: uuid.UUID | str,
-    position_set_uid: uuid.UUID | str,
-    account_uid: uuid.UUID | str,
-    account_name: str,
-    target_positions_date: dt.datetime,
-    positions: Sequence[Mapping[str, Any]],
-    overwrite: bool,
-    virtual_funds: Sequence[Mapping[str, Any]] = (),
-) -> list[GuardedStatement | Any]:
-    """The target-position snapshot write as ordered statements for one transaction.
-
-    The same steps as the single PostgreSQL statement:
-
-    1. With portfolio positions, the `live_portfolios` guard: every named
-       portfolio exists and is not retired (ADR 0049).
-    2. Upsert the account's allocation model, then its target allocation, whose
-       `is_active` changes only when the snapshot write goes through.
-    3. Upsert the `PositionSet`, refused by the `position_set` guard when it
-       exists and `overwrite` is false.
-    4. With `overwrite`, delete the snapshot's earlier rows; create the virtual
-       funds the target requests that do not exist yet; then insert the new
-       rows. A clear inserts none and returns the `PositionSet` uid instead.
-
-    Later statements find what earlier ones wrote by key. Values bind without
-    casts: SQLite casts `DATETIME` and `JSON` to numbers, and a `Uuid` cast to
-    text would drop the dashes `unique_identifier` keeps.
-    """
-
-    clearing = not positions
+    postgresql = dialect == "postgresql"
     account = uuid.UUID(str(account_uid))
     account_key = str(account)
-
-    def account_key_param() -> Any:
-        return bindparam("account_key", value=account_key, type_=String())
-
-    def account_uid_param() -> Any:
-        return bindparam("account_uid", value=account, type_=Uuid(as_uuid=True))
-
-    def target_positions_date_param() -> Any:
-        return bindparam(
-            "target_positions_date", value=target_positions_date, type_=DateTime(timezone=True)
-        )
-
-    def overwrite_param() -> Any:
-        return bindparam("overwrite", value=bool(overwrite), type_=Boolean())
-
-    def allocation_lookup() -> Any:
-        return (
-            select(AccountTargetAllocationTable.uid)
-            .where(AccountTargetAllocationTable.unique_identifier == account_key_param())
-            .scalar_subquery()
-        )
-
-    def position_set_lookup() -> Any:
-        return (
-            select(PositionSetTable.uid)
-            .where(PositionSetTable.account_target_allocation_uid == allocation_lookup())
-            .where(PositionSetTable.position_set_time == target_positions_date_param())
-            .scalar_subquery()
-        )
-
+    when = _utc_timestamp(target_positions_date, field_name="target_positions_date")
+    this_allocation = AccountTargetAllocationTable.unique_identifier == account_key
+    allocation_uid = select(AccountTargetAllocationTable.uid).where(this_allocation).scalar_subquery()
+    this_position_set = and_(
+        PositionSetTable.account_target_allocation_uid == allocation_uid,
+        PositionSetTable.position_set_time == when,
+    )
     statements: list[GuardedStatement | Any] = []
+
     named_portfolio_uids = sorted(
         {
             uuid.UUID(str(position["portfolio_uid"]))
@@ -1596,248 +939,101 @@ def _target_positions_snapshot_statement_list(
             GuardedStatement(
                 select(PortfolioTable.uid)
                 .where(PortfolioTable.uid.in_(named_portfolio_uids))
-                .where(PortfolioTable.retired_at.is_(None)),
+                .where(PortfolioTable.retired_at.is_(None))
+                .with_for_update(read=True),
                 expect_rows=len(named_portfolio_uids),
                 label=LIVE_PORTFOLIOS_GUARD,
             )
         )
 
-    model_description = f"Default target allocation model for account {account!s}"
-    model_insert = sqlite_insert(AccountAllocationModelTable).values(
-        uid=bindparam(
-            "account_allocation_model_uid",
-            value=uuid.UUID(str(account_allocation_model_uid)),
-            type_=Uuid(as_uuid=True),
-        ),
-        allocation_model_name=account_key_param(),
-        allocation_model_description=model_description,
-        metadata_json=bindparam(
-            "account_allocation_model_metadata_json", value={"source": "apps.v1"}, type_=JSON()
-        ),
+    model_insert = dialect_insert(AccountAllocationModelTable, dialect).values(
+        uid=uuid.UUID(str(account_allocation_model_uid)),
+        allocation_model_name=account_key,
+        allocation_model_description=f"Default target allocation model for account {account!s}",
+        metadata_json={"source": "apps.v1"},
     )
     statements.append(
         model_insert.on_conflict_do_update(
             index_elements=[AccountAllocationModelTable.allocation_model_name],
             set_={
-                "allocation_model_description": model_insert.excluded.allocation_model_description,
-                "metadata_json": model_insert.excluded.metadata_json,
+                name: model_insert.excluded[name]
+                for name in ("allocation_model_description", "metadata_json")
             },
         )
     )
-
-    existing_allocation = AccountTargetAllocationTable.__table__.alias("existing_allocation")
-    existing_position_set = PositionSetTable.__table__.alias("existing_position_set")
-    snapshot_exists = (
-        select(existing_position_set.c.uid)
-        .join(
-            existing_allocation,
-            existing_position_set.c.account_target_allocation_uid == existing_allocation.c.uid,
-        )
-        .where(existing_allocation.c.unique_identifier == account_key_param())
-        .where(existing_position_set.c.position_set_time == target_positions_date_param())
-        .exists()
-    )
-    allocation_insert = sqlite_insert(AccountTargetAllocationTable).from_select(
-        [
-            "uid",
-            "unique_identifier",
-            "account_uid",
-            "account_allocation_model_uid",
-            "display_name",
-            "is_active",
-            "source",
-            "metadata_json",
-        ],
-        select(
-            bindparam(
-                "account_target_allocation_uid",
-                value=uuid.UUID(str(account_target_allocation_uid)),
-                type_=Uuid(as_uuid=True),
-            ),
-            account_key_param(),
-            account_uid_param(),
+    allocation_insert = dialect_insert(AccountTargetAllocationTable, dialect).values(
+        uid=uuid.UUID(str(account_target_allocation_uid)),
+        unique_identifier=account_key,
+        account_uid=account,
+        account_allocation_model_uid=(
             select(AccountAllocationModelTable.uid)
-            .where(AccountAllocationModelTable.allocation_model_name == account_key_param())
-            .scalar_subquery(),
-            bindparam("account_name", value=str(account_name), type_=String()),
-            bindparam("is_active", value=not clearing, type_=Boolean()),
-            literal("apps.v1"),
-            bindparam("account_target_allocation_metadata_json", value={}, type_=JSON()),
-        ).where(true()),  # SQLite needs a WHERE before ON CONFLICT in INSERT ... SELECT.
+            .where(AccountAllocationModelTable.allocation_model_name == account_key)
+            .scalar_subquery()
+        ),
+        display_name=str(account_name),
+        is_active=bool(positions),
+        source="apps.v1",
+        metadata_json={},
     )
     statements.append(
         allocation_insert.on_conflict_do_update(
             index_elements=[AccountTargetAllocationTable.unique_identifier],
             set_={
-                "account_uid": allocation_insert.excluded.account_uid,
-                "account_allocation_model_uid": allocation_insert.excluded.account_allocation_model_uid,
-                "display_name": allocation_insert.excluded.display_name,
-                "is_active": case(
-                    (or_(overwrite_param(), ~snapshot_exists), allocation_insert.excluded.is_active),
-                    else_=AccountTargetAllocationTable.is_active,
-                ),
-                "source": allocation_insert.excluded.source,
-                "metadata_json": allocation_insert.excluded.metadata_json,
-            },
-        )
-    )
-
-    position_set_insert = sqlite_insert(PositionSetTable).from_select(
-        ["uid", "account_target_allocation_uid", "position_set_time", "source", "metadata_json"],
-        select(
-            bindparam(
-                "position_set_uid", value=uuid.UUID(str(position_set_uid)), type_=Uuid(as_uuid=True)
-            ),
-            allocation_lookup(),
-            target_positions_date_param(),
-            literal("apps.v1"),
-            bindparam(
-                "position_set_metadata_json", value={"account_uid": str(account_uid)}, type_=JSON()
-            ),
-        ).where(true()),
-    )
-    upsert_position_set = GuardedStatement(
-        position_set_insert.on_conflict_do_update(
-            index_elements=[
-                PositionSetTable.account_target_allocation_uid,
-                PositionSetTable.position_set_time,
-            ],
-            set_={
-                "source": position_set_insert.excluded.source,
-                "metadata_json": position_set_insert.excluded.metadata_json,
-            },
-            where=overwrite_param(),
-        ).returning(PositionSetTable.uid),
-        expect_rows=1,
-        label=POSITION_SET_GUARD,
-    )
-    remove_rows = (
-        delete(TargetPositionsStorage)
-        .where(overwrite_param())
-        .where(TargetPositionsStorage.position_set_uid == position_set_lookup())
-    )
-    if clearing:
-        # The clear answers with the PositionSet uid, as the PostgreSQL statement does.
-        return [*statements, remove_rows, upsert_position_set]
-
-    input_rows = (
-        values(
-            column("target_type", String()),
-            column("target_uid", Uuid(as_uuid=True)),
-            column("asset_uid", Uuid(as_uuid=True)),
-            column("portfolio_uid", Uuid(as_uuid=True)),
-            column("weight_notional_exposure", Float()),
-            column("single_asset_quantity", Float()),
-            column("metadata_json", JSON()),
-            name="input_rows",
-        )
-        .data(
-            [
-                (
-                    bindparam(
-                        f"target_type_{index}", value=str(position["target_type"]), type_=String()
-                    ),
-                    bindparam(
-                        f"target_uid_{index}",
-                        value=uuid.UUID(str(position["target_uid"])),
-                        type_=Uuid(as_uuid=True),
-                    ),
-                    bindparam(
-                        f"asset_uid_{index}",
-                        value=_optional_uuid(position.get("asset_uid")),
-                        type_=Uuid(as_uuid=True),
-                    ),
-                    bindparam(
-                        f"portfolio_uid_{index}",
-                        value=_optional_uuid(position.get("portfolio_uid")),
-                        type_=Uuid(as_uuid=True),
-                    ),
-                    bindparam(
-                        f"weight_notional_exposure_{index}",
-                        value=_python_scalar(position.get("weight_notional_exposure")),
-                        type_=Float(),
-                    ),
-                    bindparam(
-                        f"single_asset_quantity_{index}",
-                        value=_python_scalar(position.get("single_asset_quantity")),
-                        type_=Float(),
-                    ),
-                    bindparam(
-                        f"metadata_json_{index}",
-                        value=position.get("metadata_json") or {},
-                        type_=JSON(),
-                    ),
+                name: allocation_insert.excluded[name]
+                for name in (
+                    "account_uid",
+                    "account_allocation_model_uid",
+                    "display_name",
+                    "is_active",
+                    "source",
+                    "metadata_json",
                 )
-                for index, position in enumerate(positions)
-            ]
+            },
         )
-        .cte("input_rows")
     )
-    insert_rows = (
-        insert(TargetPositionsStorage)
-        .from_select(
-            [
-                "time_index",
-                "position_set_uid",
-                "target_type",
-                "target_uid",
-                "asset_uid",
-                "portfolio_uid",
-                "weight_notional_exposure",
-                "single_asset_quantity",
-                "metadata_json",
-            ],
-            select(
-                target_positions_date_param(),
-                position_set_lookup(),
-                input_rows.c.target_type,
-                input_rows.c.target_uid,
-                input_rows.c.asset_uid,
-                input_rows.c.portfolio_uid,
-                input_rows.c.weight_notional_exposure,
-                input_rows.c.single_asset_quantity,
-                input_rows.c.metadata_json,
-            ).select_from(input_rows),
+
+    position_set_insert = dialect_insert(PositionSetTable, dialect).values(
+        uid=uuid.UUID(str(position_set_uid)),
+        account_target_allocation_uid=allocation_uid,
+        position_set_time=when,
+        source="apps.v1",
+        metadata_json={"account_uid": str(account_uid)},
+    )
+    conflict_keys = [
+        PositionSetTable.account_target_allocation_uid,
+        PositionSetTable.position_set_time,
+    ]
+    upsert_position_set = (
+        position_set_insert.on_conflict_do_update(
+            index_elements=conflict_keys,
+            set_={
+                name: position_set_insert.excluded[name] for name in ("source", "metadata_json")
+            },
         )
-        .returning(TargetPositionsStorage)
+        if overwrite
+        else position_set_insert.on_conflict_do_nothing(index_elements=conflict_keys)
     )
-    create_funds: list[Any] = []
+    statements.append(
+        GuardedStatement(
+            upsert_position_set.returning(PositionSetTable.uid),
+            expect_rows=1,
+            label=POSITION_SET_GUARD,
+        )
+    )
+    if overwrite:
+        statements.append(
+            delete(TargetPositionsStorage).where(
+                TargetPositionsStorage.position_set_uid
+                == select(PositionSetTable.uid).where(this_position_set).scalar_subquery()
+            )
+        )
+
     if virtual_funds:
-        fund_inputs = (
-            values(
-                column("unique_identifier", String()),
-                column("virtual_fund_uid", Uuid(as_uuid=True)),
-                column("target_portfolio_uid", Uuid(as_uuid=True)),
-                name="fund_inputs",
-            )
-            .data(
-                [
-                    (
-                        bindparam(
-                            f"fund_unique_identifier_{index}",
-                            value=str(fund["unique_identifier"]),
-                            type_=String(),
-                        ),
-                        bindparam(
-                            f"fund_uid_{index}",
-                            value=uuid.UUID(str(fund["virtual_fund_uid"])),
-                            type_=Uuid(as_uuid=True),
-                        ),
-                        bindparam(
-                            f"fund_target_portfolio_uid_{index}",
-                            value=uuid.UUID(str(fund["target_portfolio_uid"])),
-                            type_=Uuid(as_uuid=True),
-                        ),
-                    )
-                    for index, fund in enumerate(virtual_funds)
-                ]
-            )
-            .cte("fund_inputs")
+        fund_inputs = write_input_rows(
+            "fund_inputs", _FUND_INPUT_COLUMNS, virtual_funds, postgresql=postgresql
         )
-        # The keys were built from the caller's target allocation uid, so no fund
-        # is created when the stored allocation has another one.
-        create_funds.append(
-            sqlite_insert(VirtualFundTable)
+        statements.append(
+            dialect_insert(VirtualFundTable, dialect)
             .from_select(
                 [
                     "uid",
@@ -1849,23 +1045,87 @@ def _target_positions_snapshot_statement_list(
                 select(
                     fund_inputs.c.virtual_fund_uid,
                     fund_inputs.c.unique_identifier,
-                    account_uid_param(),
-                    allocation_lookup(),
+                    AccountTargetAllocationTable.account_uid,
+                    AccountTargetAllocationTable.uid,
                     fund_inputs.c.target_portfolio_uid,
                 )
-                .select_from(fund_inputs)
+                .select_from(fund_inputs.join(AccountTargetAllocationTable, this_allocation))
                 .where(
-                    allocation_lookup()
-                    == bindparam(
-                        "fund_account_target_allocation_uid",
-                        value=uuid.UUID(str(account_target_allocation_uid)),
-                        type_=Uuid(as_uuid=True),
-                    )
+                    AccountTargetAllocationTable.uid
+                    == uuid.UUID(str(account_target_allocation_uid))
                 ),
             )
             .on_conflict_do_nothing(index_elements=[VirtualFundTable.unique_identifier])
         )
-    return [*statements, upsert_position_set, remove_rows, *create_funds, insert_rows]
+
+    if positions:
+        input_rows = write_input_rows(
+            "input_rows",
+            _TARGET_INPUT_COLUMNS,
+            [
+                {
+                    **position,
+                    **{
+                        name: _python_scalar(position.get(name))
+                        for name in ("weight_notional_exposure", "single_asset_quantity")
+                    },
+                }
+                for position in positions
+            ],
+            postgresql=postgresql,
+        )
+        statements.append(
+            insert(TargetPositionsStorage)
+            .from_select(
+                [
+                    "time_index",
+                    "position_set_uid",
+                    "target_type",
+                    "target_uid",
+                    "asset_uid",
+                    "portfolio_uid",
+                    "weight_notional_exposure",
+                    "single_asset_quantity",
+                    "metadata_json",
+                ],
+                select(
+                    PositionSetTable.position_set_time,
+                    PositionSetTable.uid,
+                    input_rows.c.target_type,
+                    input_rows.c.target_uid,
+                    input_rows.c.asset_uid,
+                    input_rows.c.portfolio_uid,
+                    input_rows.c.weight_notional_exposure,
+                    input_rows.c.single_asset_quantity,
+                    input_rows.c.metadata_json,
+                ).select_from(input_rows.join(PositionSetTable, this_position_set)),
+            )
+            .returning(TargetPositionsStorage)
+        )
+    else:
+        statements.append(select(PositionSetTable.uid).where(this_position_set))
+
+    if read_back and positions:
+        # Imported here: that module loads storage whose package imports the services,
+        # and they import this one.
+        from .account_snapshot_reads import account_target_snapshot_select
+
+        statements.append(
+            account_target_snapshot_select(
+                account_uid=account_uid,
+                order="desc",
+                target_positions_date=when,
+                include_asset_detail=include_asset_detail,
+            )
+        )
+        context = page_context(context)
+    return compile_markets_statements(
+        statements,
+        context=context,
+        operation="upsert",
+        data_source_uid=data_source_uid,
+        dialect=dialect,
+    )
 
 
 def replace_account_target_positions_snapshot(
@@ -1919,7 +1179,11 @@ _TARGET_INPUT_COLUMNS = (
     ("single_asset_quantity", Float),
     ("metadata_json", None),
 )
-"""The PostgreSQL holdings and target writes take their rows as one JSONB input (#112)."""
+_FUND_INPUT_COLUMNS = (
+    ("unique_identifier", String),
+    ("virtual_fund_uid", Uuid),
+    ("target_portfolio_uid", Uuid),
+)
 
 
 MappingOrDict = dict[str, Any]
@@ -1941,10 +1205,6 @@ def _python_scalar(value: Any) -> Any:
     if callable(item):
         return item()
     return value
-
-
-def _optional_uuid(value: Any) -> uuid.UUID | None:
-    return uuid.UUID(str(value)) if value not in (None, "") else None
 
 
 __all__ = [

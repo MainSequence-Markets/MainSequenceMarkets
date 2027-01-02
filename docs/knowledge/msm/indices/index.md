@@ -11,7 +11,8 @@ Index. Do not create a fake Asset merely to store Index observations.
 
 `IndexTable` separates three concerns:
 
-- `index_type`: business classification such as `interest_rate`;
+- `index_type`: business classification such as `interest_rate`, a registered
+  `IndexType`;
 - `calculation_method`: exactly `formula` or `custom`;
 - `value_format` and optional `value_suffix`: display only.
 
@@ -20,8 +21,9 @@ means project or extension code publishes the values. Both can use the same
 Index type.
 
 ```python
-from msm.api import Index
+from msm.api import Index, IndexType
 
+IndexType.upsert(index_type="interest_rate", display_name="Interest Rate")
 swap_rate = Index.upsert(
     unique_identifier="USD-SWAP-10Y",
     index_type="interest_rate",
@@ -97,8 +99,8 @@ See [Formula And Custom Indexes](formula_indexes.md) for the full workflow.
 
 Each cadence has a separate MetaTable and physical table. Markets declares
 three, `IndexValues1m`, `IndexValues1h` and `IndexValues1d`
-(`ms_markets__index_values__t_1m`, `__t_1h` and `__t_1d`), which its migrations
-create. A provider that publishes another cadence, or its own table, declares one
+(`index_values__t_1m`, `index_values__t_1h` and `index_values__t_1d`), which its
+migrations create. `index_values` itself holds no rows. A provider that publishes another cadence, or its own table, declares one
 on `IndexValuesInstance`. Each table has the grain:
 
 ```text
@@ -122,9 +124,9 @@ There is no observation `unit`. Presentation comes from the Index identity.
 One identity can publish at several cadences:
 
 ```text
-IndexValuesTS.1m -> ms_markets__index_values__t_1m
-IndexValuesTS.1h -> ms_markets__index_values__t_1h
-IndexValuesTS.1d -> ms_markets__index_values__t_1d
+IndexValues1m -> mainsequence_markets.index_values__t_1m
+IndexValues1h -> mainsequence_markets.index_values__t_1h
+IndexValues1d -> mainsequence_markets.index_values__t_1d
 ```
 
 Frequency is part of dataset identity, not Index identity.
@@ -143,16 +145,18 @@ from msm.time_index.indices import IndexValuesInstance
 class ProviderDailyValues(IndexValuesInstance, ProviderBase):  # the provider's own base
     __cadence__ = "1d"
     __metatable_namespace__ = "my_provider"
-    __markets_storage_app__ = "my_provider"
+    __metatable_concept_name__ = "My Provider Index Value"
+    __metatable_description__ = (
+        "One row per index and day. The value My Provider publishes for an index."
+    )
 ```
 
-The table is `my_provider__index_values__t_1d`, identified as
-`my_provider.IndexValuesTS.1d`, with the contract's columns, foreign keys and
-grain. The provider's migration provider targets `ProviderBase.metadata` and lists
+The table is `my_provider.index_values__t_1d`, with the contract's columns, foreign keys
+and grain. The provider's migration provider targets `ProviderBase.metadata` and lists
 the class as one of its `metatable_models`. The Index dataset catalog discovers it
 like the Markets tables and reads it as the Markets workload, which needs
 `data_viewer` on it. The catalog reads it through its registration: its statement
-names the registered table, with the `IndexValuesTS` contract's column types, and it
+names the registered table, with the `index_values` contract's column types, and it
 declares no class or table for it (ADR 0066, decision 7). A provider moving
 values it already wrote in a Markets table copies them with
 `msm.storage_copies.TableSeriesMove(..., key_column="index_identifier")`.
@@ -212,11 +216,11 @@ import msm
 
 msm.start_engine(
     models=[
-        "IndexType",
-        "Index",
-        "IndexDatasetAvailability",
-        "IndexFormulaDefinition",
-        "IndexFormulaInput",
+        "index_type",
+        "index",
+        "index_dataset_availability",
+        "index_formula_definition",
+        "index_formula_input",
     ]
 )
 ```

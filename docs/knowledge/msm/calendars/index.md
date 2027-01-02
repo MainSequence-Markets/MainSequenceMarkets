@@ -142,7 +142,7 @@ import msm
 
 from msm.api.calendars import Calendar, CalendarException, CalendarSessionRule
 
-msm.start_engine(models=["Calendar", "CalendarSessionRule", "CalendarException"])
+msm.start_engine(models=["calendar", "calendar_session_rule", "calendar_exception"])
 ```
 
 Attach all three models. Creating a calendar from the library and reading its
@@ -418,7 +418,7 @@ table for moving code off the per-date rows.
 In short:
 
 - Use the remote backend ([Client](../client/index.md)). The application needs
-  no role on `mainsequence.markets`.
+  no role on `mainsequence_markets`.
 - Look a calendar up by `unique_identifier` and create it only when the lookup
   finds none. Do not call `create_from_pandas_calendar` again to extend it.
 - Read with `Calendar.sessions`, `Calendar.dates` and

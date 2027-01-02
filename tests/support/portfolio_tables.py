@@ -26,24 +26,23 @@ class ProducerBase(DeclarativeBase):
 
 class Producer:
     __instance_key__ = "main"
-    __metatable_namespace__ = "a-producer"
-    __markets_storage_app__ = "a_producer"
+    __metatable_namespace__ = "a_producer"
 
 
 class ProducerSignalWeights(SignalWeightsInstance, Producer, ProducerBase):
-    pass
+    __metatable_concept_name__ = "Producer Signal Weights"
 
 
 class ProducerCalendarEvents(PortfolioCalendarEventsInstance, Producer, ProducerBase):
-    pass
+    __metatable_concept_name__ = "Producer Calendar Events"
 
 
 class ProducerRebalanceState(PortfolioRebalanceStateInstance, Producer, ProducerBase):
-    pass
+    __metatable_concept_name__ = "Producer Rebalance State"
 
 
 class ProducerEventLedger(PortfolioEventLedgerInstance, Producer, ProducerBase):
-    pass
+    __metatable_concept_name__ = "Producer Event Ledger"
 
 
 __all__ = [

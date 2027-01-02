@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 import metatables as dc
 
+from msm.base import table_identifier
 from msm.time_index.accounts.storage import AccountHoldingsStorage
 from msm.time_index.utils.storage_schema import (
     storage_column_dtypes_map,
@@ -31,10 +32,10 @@ def test_virtual_fund_holdings_storage_is_registered_by_core_markets_graph() -> 
 
 def test_virtual_fund_holdings_storage_declares_allocation_foreign_keys() -> None:
     assert set(markets_foreign_key_target_identifiers(VirtualFundHoldingsStorage)) == {
-        VirtualFundTable.__table__.name,
-        AssetTable.__table__.name,
-        VirtualFundHoldingsSetTable.__table__.name,
-        AccountHoldingsSetTable.__table__.name,
+        table_identifier(VirtualFundTable),
+        table_identifier(AssetTable),
+        table_identifier(VirtualFundHoldingsSetTable),
+        table_identifier(AccountHoldingsSetTable),
     }
 
     asset_column = VirtualFundHoldingsStorage.__table__.columns["asset_identifier"]

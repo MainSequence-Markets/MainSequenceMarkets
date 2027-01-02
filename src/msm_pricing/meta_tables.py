@@ -2,12 +2,13 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from msm.base import MarketsBase, markets_meta_table_identifier
+from msm.base import MarketsBase
 from msm.models.registration import (
     MarketsManagementMode,
     MarketsMetaTableRegistrationResult,
+    find_model,
 )
-from msm.models.assets import AssetTable
+from msm.models.assets import AssetTable, AssetTypeTable
 from msm.models.indices import IndexTable, IndexTypeTable
 
 from .models.curve_building_details import CurveBuildingDetailsTable
@@ -33,6 +34,7 @@ def pricing_sqlalchemy_models() -> list[type[MarketsBase]]:
     """
 
     return [
+        AssetTypeTable,
         AssetTable,
         IndexTypeTable,
         IndexTable,
@@ -65,29 +67,16 @@ def _pricing_time_index_storage_models() -> list[type[MarketsBase]]:
     ]
 
 
-def pricing_meta_table_identifier(model: type[MarketsBase]) -> str:
-    return markets_meta_table_identifier(model)
-
-
 def resolve_pricing_meta_table_model(model: PricingModelSelector) -> type[MarketsBase]:
-    """Resolve a pricing MetaTable model class by class, name, or identifier."""
+    """Resolve a pricing MetaTable model by class, table name or class name."""
 
     if isinstance(model, type):
         return model
 
-    model_key = str(model)
-    for candidate in pricing_sqlalchemy_models():
-        identifier = candidate.__metatable_identifier__
-        keys = {
-            candidate.__name__,
-            identifier,
-            identifier.rsplit(".", 1)[-1],
-            pricing_meta_table_identifier(candidate),
-            candidate.__table__.name,
-        }
-        if model_key in keys:
-            return candidate
-    raise ValueError(f"Unknown pricing MetaTable model {model_key!r}.")
+    found = find_model(str(model), pricing_sqlalchemy_models())
+    if found is None:
+        raise ValueError(f"Unknown pricing MetaTable model {str(model)!r}.")
+    return found
 
 
 def resolve_pricing_meta_table_models(
@@ -112,7 +101,6 @@ __all__ = [
     "PricingManagementMode",
     "PricingMetaTableRegistrationResult",
     "PricingModelSelector",
-    "pricing_meta_table_identifier",
     "pricing_sqlalchemy_models",
     "resolve_pricing_meta_table_model",
     "resolve_pricing_meta_table_models",

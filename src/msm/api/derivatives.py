@@ -10,15 +10,13 @@ from typing import Any, ClassVar
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from msm.api.assets import (
+    AssetUpsertFailure,
     TradingCalendarReference,
-    _link_trading_calendars,
-    Asset,
-    _bulk_upsert_composite_assets,
-    _composite_rows,
     _filter_composites,
-    _last_by_identifier,
+    _write_asset,
+    _write_assets,
 )
-from msm.api.base import _dedupe_models, _warn_deprecated_create_schemas, operation_result_rows
+from msm.api.base import _dedupe_models, _warn_deprecated_create_schemas
 from msm.api.remote import RemoteRowOperations
 from msm.constants import ASSET_TYPE_FUTURE, ASSET_TYPE_FUTURE_DEFINITION
 from msm.models import (
@@ -28,22 +26,18 @@ from msm.models import (
     IndexTable,
     IndexTypeTable,
 )
-from msm.repositories.crud import bulk_upsert_model, upsert_model
+from msm.repositories.asset_writes import AssetKind
 
 FUTURE_ASSET_TYPE = ASSET_TYPE_FUTURE
-_FUTURE_DETAIL_FIELDS = (
-    "kind",
-    "underlying_index_uid",
-    "quote_unit",
-    "settlement_asset",
-    "margin_asset",
-    "settlement_model",
-    "settlement_method",
-    "contract_size",
-    "contract_unit",
-    "expires_at",
-    "settles_at",
-    "metadata",
+_FUTURE = AssetKind(
+    name="Future",
+    asset_type=ASSET_TYPE_FUTURE_DEFINITION,
+    details=FutureAssetDetailsTable,
+    references={
+        "underlying_index_uid": IndexTable,
+        "settlement_asset": AssetTable,
+        "margin_asset": AssetTable,
+    },
 )
 
 
@@ -165,99 +159,30 @@ class Future(RemoteRowOperations, BaseModel):
         payload: FutureUpsert | Mapping[str, Any] | None = None,
         **kwargs: Any,
     ) -> Future:
-        """Upsert a future asset and its contract-detail row."""
+        """Upsert a future asset with its contract terms and calendar, or nothing."""
 
-        values = _validate_payload(FutureUpsert, payload, kwargs).model_dump()
-        context = cls._active_context()
-
-        upsert_model(
-            context,
-            model=AssetTypeTable,
-            values=ASSET_TYPE_FUTURE_DEFINITION.as_payload(),
-            conflict_columns=("asset_type",),
-        )
-        future_asset = Asset._from_operation_result(
-            upsert_model(
-                context,
-                model=AssetTable,
-                values={
-                    "unique_identifier": values["unique_identifier"],
-                    "asset_type": FUTURE_ASSET_TYPE,
-                },
-                conflict_columns=("unique_identifier",),
-            )
-        )
-        detail_rows = operation_result_rows(
-            upsert_model(
-                context,
-                model=FutureAssetDetailsTable,
-                values={
-                    "asset_uid": future_asset.uid,
-                    "kind": values["kind"],
-                    "underlying_index_uid": values["underlying_index_uid"],
-                    "quote_unit": values["quote_unit"],
-                    "settlement_asset": values["settlement_asset"],
-                    "margin_asset": values["margin_asset"],
-                    "settlement_model": values["settlement_model"],
-                    "settlement_method": values["settlement_method"],
-                    "contract_size": values["contract_size"],
-                    "contract_unit": values["contract_unit"],
-                    "expires_at": values["expires_at"],
-                    "settles_at": values["settles_at"],
-                    "metadata": values["metadata"],
-                },
-                conflict_columns=("asset_uid",),
-            )
-        )
-        if not detail_rows:
-            raise LookupError("Future upsert did not return a row.")
-        _link_trading_calendars(cls, [(future_asset.unique_identifier, values)])
-
-        return cls.model_validate(
-            {
-                **detail_rows[0],
-                "uid": detail_rows[0].get("asset_uid"),
-                "unique_identifier": future_asset.unique_identifier,
-                "asset_type": future_asset.asset_type,
-            }
-        )
+        return _write_asset(cls, _validate_payload(FutureUpsert, payload, kwargs), kind=_FUTURE)
 
     @classmethod
     def upsert_many(
         cls,
         payloads: Sequence[FutureUpsert | Mapping[str, Any]],
-    ) -> list[Future]:
-        """Upsert many futures: one bulk upsert of the assets, one of their contract details."""
+    ) -> FutureBulkUpsertResponse:
+        """Upsert many futures, each with its contract terms and calendar or not at all.
 
-        values = _last_by_identifier(
-            _validate_payload(FutureUpsert, payload, {}).model_dump() for payload in payloads
+        Refused items are answered in ``failed`` and do not stop the others, as in
+        ``Asset.upsert_many``.
+        """
+
+        result = _write_assets(
+            cls,
+            [_validate_payload(FutureUpsert, payload, {}) for payload in payloads],
+            kind=_FUTURE,
         )
-        if not values:
-            return []
-        context = cls._active_context()
-        upsert_model(
-            context,
-            model=AssetTypeTable,
-            values=ASSET_TYPE_FUTURE_DEFINITION.as_payload(),
-            conflict_columns=("asset_type",),
+        return FutureBulkUpsertResponse(
+            upserted=[cls.model_validate(row) for row in result.rows.values()],
+            failed=result.failed(),
         )
-        assets = _bulk_upsert_composite_assets(context, values, asset_type=FUTURE_ASSET_TYPE)
-        details = operation_result_rows(
-            bulk_upsert_model(
-                context,
-                model=FutureAssetDetailsTable,
-                values=[
-                    {
-                        "asset_uid": assets[item["unique_identifier"]]["uid"],
-                        **{field: item[field] for field in _FUTURE_DETAIL_FIELDS},
-                    }
-                    for item in values
-                ],
-                conflict_columns=("asset_uid",),
-            )
-        )
-        _link_trading_calendars(cls, ((item["unique_identifier"], item) for item in values))
-        return _composite_rows(cls, details, {row["uid"]: row for row in assets.values()})
 
     @classmethod
     def filter(
@@ -291,6 +216,15 @@ class Future(RemoteRowOperations, BaseModel):
             row_model_name=cls.__name__,
         )
         return runtime.context
+
+
+class FutureBulkUpsertResponse(BaseModel):
+    """What ``Future.upsert_many`` wrote, and each item it refused with the reason."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    upserted: list[Future] = Field(default_factory=list)
+    failed: list[AssetUpsertFailure] = Field(default_factory=list)
 
 
 class FutureCreate(TradingCalendarReference):
@@ -356,6 +290,7 @@ class FutureUpsert(FutureCreate):
 __all__ = [
     "FUTURE_ASSET_TYPE",
     "Future",
+    "FutureBulkUpsertResponse",
     "FutureCreate",
     "FutureKind",
     "FutureSettlementMethod",

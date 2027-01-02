@@ -19,9 +19,9 @@ def test_calendar_models_are_in_core_dependency_order() -> None:
 
 
 def test_per_date_calendar_tables_are_gone() -> None:
-    identifiers = {model.__metatable_identifier__ for model in markets_sqlalchemy_models()}
+    names = {model.__table__.name for model in markets_sqlalchemy_models()}
 
-    assert not identifiers & {"CalendarDate", "CalendarSession", "CalendarEvent"}
+    assert not names & {"calendar_date", "calendar_session", "calendar_event"}
     for name in ("CalendarDateTable", "CalendarSessionTable", "CalendarEventTable"):
         with pytest.raises(AttributeError):
             getattr(msm.models, name)

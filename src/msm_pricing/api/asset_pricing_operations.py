@@ -9,7 +9,6 @@ from typing import Any
 from mainsequence.client import ReleaseCallError
 
 from msm.api.assets import Asset
-from msm.api.http import CORE_TABULAR_FRAME_CONTRACT
 from msm_pricing import Instrument
 from msm_pricing.settings import PRICING_MARKET_DATA_SET_DEFAULT
 
@@ -100,7 +99,7 @@ def build_asset_pricing_support(
                     {
                         "frame_url": f"/api/v1/pricing/assets/{asset_uid}/{definition.key}/frame/",
                         "frame_response_model": definition.frame_response_model,
-                        "frame_response_contract": CORE_TABULAR_FRAME_CONTRACT,
+                        "frame_response_contract": "core.tabular_frame@v1",
                     }
                     if definition.frame_response_model is not None
                     else {}

@@ -4,7 +4,8 @@
 
 Superseded - the `msm_command_center` package is removed in 2.2.0. The
 `core.tabular_frame@v1` models moved to `msm.api.http` with the other Command
-Center contracts, the Asset Monitor frame is built inside the `apps/v1` route
+Center contracts and left it on 2026-12-29
+([ADR 0041](0041-installable-provider-http-toolkit.md)), the Asset Monitor frame is built inside the `apps/v1` route
 that serves it, and the workspace document builder and Asset Monitor skills are
 deleted because workspace wiring is not a supported library surface.
 

@@ -13,16 +13,67 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from msm.api.base import operation_result_rows
-from msm.models import CalendarTable
 from msm.repositories import MarketsRepositoryContext
 from msm.repositories.asset_calendars import (
     link_assets,
     read_asset_link_state,
+    read_named_calendars,
     read_unlinked_assets,
 )
-from msm.repositories.crud import get_model_by_uid, search_model
 
 _CALENDAR_READ_SIZE = 500
+
+
+def calendar_name(payload: Mapping[str, Any]) -> uuid.UUID | str | None:
+    """How a registration payload names its asset's trading calendar.
+
+    The uid for ``calendar_uid``, the text for ``calendar_identifier``, ``None`` when the
+    payload names no calendar.
+    """
+
+    if payload.get("calendar_uid") not in (None, ""):
+        return uuid.UUID(str(payload["calendar_uid"]))
+    if payload.get("calendar_identifier") not in (None, ""):
+        return str(payload["calendar_identifier"]).strip()
+    return None
+
+
+def calendar_not_found(names: Sequence[uuid.UUID | str]) -> str:
+    """Says that the calendars ``names`` do not exist."""
+
+    listed = ", ".join(repr(name) if isinstance(name, str) else str(name) for name in names)
+    return (
+        f"Calendar {listed} was not found."
+        if len(names) == 1
+        else f"Calendars {listed} were not found."
+    )
+
+
+def find_calendars(
+    context: MarketsRepositoryContext,
+    names: Iterable[uuid.UUID | str],
+) -> dict[uuid.UUID | str, uuid.UUID]:
+    """The uid of each stored calendar among ``names``, by the name it was given.
+
+    A ``uuid.UUID`` names a calendar by uid and a text by ``unique_identifier``. One read
+    for every 500 names; a name that is missing from the answer names no calendar.
+    """
+
+    wanted = list(dict.fromkeys(names))
+    found: dict[uuid.UUID | str, uuid.UUID] = {}
+    for index in range(0, len(wanted), _CALENDAR_READ_SIZE):
+        chunk = wanted[index : index + _CALENDAR_READ_SIZE]
+        asked = set(chunk)
+        for row in read_named_calendars(
+            context,
+            uids=[name for name in chunk if isinstance(name, uuid.UUID)],
+            identifiers=[name for name in chunk if isinstance(name, str)],
+        ):
+            uid = uuid.UUID(str(row["uid"]))
+            found.update(
+                {name: uid for name in (uid, str(row["unique_identifier"])) if name in asked}
+            )
+    return found
 
 
 def resolve_calendar_uid(
@@ -39,16 +90,11 @@ def resolve_calendar_uid(
 
     if (calendar_uid in (None, "")) == (calendar_identifier in (None, "")):
         raise ValueError("Name the calendar with calendar_uid or calendar_identifier, not both.")
-    if calendar_uid not in (None, ""):
-        rows = operation_result_rows(
-            get_model_by_uid(context, model=CalendarTable, uid=str(calendar_uid))
-        )
-        if not rows:
-            raise LookupError(f"Calendar {calendar_uid} was not found.")
-        return uuid.UUID(str(rows[0]["uid"]))
-    return resolve_calendar_identifiers(context, [str(calendar_identifier)])[
-        str(calendar_identifier).strip()
-    ]
+    name = calendar_name({"calendar_uid": calendar_uid, "calendar_identifier": calendar_identifier})
+    found = find_calendars(context, [name])
+    if name not in found:
+        raise LookupError(calendar_not_found([name]))
+    return found[name]
 
 
 def resolve_calendar_identifiers(
@@ -64,26 +110,11 @@ def resolve_calendar_identifiers(
     names = list(dict.fromkeys(str(name).strip() for name in calendar_identifiers))
     if any(not name for name in names):
         raise ValueError("calendar_identifier cannot be empty.")
-    found: dict[str, uuid.UUID] = {}
-    for index in range(0, len(names), _CALENDAR_READ_SIZE):
-        chunk = names[index : index + _CALENDAR_READ_SIZE]
-        result = search_model(
-            context,
-            model=CalendarTable,
-            in_filters={"unique_identifier": chunk},
-            limit=len(chunk),
-        )
-        for row in operation_result_rows(result):
-            found[str(row["unique_identifier"])] = uuid.UUID(str(row["uid"]))
+    found = find_calendars(context, names)
     missing = [name for name in names if name not in found]
     if missing:
-        listed = ", ".join(repr(name) for name in missing)
-        raise LookupError(
-            f"Calendar {listed} was not found."
-            if len(missing) == 1
-            else f"Calendars {listed} were not found."
-        )
-    return found
+        raise LookupError(calendar_not_found(missing))
+    return {name: found[name] for name in names}
 
 
 def link_assets_to_calendar(
@@ -137,51 +168,6 @@ def link_assets_to_calendar(
     }
 
 
-def link_registered_assets(
-    context: MarketsRepositoryContext,
-    links: Iterable[tuple[str, Mapping[str, Any]]],
-    *,
-    relink: bool = True,
-) -> None:
-    """Link assets that a registration just wrote, each to the calendar its payload names.
-
-    ``links`` yields ``(asset_identifier, payload)``. A payload names its
-    calendar with ``calendar_uid`` or ``calendar_identifier``; one that names
-    none is skipped. Every named calendar is resolved before anything is
-    written, and all links go in one transaction.
-    """
-
-    by_uid: dict[uuid.UUID, list[str]] = defaultdict(list)
-    by_identifier: dict[str, list[str]] = defaultdict(list)
-    for asset_identifier, payload in links:
-        calendar_uid = payload.get("calendar_uid")
-        calendar_identifier = payload.get("calendar_identifier")
-        if calendar_uid not in (None, ""):
-            by_uid[uuid.UUID(str(calendar_uid))].append(asset_identifier)
-        elif calendar_identifier not in (None, ""):
-            by_identifier[str(calendar_identifier).strip()].append(asset_identifier)
-    if not by_uid and not by_identifier:
-        return
-
-    resolved = resolve_calendar_identifiers(context, by_identifier) if by_identifier else {}
-    for name, assets in by_identifier.items():
-        by_uid[resolved[name]].extend(assets)
-    for calendar_uid in by_uid:
-        if calendar_uid not in resolved.values():
-            resolve_calendar_uid(context, calendar_uid=calendar_uid)
-    link_assets(context, links=by_uid, relink=relink)
-
-
-def calendar_reference(payload: Mapping[str, Any]) -> dict[str, Any]:
-    """The part of a registration payload that names the asset's trading calendar."""
-
-    return {
-        key: payload[key]
-        for key in ("calendar_uid", "calendar_identifier")
-        if payload.get(key) not in (None, "")
-    }
-
-
 def list_unlinked_assets(
     context: MarketsRepositoryContext,
     *,
@@ -197,9 +183,10 @@ def list_unlinked_assets(
 
 
 __all__ = [
-    "calendar_reference",
+    "calendar_name",
+    "calendar_not_found",
+    "find_calendars",
     "link_assets_to_calendar",
-    "link_registered_assets",
     "list_unlinked_assets",
     "resolve_calendar_identifiers",
     "resolve_calendar_uid",

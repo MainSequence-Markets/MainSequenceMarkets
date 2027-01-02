@@ -18,11 +18,11 @@ def main() -> None:
     use_local_runtime()
     msm.start_engine(
         models=[
-            "IndexType",
-            "Index",
-            "IndexDatasetAvailability",
-            "IndexFormulaDefinition",
-            "IndexFormulaInput",
+            "index_type",
+            "index",
+            "index_dataset_availability",
+            "index_formula_definition",
+            "index_formula_input",
         ],
     )
 
@@ -36,10 +36,10 @@ def main() -> None:
 
     attach_pricing_schemas(
         models=[
-            "IndexType",
-            "Index",
-            "IndexConventionDetails",
-            "Curve",
+            "index_type",
+            "index",
+            "index_convention_details",
+            "curve",
         ],
     )
 

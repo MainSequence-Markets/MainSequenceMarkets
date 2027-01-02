@@ -22,12 +22,11 @@ Verify that the import package is available:
 
 ```python
 import msm
-from msm.api.http import ResourceCollection, build_resource_discovery_spec
 ```
 
-Provider FastAPI projects should use the installable
-[`msm.api.http`](fast_api/v1/provider_adapter_toolkit.md) boundary for shared
-collection, discovery, preflight, operation, and error behavior.
+A venue connector that syncs accounts shares the [account sync contract](knowledge/msm/accounts/account_sync.md)
+in `ms_markets_connectors.contracts.account_sync` from `ms-markets-connectors`. The Command Center collection, discovery, bulk-action, operation and error
+models come from [`mainsequence-command-center`](https://github.com/mainsequence-sdk/command-center-sdk/tree/main/command-center-python).
 
 Install ms-markets agent skills into a host CodeRepository only through the
 explicit CLI command:
@@ -90,7 +89,7 @@ import msm
 
 from msm.api.assets import Asset, AssetCategory, AssetType
 
-msm.start_engine(models=["AssetType", "Asset", "AssetCategory"])
+msm.start_engine(models=["asset_type", "asset", "asset_category"])
 
 AssetType.upsert(asset_type="crypto", display_name="Crypto")
 
@@ -116,11 +115,11 @@ import msm
 
 runtime = msm.start_engine()
 context = runtime.context
-asset_table = runtime.table("Asset")
+asset_table = runtime.table("asset")
 ```
 
 That startup preflight resolves already-registered backend `MetaTable` and
-`TimeIndexMetaTable` resources by each selected model's SQLAlchemy table name.
+`TimeIndexMetaTable` resources by each selected model's namespace and table name.
 Missing backend tables fail startup and should be fixed through the
 MetaTables migration upgrade flow.
 

@@ -9,8 +9,8 @@ called:
 - ``signal_uid``, the portfolio configuration hash and the rebalance strategy
   revision include class paths and nested updater hashes. ``msm.identity`` maps
   moved paths and nested hashes back to their pre-rename values before hashing.
-- Physical table names and MetaTable identifiers come from each model's
-  authored identifier.
+- A table is its schema and name, ``mainsequence_markets.asset``, which each model
+  states in ``__metatable_namespace__`` and ``__tablename__``.
 
 A computed signal is a MetaTables updater (2026-11-24): its class path is pinned with
 the updaters' and with the signals'.
@@ -69,141 +69,72 @@ from tests.support.pinned_identities import (
 MARKETS_PACKAGES = ("msm", "msm_portfolios", "msm_pricing")
 
 PINNED_TABLE_NAMES = {
-    "AccountAllocationLinesStorage": "ms_markets__accountallocationlinests",
-    "AccountAllocationModelTable": "ms_markets__accountallocationmodel",
-    "AccountGroupTable": "ms_markets__accountgroup",
-    "AccountHoldingsSetTable": "ms_markets__accountholdingsset",
-    "AccountHoldingsStorage": "ms_markets__accountholdingsts",
-    "AccountTable": "ms_markets__account",
-    "AccountTargetAllocationTable": "ms_markets__accounttargetallocation",
-    "AssetCalendarTable": "ms_markets__assetcalendar",
-    "AssetCategoryMembershipTable": "ms_markets__assetcategorymembership",
-    "AssetCategoryTable": "ms_markets__assetcategory",
-    "AssetCurrentPricingDetailsTable": "ms_markets__assetcurrentpricingdetails",
-    "AssetPricingDetailsStorage": "ms_markets__assetpricingdetailsts",
-    "AssetSnapshotsStorage": "ms_markets__assetsnapshotsts",
-    "AssetTable": "ms_markets__asset",
-    "AssetTypeTable": "ms_markets__assettype",
-    "BondAssetDetailsTable": "ms_markets__bondassetdetails",
-    "CalendarExceptionTable": "ms_markets__calendarexception",
-    "CalendarSessionRuleTable": "ms_markets__calendarsessionrule",
-    "CalendarTable": "ms_markets__calendar",
-    "CurrencySpotAssetDetailsTable": "ms_markets__currencyspotassetdetails",
-    "CurveBuildingDetailsTable": "ms_markets__curvebuildingdetails",
-    "CurveTable": "ms_markets__curve",
-    "DiscountCurvesStorage": "ms_markets__discountcurvests",
-    "ExternalPricesStorage": "ms_markets__externalpricests",
-    "FutureAssetDetailsTable": "ms_markets__futureassetdetails",
-    "IndexConventionDetailsTable": "ms_markets__indexconventiondetails",
-    "IndexDatasetAvailabilityTable": "ms_markets__indexdatasetavailability",
-    "IndexFixingsStorage": "ms_markets__indexfixingsts",
-    "IndexFormulaDefinitionTable": "ms_markets__indexformuladefinition",
-    "IndexFormulaInputTable": "ms_markets__indexformulainput",
-    "IndexTable": "ms_markets__index",
-    "IndexTypeTable": "ms_markets__indextype",
-    "IndexValuesStorage": "ms_markets__indexvaluests",
-    "IndexValues1m": "ms_markets__index_values__t_1m",
-    "IndexValues1h": "ms_markets__index_values__t_1h",
-    "IndexValues1d": "ms_markets__index_values__t_1d",
-    "IssuerTable": "ms_markets__issuer",
-    "OpenFigiAssetDetailsTable": "ms_markets__openfigiassetdetails",
-    "OrderEventsStorage": "ms_markets__ordereventsts",
-    "OrderManagerTable": "ms_markets__ordermanager",
-    "OrderTable": "ms_markets__order",
-    "OrdersStorage": "ms_markets__ordersts",
-    "PortfolioAnalyticsStorage": "ms_markets__portfolioanalyticsts",
-    "PortfolioCalendarEventsStorage": "ms_markets__portfoliocalendareventsts",
-    "PortfolioCashFlowsStorage": "ms_markets__portfoliocashflowsts",
-    "PortfolioEventLedgerStorage": "ms_markets__portfolioeventledgerts",
-    "PortfolioGroupMembershipTable": "ms_markets__portfoliogroupmembership",
-    "PortfolioGroupTable": "ms_markets__portfoliogroup",
-    "PortfolioMetadataTable": "ms_markets__portfoliometadata",
-    "PortfolioRebalanceStateStorage": "ms_markets__portfoliorebalancestatets",
-    "PortfolioStateStorage": "ms_markets__portfoliostatets",
-    "PortfolioTable": "ms_markets__portfolio",
-    "PortfolioWeightsStorage": "ms_markets__portfolioweightsts",
-    "PortfoliosStorage": "ms_markets__portfoliosts",
-    "PositionSetTable": "ms_markets__positionset",
-    "PricingMarketDataSetBindingTable": "ms_markets__pricingmarketdatasetbinding",
-    "PricingMarketDataSetCurveBindingTable": "ms_markets__pricingmarketdatasetcurvebinding",
-    "PricingMarketDataSetTable": "ms_markets__pricingmarketdataset",
-    "RebalanceStrategyMetadataTable": "ms_markets__rebalancestrategymetadata",
-    "SignalMetadataTable": "ms_markets__signalmetadata",
-    "SignalWeightsStorage": "ms_markets__signalweightsts",
-    "TargetPositionsStorage": "ms_markets__targetpositionsts",
-    "TradesStorage": "ms_markets__tradests",
-    "VirtualFundHoldingsSetTable": "ms_markets__virtualfundholdingsset",
-    "VirtualFundHoldingsStorage": "ms_markets__virtualfundholdingsts",
-    "VirtualFundTable": "ms_markets__virtualfund",
-}
-
-PINNED_METATABLE_IDENTIFIERS = {
-    "AccountAllocationLinesStorage": "AccountAllocationLinesTS",
-    "AccountAllocationModelTable": "AccountAllocationModel",
-    "AccountGroupTable": "AccountGroup",
-    "AccountHoldingsSetTable": "AccountHoldingsSet",
-    "AccountHoldingsStorage": "AccountHoldingsTS",
-    "AccountTable": "Account",
-    "AccountTargetAllocationTable": "AccountTargetAllocation",
-    "AssetCalendarTable": "AssetCalendar",
-    "AssetCategoryMembershipTable": "AssetCategoryMembership",
-    "AssetCategoryTable": "AssetCategory",
-    "AssetCurrentPricingDetailsTable": "AssetCurrentPricingDetails",
-    "AssetPricingDetailsStorage": "AssetPricingDetailsTS",
-    "AssetSnapshotsStorage": "AssetSnapshotsTS",
-    "AssetTable": "Asset",
-    "AssetTypeTable": "AssetType",
-    "BondAssetDetailsTable": "BondAssetDetails",
-    "CalendarExceptionTable": "CalendarException",
-    "CalendarSessionRuleTable": "CalendarSessionRule",
-    "CalendarTable": "Calendar",
-    "CurrencySpotAssetDetailsTable": "CurrencySpotAssetDetails",
-    "CurveBuildingDetailsTable": "CurveBuildingDetails",
-    "CurveTable": "Curve",
-    "DiscountCurvesStorage": "DiscountCurvesTS",
-    "ExternalPricesStorage": "ExternalPricesTS",
-    "FutureAssetDetailsTable": "FutureAssetDetails",
-    "IndexConventionDetailsTable": "IndexConventionDetails",
-    "IndexDatasetAvailabilityTable": "IndexDatasetAvailability",
-    "IndexFixingsStorage": "IndexFixingsTS",
-    "IndexFormulaDefinitionTable": "IndexFormulaDefinition",
-    "IndexFormulaInputTable": "IndexFormulaInput",
-    "IndexTable": "Index",
-    "IndexTypeTable": "IndexType",
-    "IndexValuesStorage": "IndexValuesTS",
-    "IndexValues1m": "IndexValuesTS.1m",
-    "IndexValues1h": "IndexValuesTS.1h",
-    "IndexValues1d": "IndexValuesTS.1d",
-    "IssuerTable": "Issuer",
-    "OpenFigiAssetDetailsTable": "OpenFigiAssetDetails",
-    "OrderEventsStorage": "OrderEventsTS",
-    "OrderManagerTable": "OrderManager",
-    "OrderTable": "Order",
-    "OrdersStorage": "OrdersTS",
-    "PortfolioAnalyticsStorage": "PortfolioAnalyticsTS",
-    "PortfolioCalendarEventsStorage": "PortfolioCalendarEventsTS",
-    "PortfolioCashFlowsStorage": "PortfolioCashFlowsTS",
-    "PortfolioEventLedgerStorage": "PortfolioEventLedgerTS",
-    "PortfolioGroupMembershipTable": "PortfolioGroupMembership",
-    "PortfolioGroupTable": "PortfolioGroup",
-    "PortfolioMetadataTable": "PortfolioMetadata",
-    "PortfolioRebalanceStateStorage": "PortfolioRebalanceStateTS",
-    "PortfolioStateStorage": "PortfolioStateTS",
-    "PortfolioTable": "Portfolio",
-    "PortfolioWeightsStorage": "PortfolioWeightsTS",
-    "PortfoliosStorage": "PortfoliosTS",
-    "PositionSetTable": "PositionSet",
-    "PricingMarketDataSetBindingTable": "PricingMarketDataSetBinding",
-    "PricingMarketDataSetCurveBindingTable": "PricingMarketDataSetCurveBinding",
-    "PricingMarketDataSetTable": "PricingMarketDataSet",
-    "RebalanceStrategyMetadataTable": "RebalanceStrategyMetadata",
-    "SignalMetadataTable": "SignalMetadata",
-    "SignalWeightsStorage": "SignalWeightsTS",
-    "TargetPositionsStorage": "TargetPositionsTS",
-    "TradesStorage": "TradesTS",
-    "VirtualFundHoldingsSetTable": "VirtualFundHoldingsSet",
-    "VirtualFundHoldingsStorage": "VirtualFundHoldingsTS",
-    "VirtualFundTable": "VirtualFund",
+    "AccountAllocationLinesStorage": "account_allocation_lines",
+    "AccountAllocationModelTable": "account_allocation_model",
+    "AccountGroupTable": "account_group",
+    "AccountHoldingsSetTable": "account_holdings_set",
+    "AccountHoldingsStorage": "account_holdings",
+    "AccountTable": "account",
+    "AccountTargetAllocationTable": "account_target_allocation",
+    "AssetCalendarTable": "asset_calendar",
+    "AssetCategoryMembershipTable": "asset_category_membership",
+    "AssetCategoryTable": "asset_category",
+    "AssetCurrentPricingDetailsTable": "asset_current_pricing_details",
+    "AssetPricingDetailsStorage": "asset_pricing_details",
+    "AssetSnapshotsStorage": "asset_snapshots",
+    "AssetTable": "asset",
+    "AssetTypeTable": "asset_type",
+    "BondAssetDetailsTable": "bond_asset_details",
+    "CalendarExceptionTable": "calendar_exception",
+    "CalendarSessionRuleTable": "calendar_session_rule",
+    "CalendarTable": "calendar",
+    "CurrencySpotAssetDetailsTable": "currency_spot_asset_details",
+    "CurveBuildingDetailsTable": "curve_building_details",
+    "CurveTable": "curve",
+    "DiscountCurvesStorage": "discount_curves",
+    "ExternalPricesStorage": "external_prices",
+    "FutureAssetDetailsTable": "future_asset_details",
+    "IndexConventionDetailsTable": "index_convention_details",
+    "IndexDatasetAvailabilityTable": "index_dataset_availability",
+    "IndexFixingsStorage": "index_fixings",
+    "IndexFormulaDefinitionTable": "index_formula_definition",
+    "IndexFormulaInputTable": "index_formula_input",
+    "IndexTable": "index",
+    "IndexTypeTable": "index_type",
+    "IndexValuesStorage": "index_values",
+    "IndexValues1m": "index_values__t_1m",
+    "IndexValues1h": "index_values__t_1h",
+    "IndexValues1d": "index_values__t_1d",
+    "IssuerTable": "issuer",
+    "OpenFigiAssetDetailsTable": "openfigi_asset_details",
+    "OrderEventsStorage": "order_events",
+    "OrderManagerTable": "order_manager",
+    "OrderTable": "order",
+    "OrdersStorage": "order_state",
+    "PortfolioAnalyticsStorage": "portfolio_analytics",
+    "PortfolioCalendarEventsStorage": "portfolio_calendar_events",
+    "PortfolioCashFlowsStorage": "portfolio_cash_flows",
+    "PortfolioEventLedgerStorage": "portfolio_event_ledger",
+    "PortfolioGroupMembershipTable": "portfolio_group_membership",
+    "PortfolioGroupTable": "portfolio_group",
+    "PortfolioMetadataTable": "portfolio_metadata",
+    "PortfolioRebalanceStateStorage": "portfolio_rebalance_state",
+    "PortfolioStateStorage": "portfolio_state",
+    "PortfolioTable": "portfolio",
+    "PortfolioWeightsStorage": "portfolio_weights",
+    "PortfoliosStorage": "portfolio_values",
+    "PositionSetTable": "position_set",
+    "PricingMarketDataSetBindingTable": "pricing_market_data_set_binding",
+    "PricingMarketDataSetCurveBindingTable": "pricing_market_data_set_curve_binding",
+    "PricingMarketDataSetTable": "pricing_market_data_set",
+    "RebalanceStrategyMetadataTable": "rebalance_strategy_metadata",
+    "SignalMetadataTable": "signal_metadata",
+    "SignalWeightsStorage": "signal_weights",
+    "TargetPositionsStorage": "target_positions",
+    "TradesStorage": "trades",
+    "VirtualFundHoldingsSetTable": "virtual_fund_holdings_set",
+    "VirtualFundHoldingsStorage": "virtual_fund_holdings",
+    "VirtualFundTable": "virtual_fund",
 }
 
 PINNED_UPDATER_PATHS = (
@@ -300,11 +231,12 @@ PINNED_PORTFOLIO_CONFIGURATION_HASHES = {
 PINNED_UPDATE_HASHES = {
     # Rotated in 3.0.0 when the classes moved to msm.time_index and
     # msm_portfolios.contrib.prices.updaters (ADR 0048).
-    "asset_snapshot": "assetsnapshot_6eb60d0a440e8ab0b9794f1f5d3e42eb",
+    "asset_snapshot": "assetsnapshot_2c23328aa435dea1f0c8a8cc11b86b54",
     # Rotated in 5.0.0 for the positional configuration this is built with (MetaTables#130),
     # and in 6.2.0 when InterpolatedPricesConfig lost source_time_index_meta_table_uid: a
-    # source is an instance or a table reference (ADR 0066, decision 4).
-    "interpolated_prices": "interpolatedprices_17f41f4e488cba69925cc39974325a66",
+    # source is an instance or a table reference (ADR 0066, decision 4). Both rotated in
+    # 6.7.0 with the namespace MetaTables hashes, mainsequence_markets.
+    "interpolated_prices": "interpolatedprices_66c5a25e44b8d69262c97f67f757c7d4",
 }
 
 
@@ -328,32 +260,30 @@ PINNED_STRATEGY_REVISIONS = {
     # The three on interpolated prices rotated again in 5.0.0, with that updater's hash.
     # The four bar strategies rotated again with their execution_policy (#90). The three on
     # interpolated prices rotated again in 6.2.0, with that updater's hash (ADR 0066,
-    # decision 4).
+    # decision 4). The four with an updater inside rotated in 6.7.0 with its namespace.
     "immediate_signal": "4bb1737493f36ab0a848c48692c2308f5cd370e997f18e32636af967d80ce409",
     "liquidity_constrained_on_asset_snapshot": (
-        "9dd3eb51d6a50fe2440247bc77998a02d5cc660f28ca27900d1ce100db881058"
+        "b3cb657744a65501259aa0deeba3b3d29a475b2c30cd051ba4f7de55e97cb794"
     ),
     "time_weighted_on_interpolated_prices": (
-        "fb718570aabcdca257a57b57319615eda35466409c9b32e6555a32b61790437c"
+        "176a30531cb1eabd21fb59489643c7ec9643dfba2397ded2c1c713a4c7725788"
     ),
     "volume_participation_on_interpolated_prices": (
-        "d934bab227aa741048884705dc84c33ef03a4f855d37a34ca3fa13c108939cf7"
+        "b3c49283f6db336b6f507a28357e41ecb3a85341e68e1cd5a6a003cdc0f82499"
     ),
     "trailing_average_daily_volume_on_asset_snapshot": (
-        "4e90a28ab354c44e68e7f2c3267621dacbf4469cd3b885fe480062a4a4bdd473"
+        "0c5d132209e43afd074df82b2134109a3ec59a5a4ce1a001fa8751447c15ac0b"
     ),
 }
 
 PINNED_CONFIGURED_STORAGE = {
-    "index_values_1d": ("ms_markets__index_values__t_1d", "IndexValuesTS.1d"),
+    "index_values_1d": "mainsequence_markets.index_values__t_1d",
     "interpolated_prices_1d_ffill": (
-        # Renamed by #95: the source's table name keys it, in its producer's namespace.
-        "pinned_app__interpolatedpricests__t_0597b45ae2d0ae00",
-        "pinned-app.InterpolatedPricesTS.0597b45ae2d0ae00",
+        # Keyed by its source table (#95), which is named with its schema (6.7.0).
+        "pinned_app.interpolated_prices__a7b31d395f93934a"
     ),
     "rebalance_state_contract_instance": (
-        "pinned_app__portfoliorebalancestatets__pinned_identity",
-        "PortfolioRebalanceStateTS.pinned_identity",
+        "mainsequence_markets.portfolio_rebalance_state__pinned_identity"
     ),
 }
 
@@ -410,8 +340,8 @@ NESTED_SIGNALS: dict[str, Callable[[dict[str, Any]], SignalWeights]] = {
 
 class PinnedRebalanceState(PortfolioRebalanceStateInstance, PinnedBase):
     __instance_key__ = "pinned_identity"
+    __metatable_concept_name__ = "Pinned Rebalance State"
     __metatable_namespace__ = DEFAULT_MARKETS_NAMESPACE
-    __markets_storage_app__ = "pinned_app"
 
 
 CONFIGURED_STORAGE: dict[str, Callable[[], type]] = {
@@ -466,18 +396,11 @@ def _assert_paths_pinned(found: set[str], pinned: tuple[str, ...], kind: str) ->
     )
 
 
-def test_metatable_models_keep_their_physical_table_names() -> None:
+def test_metatable_models_keep_their_schema_and_table_names() -> None:
     models = metatable_provider_models()
 
     assert {model.__name__: model.__table__.name for model in models} == PINNED_TABLE_NAMES
-
-
-def test_metatable_models_keep_their_metatable_identifiers() -> None:
-    models = metatable_provider_models()
-
-    assert {
-        model.__name__: model.__metatable_identifier__ for model in models
-    } == PINNED_METATABLE_IDENTIFIERS
+    assert {model.__table__.schema for model in models} == {"mainsequence_markets"}
 
 
 def test_updater_class_paths_are_pinned() -> None:
@@ -560,13 +483,8 @@ def test_rebalance_strategy_revision_is_pinned(updaters, name: str) -> None:
 
 
 @pytest.mark.parametrize("name", sorted(PINNED_CONFIGURED_STORAGE))
-def test_configured_storage_keeps_its_table_name_and_identifier(name: str) -> None:
-    storage = CONFIGURED_STORAGE[name]()
-
-    assert (
-        storage.__table__.name,
-        storage.__metatable_identifier__,
-    ) == PINNED_CONFIGURED_STORAGE[name]
+def test_configured_storage_keeps_its_schema_and_table_name(name: str) -> None:
+    assert CONFIGURED_STORAGE[name]().__table__.fullname == PINNED_CONFIGURED_STORAGE[name]
 
 
 def test_simulated_class_moves_keep_ms_markets_identities(monkeypatch) -> None:

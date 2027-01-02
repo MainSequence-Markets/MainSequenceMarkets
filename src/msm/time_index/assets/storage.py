@@ -16,20 +16,34 @@ from msm.settings import ASSET_IDENTIFIER_DIMENSION
 class AssetSnapshotsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     """Timestamped asset display snapshots keyed by asset unique identifier."""
 
-    __metatable_identifier__ = "AssetSnapshotsTS"
+    __tablename__ = "asset_snapshots"
     __metatable_description__ = (
-        "Timestamped asset display-fact storage keyed by (time_index, "
-        "asset_identifier). Used by the AssetSnapshot TimeIndexTableUpdater to publish "
-        "historical asset names, tickers, exchange codes, and share-class grouping "
-        "without widening AssetTable."
+        "One row per asset and time at which its listing was recorded. The name, ticker and "
+        "exchange of a stock or other asset over time, as the data provider reports them."
     )
+    __metatable_concept_name__ = "Asset Listing"
+    __metatable_labels__ = ["assets", "reference-data"]
+    __metatable_example_queries__ = [
+        {
+            "name": "What are the current name, ticker and exchange of each asset?",
+            "description": "The last listing recorded for each asset.",
+            "sql": (
+                "SELECT DISTINCT ON (asset_identifier) asset_identifier, name, ticker, exchange_code, time_index\n"
+                "FROM mainsequence_markets.asset_snapshots\n"
+                "ORDER BY asset_identifier, time_index DESC"
+            ),
+        },
+    ]
     __time_index_name__: ClassVar[str] = "time_index"
     __index_names__: ClassVar[list[str]] = ["time_index", ASSET_IDENTIFIER_DIMENSION]
 
     time_index: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        info={"label": "Time Index", "description": "UTC timestamp for the asset fact row."},
+        info={
+            "label": "Time index",
+            "description": "UTC time from which these facts hold.",
+        },
     )
     asset_identifier: Mapped[str] = mapped_column(
         String(255),
@@ -39,8 +53,8 @@ class AssetSnapshotsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         ),
         nullable=False,
         info={
-            "label": "Asset Identifier",
-            "description": "Asset unique identifier from the Asset MetaTable.",
+            "label": "Asset identifier",
+            "description": "Asset that the facts are about.",
         },
     )
     name: Mapped[str | None] = mapped_column(
@@ -48,28 +62,33 @@ class AssetSnapshotsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Name",
-            "description": "Security name as recorded by the asset data provider.",
+            "description": "Name of the asset; null when not reported.",
         },
     )
     ticker: Mapped[str | None] = mapped_column(
         String,
         nullable=True,
-        info={"label": "Ticker", "description": "Ticker or display symbol for the asset row."},
+        info={
+            "label": "Ticker",
+            "description": "Ticker of the asset; null when not reported.",
+        },
     )
     exchange_code: Mapped[str | None] = mapped_column(
         String,
         nullable=True,
         info={
-            "label": "Exchange Code",
-            "description": "Exchange or market code for the asset row.",
+            "label": "Exchange code",
+            "description": "Code of the exchange it is listed on; null when not reported.",
         },
     )
     asset_ticker_group_id: Mapped[str | None] = mapped_column(
         String,
         nullable=True,
         info={
-            "label": "Asset Ticker Group ID",
-            "description": "Highest aggregation level for share-class grouping.",
+            "label": "Asset ticker group ID",
+            "description": (
+                "Key shared by all listings of the same share class; null when not reported."
+            ),
         },
     )
 

@@ -6,11 +6,10 @@ import uuid
 import pytest
 from metatables import DataSourceResolutionError, MetaTable, TransferOutcomeUnknown
 from sqlalchemy import DateTime, Index, String, select
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import Uuid
 
-from msm.base import MarketsBase, MarketsMetaTableMixin, markets_table_args, new_markets_uid
-from msm.models.registration import markets_meta_table_identifier
+from msm.base import MarketsMetaTableMixin, new_markets_uid
 from msm.models import (
     AccountTable,
     AssetTypeTable,
@@ -62,16 +61,13 @@ from msm.repositories.portfolios import (
 from tests.support.unanswered_calls import UNANSWERED
 
 
-class RepositoryDefaultTable(MarketsMetaTableMixin, MarketsBase):
-    __metatable_identifier__ = "test.RepositoryDefault"
-    __metatable_description__ = (
-        "Repository test table with Python defaults used to verify generic "
-        "compiled SQL insert and upsert behavior."
-    )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
-        Index(None, "unique_identifier", unique=True),
-    )
+class ProjectBase(DeclarativeBase):
+    """Its own base: `MarketsBase` holds only the tables the Markets migrations create."""
+
+
+class RepositoryDefaultTable(MarketsMetaTableMixin, ProjectBase):
+    __tablename__ = "test_repository_default"
+    __table_args__ = (Index(None, "unique_identifier", unique=True),)
 
     uid: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
@@ -115,20 +111,10 @@ def _asset_table() -> MarketsMetaTableHandle:
     return _repository_context().table(AssetTable)
 
 
-def test_repository_context_resolves_identifier_after_physical_binding(monkeypatch) -> None:
-    identifier = markets_meta_table_identifier(AssetTypeTable)
+def test_repository_context_resolves_the_bound_table(monkeypatch) -> None:
     meta_table_uid = str(uuid.uuid4())
-    context = _repository_context()
-
-    monkeypatch.setitem(AssetTypeTable.__table__.info, "identifier", identifier)
     monkeypatch.setattr(AssetTypeTable, "__metatable_uid__", meta_table_uid, raising=False)
-    monkeypatch.setattr(AssetTypeTable.__table__, "name", "backend_physical_asset_type")
-    monkeypatch.setattr(
-        AssetTypeTable.__table__,
-        "fullname",
-        "public.backend_physical_asset_type",
-        raising=False,
-    )
+    context = _repository_context()
 
     assert context.meta_table_uid_for_model(AssetTypeTable) == meta_table_uid
     assert context.table(AssetTypeTable).meta_table_uid == meta_table_uid
@@ -308,7 +294,7 @@ def test_upsert_updates_a_row_only_when_a_value_differs() -> None:
     assert (
         "ON CONFLICT (unique_identifier) DO UPDATE SET display_name = excluded.display_name, "
         "updated_at = %(param_3)s::TIMESTAMP WITH TIME ZONE "
-        "WHERE ms_markets__test_repositorydefault.display_name IS DISTINCT FROM "
+        "WHERE mainsequence_markets.test_repository_default.display_name IS DISTINCT FROM "
         "excluded.display_name RETURNING"
     ) in sql
     assert "updated_at IS DISTINCT FROM" not in sql
@@ -332,8 +318,8 @@ def test_upsert_of_a_none_value_differs_from_any_stored_value() -> None:
     )
     sql = " ".join(operation.statement.sql.split())
 
-    assert "openfigiassetdetails.metadata IS NOT NULL" in sql
-    assert "openfigiassetdetails.figi IS DISTINCT FROM excluded.figi" in sql
+    assert "openfigi_asset_details.metadata IS NOT NULL" in sql
+    assert "openfigi_asset_details.figi IS DISTINCT FROM excluded.figi" in sql
 
 
 def test_upsert_compares_json_columns_as_jsonb() -> None:
@@ -348,7 +334,7 @@ def test_upsert_compares_json_columns_as_jsonb() -> None:
     sql = " ".join(operation.statement.sql.split())
 
     assert (
-        "CAST(ms_markets__openfigiassetdetails.raw_payload AS JSONB) IS DISTINCT FROM "
+        "CAST(mainsequence_markets.openfigi_asset_details.raw_payload AS JSONB) IS DISTINCT FROM "
         "CAST(excluded.raw_payload AS JSONB)"
     ) in sql
 

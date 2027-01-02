@@ -16,7 +16,7 @@ Execution answers these questions:
 
 - `msm.models.execution`: SQLAlchemy models for `OrderManagerTable` and `OrderTable`.
 - `msm.api.execution`: typed rows `OrderManager` and `Order`; `OrderManager.create_batch`.
-- `msm.time_index.execution`: the storages `OrdersTS`, `OrderEventsTS` and `TradesTS`,
+- `msm.time_index.execution`: the storages of `order_state`, `order_events` and `trades`,
   their updaters, and `write_execution`.
 - `msm.repositories.execution`: the statements both writes compile.
 
@@ -31,11 +31,11 @@ same account and asset).
 
 The execution storages reference it:
 
-| Storage | Key | References |
+| Table | Key | References |
 |---|---|---|
-| `OrdersTS` | `(order_time, order_uid)` | `Order.uid`; holds status, fills, `order_remote_id`, venue metadata |
-| `OrderEventsTS` | `(event_time, order_uid)` | `Order.uid` |
-| `TradesTS` | `(trade_time, trade_identifier)` | `(order_uid, account_identifier, asset_identifier)` of its `Order`, when it has one |
+| `order_state` | `(order_time, order_uid)` | `Order.uid`; holds status, fills, `order_remote_id`, venue metadata |
+| `order_events` | `(event_time, order_uid)` | `Order.uid` |
+| `trades` | `(trade_time, trade_identifier)` | `(order_uid, account_identifier, asset_identifier)` of its `Order`, when it has one |
 
 A trade of an order therefore has the order's account and asset; a trade without an
 order has a null `order_uid`. Every key is `RESTRICT`. Core execution does not carry
@@ -95,15 +95,6 @@ written = write_execution(
 
 The `Orders`, `OrderEvents` and `Trades` updaters still write a frame set with
 `set_frame`, through an update execution.
-
-## Upgrading to 6.0.0
-
-Revision `0037` migrates Markets' own execution tables. An application's instances
-reference Markets' `Order`, so its orders need `Order` rows before its own revision adds
-that key: `msm.time_index.execution.upgrade.orders_from_legacy_states(old_rows)` builds
-them from the instance's pre-6.0.0 `OrdersTS` rows for `Order.upsert_many`, and
-`order_uid_for_identifier` gives each identifier the uid revision `0037` gives it. The
-skill `.agents/skills/ms_markets/accounts/execution_workflow/SKILL.md` has the steps.
 
 ## Extension Notes
 

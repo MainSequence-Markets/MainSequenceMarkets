@@ -107,6 +107,22 @@ of a statement at its 8 MiB, those rows were written, they are missing from
 `build_bulk_upsert_model_operation` builds one write for all its rows. It raises
 `ValueError` when a statement of that write is over the first two limits.
 
+### Reads With A Limit
+
+MetaTables cuts an answer at the rows its request asks for, the context's `max_rows`, and
+never returns more than 10,000 rows from one statement. A read that takes a `limit` answers
+every row up to it ([issue 189](https://github.com/MainSequence-Markets/MainSequenceMarkets/issues/189)):
+
+- `search_model(context, model=..., limit=..., offset=...)` sends a limit within the
+  context's `max_rows` as one plain select. A larger limit is a complete read, as described
+  below: one request when one answer holds the rows, otherwise several, read again until two
+  reads agree. Rows that tie in `order_by` are then ordered by primary key.
+  `IncompleteReadError` is raised when no two reads agree.
+- `read_limited(context, statement, key=..., limit=..., offset=...)` does the same for a
+  select of its own.
+- `compile_markets_statement` asks for as many rows as the select's own `LIMIT`. A `LIMIT`
+  over 10,000 raises `ValueError`: read the rows in pages, or with `read_limited`.
+
 ### Reads That Answer Every Row
 
 A read whose answer stands for a whole (a holdings or target snapshot, an allocation,

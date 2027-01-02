@@ -33,13 +33,13 @@ def run_portfolio_group_workflow() -> dict[str, Any]:
     use_local_runtime()
     msm.start_engine(
         models=[
-            "Calendar",
-            "IndexType",
-            "Index",
-            "SignalMetadata",
-            "Portfolio",
-            "PortfolioGroup",
-            "PortfolioGroupMembership",
+            "calendar",
+            "index_type",
+            "index",
+            "signal_metadata",
+            "portfolio",
+            "portfolio_group",
+            "portfolio_group_membership",
         ],
     )
 

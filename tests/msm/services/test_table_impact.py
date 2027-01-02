@@ -5,7 +5,6 @@ from typing import Any
 import pytest
 from metatables import MetaTableImpact
 
-from msm.api.http import TableImpact
 from msm.services.table_impact import IMPACT_UNAVAILABLE_WARNING, delete_rows_impact
 
 GROUP = "6d3c1a52-0f0e-4f43-9c31-1f2a3b4c5d01"
@@ -20,10 +19,11 @@ def _table(uid: str, identifier: str, effects: list[str]) -> dict[str, Any]:
         "id": uid,
         "type": "meta_table",
         "uid": uid,
-        "identifier": identifier,
-        "namespace": "mainsequence.markets",
+        "identifier": f"mainsequence_markets__{identifier}",
+        "namespace": "mainsequence_markets",
+        "physical_schema": "mainsequence_markets",
         "table_kind": "relational",
-        "physical_table_name": f"ms_markets__{identifier.lower()}",
+        "physical_table_name": identifier,
         "effects": effects,
         "can_write": True,
     }
@@ -53,9 +53,9 @@ def test_cascading_foreign_keys_become_preflight_warnings() -> None:
         "action": "delete_rows",
         "allowed": True,
         "nodes": [
-            _table(GROUP, "PortfolioGroup", ["delete"]),
-            _table(MEMBERSHIP, "PortfolioGroupMembership", ["delete"]),
-            _table(AUDIT, "PortfolioGroupAudit", []),
+            _table(GROUP, "portfolio_group", ["delete"]),
+            _table(MEMBERSHIP, "portfolio_group_membership", ["delete"]),
+            _table(AUDIT, "portfolio_group_audit", []),
             {
                 "id": "update:7",
                 "type": "update",
@@ -90,11 +90,11 @@ def test_cascading_foreign_keys_become_preflight_warnings() -> None:
     result = delete_rows_impact(model)
 
     assert calls == ["delete_rows"]
-    assert result.impact == TableImpact.model_validate(impact)
+    assert result.impact == MetaTableImpact.model_validate(impact)
     # RESTRICT and update reads are in the impact graph but are not cascades.
     assert result.warnings == [
-        "PortfolioGroupMembership rows that reference deleted PortfolioGroup rows "
-        "are deleted too (ON DELETE CASCADE)."
+        "mainsequence_markets__portfolio_group_membership rows that reference deleted "
+        "mainsequence_markets__portfolio_group rows are deleted too (ON DELETE CASCADE)."
     ]
     assert result.blockers == []
 
@@ -106,8 +106,8 @@ def test_set_null_updates_and_hidden_tables_are_described() -> None:
         "allowed": False,
         "nodes": [
             {"id": "hidden:1", "type": "hidden", "effects": ["update"], "can_write": False},
-            _table(INDEX, "Index", ["delete"]),
-            _table(PORTFOLIO, "Portfolio", ["update"]),
+            _table(INDEX, "index", ["delete"]),
+            _table(PORTFOLIO, "portfolio", ["update"]),
             {
                 "id": "relation:public.legacy_notes",
                 "type": "relation",
@@ -158,16 +158,16 @@ def test_set_null_updates_and_hidden_tables_are_described() -> None:
     result = delete_rows_impact(model)
 
     assert result.warnings == [
-        "Portfolio rows that reference deleted Index rows have that reference set to NULL "
-        "(ON DELETE SET NULL).",
-        "Rows in a table you cannot view that reference changed Portfolio rows are updated "
-        "too (ON UPDATE CASCADE).",
-        "public.legacy_notes rows that reference deleted Index rows are deleted too "
-        "(ON DELETE CASCADE).",
+        "mainsequence_markets__portfolio rows that reference deleted mainsequence_markets__index "
+        "rows have that reference set to NULL (ON DELETE SET NULL).",
+        "Rows in a table you cannot view that reference changed mainsequence_markets__portfolio "
+        "rows are updated too (ON UPDATE CASCADE).",
+        "public.legacy_notes rows that reference deleted mainsequence_markets__index rows are "
+        "deleted too (ON DELETE CASCADE).",
     ]
     assert result.blockers == [
         "The DataSource does not accept writes.",
-        "Index: You cannot write this table.",
+        "mainsequence_markets__index: You cannot write this table.",
     ]
 
 

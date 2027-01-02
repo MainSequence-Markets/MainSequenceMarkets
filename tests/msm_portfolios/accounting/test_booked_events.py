@@ -25,14 +25,14 @@ def markets(tmp_path, monkeypatch, sqlite_revisions):
     for asset_type, event_types in (("equity", ["dividend", "split"]), ("crypto", [])):
         _insert(
             markets.engine,
-            "ms_markets__assettype",
+            "asset_type",
             asset_type=asset_type,
             event_types=event_types,
         )
     for identifier, asset_type in (("AAPL", "equity"), ("BTC", "crypto")):
         _insert(
             markets.engine,
-            "ms_markets__asset",
+            "asset",
             unique_identifier=identifier,
             asset_type=asset_type,
         )

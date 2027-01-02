@@ -188,8 +188,8 @@ read the value: `Secret.get()` raises `PermissionDeniedError` with
 `required_action` `secrets.read_value`. Use the access methods on `Secret` or
 `mainsequence secrets access list|grant|revoke|explain`. A repository workflow
 file's `access` entry for a secret names the policy it gives (`policy: reader`,
-`value_reader`, `editor` or `owner`). A secret the platform manages, such as a
-hosted database password, cannot get a new value or be deleted.
+`value_reader`, `editor` or `owner`). A secret the platform manages cannot get a
+new value or be deleted.
 
 A `Bucket` is decided by its policies too:
 
@@ -229,7 +229,7 @@ creator holds nothing for being its creator. Repository and Project policies
 pass down to the branches: `reader` gives branch `reader`, and `editor` and
 `owner` give branch `editor`, so give access on the repository or the Project
 when every branch should follow. Using a repository or a branch needs the
-platform's `user` product role: without it every route, the access methods
+platform's `builder` product role: without it every route, the access methods
 included, raises `PermissionDeniedError` with `code` `missing_product_role`,
 also through a Team, and no policy gives it. Use the access methods on
 `CodeRepository`, `CodeRepositoryBranch` and `OrganizationProject(uid=...)`,

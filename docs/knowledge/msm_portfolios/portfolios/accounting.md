@@ -626,13 +626,6 @@ local runtime with
 `metatables --local migrations upgrade --provider msm_migrations:migration head`
 before runtime attachment.
 
-Revision `0019` repairs the ledger's incompatible non-time unique constraint
-without deleting rows or changing the full-grain unique index. It also recovers
-an environment where `0018` committed but ledger hypertable finalization failed:
-the normal deployment Job applies `0019` and reconciles catalog finalization.
-After hypertable conversion, downgrading to the incompatible `0018` constraint
-is not supported by TimescaleDB; use a forward migration instead.
-
 For changes to this accounting surface, run at least:
 
 ```bash

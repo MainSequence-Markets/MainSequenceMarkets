@@ -47,7 +47,7 @@ def markets(sqlite_markets, monkeypatch):
 def assets(*identifiers: str) -> list[Asset]:
     return Asset.upsert_many(
         [{"unique_identifier": identifier, "asset_type": "equity"} for identifier in identifiers]
-    )
+    ).upserted
 
 
 def links(markets) -> dict[str, str]:
@@ -58,9 +58,9 @@ def links(markets) -> dict[str, str]:
         for row in _rows(
             markets.engine,
             "SELECT a.unique_identifier AS asset, c.unique_identifier AS calendar "
-            "FROM ms_markets__assetcalendar l "
-            "JOIN ms_markets__asset a ON a.uid = l.asset_uid "
-            "JOIN ms_markets__calendar c ON c.uid = l.calendar_uid ORDER BY 1",
+            "FROM mainsequence_markets__asset_calendar l "
+            "JOIN mainsequence_markets__asset a ON a.uid = l.asset_uid "
+            "JOIN mainsequence_markets__calendar c ON c.uid = l.calendar_uid ORDER BY 1",
         )
     }
 
@@ -203,13 +203,13 @@ def test_bulk_asset_registration_links_each_asset_to_the_calendar_it_names(marke
             {"unique_identifier": "B2", "asset_type": "equity", "calendar_identifier": "NYSE"},
             {"unique_identifier": "B3", "asset_type": "equity"},
         ]
-    )
+    ).upserted
 
     assert [asset.unique_identifier for asset in registered] == ["B0", "B1", "B2", "B3"]
     assert not hasattr(registered[0], "calendar_identifier")
     assert links(markets) == {"B0": "NYSE", "B1": "DESK", "B2": "NYSE"}
-    # All links of the call go in one transaction, after the assets.
-    assert operations.count("transaction") == 1 or operations[-1] == "transaction"
+    # The calendars, then the assets and their links in one transaction.
+    assert operations == ["read", "transaction"]
 
     # Naming a calendar again moves the asset; leaving it out keeps the link.
     Asset.upsert_many(
@@ -242,27 +242,6 @@ def test_single_asset_writes_take_a_calendar_too(markets) -> None:
 
     assert (created.unique_identifier, upserted.unique_identifier) == ("D0", "D1")
     assert links(markets) == {"D0": "NYSE", "D1": "DESK"}
-
-
-def test_an_unknown_calendar_fails_the_registration_call(markets) -> None:
-    with pytest.raises(LookupError, match="Calendar 'MISSING' was not found"):
-        Asset.upsert_many(
-            [
-                {"unique_identifier": "E0", "asset_type": "equity", "calendar_identifier": "NYSE"},
-                {"unique_identifier": "E1", "asset_type": "equity", "calendar_identifier": "MISSING"},
-            ]
-        )
-
-    # The assets were written; no link was. The same call with a stored calendar finishes it.
-    assert links(markets) == {}
-    assert [a.unique_identifier for a in AssetCalendar.unlinked_assets()] == ["E0", "E1"]
-    Asset.upsert_many(
-        [
-            {"unique_identifier": "E0", "asset_type": "equity", "calendar_identifier": "NYSE"},
-            {"unique_identifier": "E1", "asset_type": "equity", "calendar_identifier": "DESK"},
-        ]
-    )
-    assert links(markets) == {"E0": "NYSE", "E1": "DESK"}
 
 
 def test_a_payload_names_its_calendar_once() -> None:
@@ -395,7 +374,7 @@ def test_account_registration_refuses_an_unknown_calendar_before_any_write(marke
         register_account(markets.context, request)
 
     assert writes(markets) == before
-    assert _rows(markets.engine, "SELECT uid FROM ms_markets__account") == []
+    assert _rows(markets.engine, "SELECT uid FROM mainsequence_markets__account") == []
 
 
 def test_a_calendar_in_use_cannot_be_deleted(markets) -> None:

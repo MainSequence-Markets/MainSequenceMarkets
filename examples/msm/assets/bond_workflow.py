@@ -29,7 +29,7 @@ def create_example_bond() -> dict[str, Any]:
 
     use_local_runtime()
     msm.start_engine(
-        models=["AssetType", "Asset", "Issuer", "BondAssetDetails"],
+        models=["asset_type", "asset", "issuer", "bond_asset_details"],
     )
 
     from msm.api.assets import Asset, AssetType, Bond

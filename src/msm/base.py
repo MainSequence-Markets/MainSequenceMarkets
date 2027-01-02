@@ -1,25 +1,19 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping
 from typing import Any, ClassVar
 
 from metatables import (
     PlatformManagedMetaTable,
     PlatformTimeIndexMetaTable,
-    schema_table_name,
     sqlalchemy_naming_convention,
 )
 
-from msm.settings import (
-    DEFAULT_MARKETS_NAMESPACE,
-    markets_identifier,
-    markets_namespace,
-)
+from msm.settings import DEFAULT_MARKETS_NAMESPACE, markets_namespace
 
 try:
-    from sqlalchemy import MetaData, Table
-    from sqlalchemy.orm import DeclarativeBase, declared_attr
+    from sqlalchemy import MetaData
+    from sqlalchemy.orm import DeclarativeBase
 except ImportError as exc:  # pragma: no cover - exercised only in partial envs.
     raise ImportError(
         "msm SQLAlchemy MetaTable models require SQLAlchemy in the runtime environment."
@@ -27,279 +21,86 @@ except ImportError as exc:  # pragma: no cover - exercised only in partial envs.
 
 
 MARKETS_NAMESPACE = DEFAULT_MARKETS_NAMESPACE
-MARKETS_DEFAULT_SCHEMA = "public"
-MARKETS_SCHEMA = None
-MARKETS_TABLE_APP = "ms_markets"
-markets_table_name = schema_table_name
+"""The namespace of every Markets table, and the database schema it is in."""
 
 
-def normalize_metatable_schema(schema: str | None) -> str | None:
-    if schema is None:
-        return None
-    schema_name = str(schema).strip()
-    if schema_name in ("", MARKETS_DEFAULT_SCHEMA):
-        return None
-    return schema_name
+def table_relation(model: type[Any]) -> tuple[str, str]:
+    """A model's namespace and table name, as ``MetaTable.relation`` gives them.
 
-
-def markets_meta_table_identifier(model_or_table: Any) -> str:
-    """Return the stable globally unique MetaTable identifier.
-
-    Runtime bookkeeping uses this authored identifier instead of SQLAlchemy
-    table names because SDK registration may rebind tables to backend physical
-    names after the model is registered.
+    ``("mainsequence_markets", "asset")`` on every engine, although SQLite, which has no
+    schemas, stores the table as ``mainsequence_markets__asset``.
     """
 
-    identifier = getattr(model_or_table, "__metatable_identifier__", None)
-    if identifier not in (None, ""):
-        return str(identifier)
-
-    table = _markets_table(model_or_table)
-    info = getattr(table, "info", None)
-    if isinstance(info, Mapping):
-        identifier = info.get("identifier")
-        if identifier not in (None, ""):
-            return str(identifier)
-
-    raise ValueError("Markets MetaTable models must expose a non-empty identifier.")
-
-
-def markets_table_storage_name(model_or_table: Any) -> str:
-    """Return the authored SQLAlchemy table name for a markets table."""
-
-    table = _markets_table(model_or_table)
-    table_name = getattr(table, "name", None)
-    if table_name in (None, ""):
-        raise ValueError("Markets SQLAlchemy table metadata must expose a non-empty table name.")
-    return str(table_name)
-
-
-def markets_table_storage_app(model_or_table: Any) -> str:
-    """Return the SQLAlchemy table-name app segment for a markets model."""
-
-    storage_app = getattr(model_or_table, "__markets_storage_app__", None)
-    if storage_app in (None, ""):
-        table = getattr(model_or_table, "__table__", None)
-        if table is None and not isinstance(model_or_table, type):
-            table = model_or_table
-        info = getattr(table, "info", None)
-        if isinstance(info, Mapping):
-            storage_app = info.get("markets_storage_app")
-
-    if storage_app in (None, ""):
-        storage_app = MARKETS_TABLE_APP
-
-    storage_app = str(storage_app).strip()
-    if not storage_app:
-        raise ValueError("Markets table storage app must be a non-empty string.")
-    return storage_app
-
-
-def _markets_table(model_or_table: Any) -> Any:
-    table = getattr(model_or_table, "__table__", model_or_table)
+    table = getattr(model, "__table__", None)
     if table is None:
-        raise ValueError("Markets table identity helpers require SQLAlchemy table metadata.")
-    return table
+        raise ValueError(f"{model!r} has no SQLAlchemy table.")
+    return str(table.schema or "public"), str(table.name)
 
 
-def markets_table_args(
-    identifier: str,
-    *constraints: Any,
-    schema: str | None = MARKETS_SCHEMA,
-    namespace: str | None = None,
-) -> tuple[Any, ...]:
-    resolved_namespace = markets_namespace(namespace)
-    table_options: dict[str, Any] = {
-        "info": {
-            "namespace": resolved_namespace,
-            "identifier": markets_identifier(identifier, namespace=resolved_namespace),
-        },
-    }
-    normalized_schema = normalize_metatable_schema(schema)
-    if normalized_schema is not None:
-        table_options["schema"] = normalized_schema
+def table_identifier(model: type[Any]) -> str:
+    """The identifier MetaTables gives a model's table: ``mainsequence_markets__asset``."""
 
-    return (
-        *constraints,
-        table_options,
-    )
+    return "__".join(table_relation(model))
+
+
+def is_model_table(model: type[Any], *, schema: str | None, table_name: str | None) -> bool:
+    """Whether a stored schema and table name, as the catalog lists them, are a model's table.
+
+    SQLite stores ``mainsequence_markets.asset`` as ``mainsequence_markets__asset``, in a
+    file without schemas.
+    """
+
+    stored = (str(schema or "public"), str(table_name or ""))
+    return stored in {table_relation(model), ("public", table_identifier(model))}
 
 
 class MarketsBase(DeclarativeBase):
     metadata = MetaData(naming_convention=sqlalchemy_naming_convention())
 
 
-def _assign_markets_metatable_identifiers(cls: type) -> None:
-    """Assign the SDK MetaTable identifier from the authored table identity."""
-
-    if (
-        "__markets_base_identifier__" not in cls.__dict__
-        and "__metatable_identifier__" not in cls.__dict__
-        and cls.__dict__.get("__abstract__") is True
-    ):
-        return
-
-    authored_identifier = _authored_metatable_identifier_for_model(cls)
-    cls.__markets_authored_identifier__ = authored_identifier
-    cls.__metatable_identifier__ = _resolved_metatable_identifier_for_model(
-        cls,
-        authored_identifier,
-    )
-
-
-def _markets_table_name_for_model(cls: type) -> str:
-    return markets_table_name(
-        markets_table_storage_app(cls),
-        _authored_metatable_identifier_for_model(cls),
-    )
-
-
-def _authored_metatable_identifier_for_model(cls: type) -> str:
-    identifier = cls.__dict__.get("__markets_base_identifier__")
+def _registered_identifier(model: type[Any]) -> str:
+    identifier = getattr(model.get_meta_table(), "identifier", None)
     if identifier in (None, ""):
-        identifier = cls.__dict__.get("__markets_authored_identifier__")
-    if identifier in (None, ""):
-        identifier = cls.__dict__.get("__metatable_identifier__")
-    if identifier in (None, ""):
-        raise ValueError(
-            f"{cls.__name__} must declare __markets_base_identifier__ or __metatable_identifier__."
+        raise RuntimeError(
+            f"{model.__name__} is not attached to a registered MetaTable. Attach schemas "
+            "before requesting the registered identifier."
         )
-    return str(identifier).strip(".")
-
-
-def _resolved_metatable_identifier_for_model(cls: type, authored_identifier: str) -> str:
-    return markets_identifier(
-        authored_identifier,
-        namespace=getattr(cls, "__metatable_namespace__", None),
-    )
-
-
-def _build_markets_table(cls: type, *args: Any, **kwargs: Any) -> Any:
-    if len(args) < 2:
-        raise TypeError("SQLAlchemy __table_cls__ expected name, metadata, and columns.")
-
-    name, metadata, *table_items = args
-    table_kwargs = dict(kwargs)
-    schema = normalize_metatable_schema(
-        table_kwargs.get("schema", getattr(cls, "__metatable_schema__", None))
-    )
-    if schema is None:
-        table_kwargs.pop("schema", None)
-    else:
-        table_kwargs["schema"] = schema
-
-    table_info = dict(table_kwargs.get("info") or {})
-    table_info.setdefault("markets_storage_app", markets_table_storage_app(cls))
-    authored_identifier = _authored_metatable_identifier_for_model(cls)
-    table_info["namespace"] = markets_namespace(getattr(cls, "__metatable_namespace__", None))
-    table_info["identifier"] = _resolved_metatable_identifier_for_model(
-        cls,
-        authored_identifier,
-    )
-    table_kwargs["info"] = table_info
-
-    return Table(str(name), metadata, *table_items, **table_kwargs)
+    return str(identifier)
 
 
 class MarketsMetaTableMixin(PlatformManagedMetaTable):
-    """Shared metadata contract for markets SQLAlchemy MetaTable models."""
+    """What every Markets table has in common: its namespace.
 
-    __abstract__ = True
-    __metatable_namespace__: ClassVar[str] = markets_namespace()
-    __metatable_schema__: ClassVar[str | None] = MARKETS_SCHEMA
-    __markets_storage_app__: ClassVar[str] = MARKETS_TABLE_APP
-    __markets_base_identifier__: ClassVar[str]
-    __metatable_identifier__: ClassVar[str]
-
-    @classmethod
-    def __table_cls__(cls, *args: Any, **kwargs: Any) -> Any:
-        return _build_markets_table(cls, *args, **kwargs)
-
-    def __init_subclass__(cls, **kwargs: Any):
-        super().__init_subclass__(**kwargs)
-        _assign_markets_metatable_identifiers(cls)
-
-    @declared_attr.directive
-    def __tablename__(cls) -> str:
-        return _markets_table_name_for_model(cls)
-
-    @classmethod
-    def metatable_identifier(cls) -> str:
-        return cls.__metatable_identifier__
-
-    @classmethod
-    def get_identifier(cls) -> str:
-        meta_table = cls.get_meta_table()
-        identifier = getattr(meta_table, "identifier", None)
-        if identifier in (None, ""):
-            raise RuntimeError(
-                f"{cls.__name__} is not attached to a backend MetaTable. Attach schemas "
-                "before requesting the registered identifier."
-            )
-        return str(identifier)
-
-
-class MarketsTimeIndexMetaTableMixin(PlatformTimeIndexMetaTable):
-    """Shared contract for markets storage-first time-indexed MetaTable models.
-
-    Sibling of `MarketsMetaTableMixin` for time-index storage classes. Concrete
-    subclasses set `__metatable_identifier__`, `__time_index_name__`, and
-    `__index_names__`. The authored MetaTable identifier seeds the SQLAlchemy
-    table name and default TimeIndexTableUpdater identifier.
+    A model writes its own ``__tablename__``, ``__metatable_description__``,
+    ``__metatable_concept_name__`` and ``__metatable_labels__``. MetaTables puts the table
+    in the schema its namespace names. A project's model that carries this mixin declares
+    the project's ``__metatable_namespace__``.
     """
 
     __abstract__ = True
-    __metatable_namespace__: ClassVar[str] = markets_namespace()
-    __metatable_schema__: ClassVar[str | None] = MARKETS_SCHEMA
-    __markets_storage_app__: ClassVar[str] = MARKETS_TABLE_APP
-    __markets_base_identifier__: ClassVar[str]
-    __metatable_identifier__: ClassVar[str]
-
-    @classmethod
-    def __table_cls__(cls, *args: Any, **kwargs: Any) -> Any:
-        table_kwargs = dict(kwargs)
-        schema = normalize_metatable_schema(
-            table_kwargs.get("schema", getattr(cls, "__metatable_schema__", None))
-        )
-        if schema is None:
-            table_kwargs.pop("schema", None)
-        else:
-            table_kwargs["schema"] = schema
-
-        table_info = dict(table_kwargs.get("info") or {})
-        table_info.setdefault("markets_storage_app", markets_table_storage_app(cls))
-        authored_identifier = _authored_metatable_identifier_for_model(cls)
-        table_info["namespace"] = markets_namespace(getattr(cls, "__metatable_namespace__", None))
-        table_info["identifier"] = _resolved_metatable_identifier_for_model(
-            cls,
-            authored_identifier,
-        )
-        table_kwargs["info"] = table_info
-
-        return PlatformTimeIndexMetaTable.__table_cls__.__func__(cls, *args, **table_kwargs)
-
-    def __init_subclass__(cls, **kwargs: Any):
-        super().__init_subclass__(**kwargs)
-        _assign_markets_metatable_identifiers(cls)
-
-    @declared_attr.directive
-    def __tablename__(cls) -> str:
-        return _markets_table_name_for_model(cls)
-
-    @classmethod
-    def metatable_identifier(cls) -> str:
-        return cls.__metatable_identifier__
+    __metatable_namespace__: ClassVar[str] = MARKETS_NAMESPACE
 
     @classmethod
     def get_identifier(cls) -> str:
-        meta_table = cls.get_meta_table()
-        identifier = getattr(meta_table, "identifier", None)
-        if identifier in (None, ""):
-            raise RuntimeError(
-                f"{cls.__name__} is not attached to a backend TimeIndexMetaTable. "
-                "Attach schemas before requesting the registered identifier."
-            )
-        return str(identifier)
+        """The identifier the table is registered with in the catalog."""
+
+        return _registered_identifier(cls)
+
+
+class MarketsTimeIndexMetaTableMixin(PlatformTimeIndexMetaTable):
+    """The sibling of ``MarketsMetaTableMixin`` for tables with time.
+
+    A model also declares ``__time_index_name__`` and ``__index_names__``.
+    """
+
+    __abstract__ = True
+    __metatable_namespace__: ClassVar[str] = MARKETS_NAMESPACE
+
+    @classmethod
+    def get_identifier(cls) -> str:
+        """The identifier the table is registered with in the catalog."""
+
+        return _registered_identifier(cls)
 
 
 def new_markets_uid() -> uuid.UUID:
@@ -308,19 +109,11 @@ def new_markets_uid() -> uuid.UUID:
 
 __all__ = [
     "MARKETS_NAMESPACE",
-    "MARKETS_DEFAULT_SCHEMA",
-    "MARKETS_SCHEMA",
-    "MARKETS_TABLE_APP",
     "MarketsBase",
     "MarketsMetaTableMixin",
     "MarketsTimeIndexMetaTableMixin",
-    "markets_identifier",
-    "markets_meta_table_identifier",
-    "markets_table_args",
-    "markets_table_name",
-    "markets_table_storage_app",
-    "markets_table_storage_name",
     "markets_namespace",
     "new_markets_uid",
-    "normalize_metatable_schema",
+    "table_identifier",
+    "table_relation",
 ]

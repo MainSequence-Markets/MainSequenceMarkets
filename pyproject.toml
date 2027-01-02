@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ms-markets"
-version = "6.6.3"
+version = "6.7.0"
 description = "Financial markets ORM, engines, and application management extensions for Main Sequence."
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
@@ -36,9 +36,9 @@ dependencies = [
   "certifi>=2026.10.19",
   "alembic>=1.18.4",
   "cachetools",
-  "fastapi>=0.136.3",
-  "mainsequence>=9.0.49,<10",
-  "mainsequence-metatable>=0.1.92,<0.2",
+  "mainsequence>=9.0.58,<10",
+  "mainsequence-command-center>=0.1.0,<0.2",
+  "mainsequence-metatable>=0.1.103,<0.2",
   "numpy",
   "pandas",
   "pandas-market-calendars>=5.4.0",

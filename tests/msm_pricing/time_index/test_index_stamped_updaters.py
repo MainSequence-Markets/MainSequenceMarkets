@@ -18,6 +18,7 @@ from msm.time_index.indices import (
     IndexTimestampedUpdater,
 )
 from msm.time_index.utils.stamped import StampedUpdaterConfiguration
+from msm.base import table_identifier
 from msm.models import IndexTable
 from msm.models.registration import markets_foreign_key_target_identifiers
 from msm.settings import INDEX_IDENTIFIER_DIMENSION
@@ -57,7 +58,7 @@ def test_index_node_resolves_output_table_and_index_contract() -> None:
 
 
 def test_index_node_storage_has_index_foreign_key() -> None:
-    index_identifier = IndexTable.__table__.name
+    index_identifier = table_identifier(IndexTable)
     fk_column = IndexFixingsStorage.__table__.columns[INDEX_IDENTIFIER_DIMENSION]
 
     assert markets_foreign_key_target_identifiers(IndexFixingsStorage) == [index_identifier]
@@ -118,4 +119,6 @@ def test_fixing_rates_node_is_index_timestamped(monkeypatch) -> None:
     assert FixingRatesUpdater._required_output_table() is IndexFixingsStorage
     assert "__data_node_identifier__" not in FixingRatesUpdater.__dict__
     assert FixingRatesUpdater._default_identifier() == registered_identifier
-    assert "fixing rates" in FixingRatesUpdater._default_description()
+    assert (
+        FixingRatesUpdater._default_description() == IndexFixingsStorage.__metatable_description__
+    )

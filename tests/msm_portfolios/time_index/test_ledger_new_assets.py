@@ -382,14 +382,14 @@ def test_the_recompute_deletes_one_portfolios_ledger_rows(
     engine = sqlite_markets.engine
     for asset in ("OLD", "USD"):
         _asset(engine, asset)
-    calendar_uid = _insert(engine, "ms_markets__calendar")["uid"]
+    calendar_uid = _insert(engine, "calendar")["uid"]
     ledger = portfolio.ledger.reset_index().astype(object)
     rows = ledger.where(ledger.notna(), None).to_dict(orient="records")
     table = PortfolioEventLedgerStorage.__table__.name
     for identifier in ("portfolio", "another"):
         _insert(
             engine,
-            "ms_markets__portfolio",
+            "portfolio",
             unique_identifier=identifier,
             calendar_uid=calendar_uid,
         )
@@ -399,5 +399,6 @@ def test_the_recompute_deletes_one_portfolios_ledger_rows(
     deleted = delete_private_series([PortfolioEventLedgerStorage], portfolios=["portfolio"])
 
     assert deleted == {table: len(rows)}
-    left = _rows(engine, f"SELECT portfolio_identifier, count(*) AS n FROM {table} GROUP BY 1")
+    left = _rows(engine, f"SELECT portfolio_identifier, count(*) AS n "
+                 f"FROM mainsequence_markets__{table} GROUP BY 1")
     assert left == [{"portfolio_identifier": "another", "n": len(rows)}]

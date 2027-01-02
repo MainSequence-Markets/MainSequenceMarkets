@@ -10,7 +10,6 @@ from sqlalchemy.types import Uuid
 from msm.base import (
     MarketsBase,
     MarketsMetaTableMixin,
-    markets_table_args,
     new_markets_uid,
 )
 
@@ -25,15 +24,35 @@ from msm.models.portfolios import PortfolioTable
 class VirtualFundTable(MarketsMetaTableMixin, MarketsBase):
     """Account-owned virtual-fund allocation view targeting a portfolio."""
 
-    __metatable_identifier__ = "VirtualFund"
+    __tablename__ = "virtual_fund"
     __metatable_description__ = (
-        "Virtual-fund registry keyed by unique_identifier. A virtual fund is not "
-        "an asset or a custody account; it is an account-owned allocation view "
-        "over real account holdings that targets one PortfolioTable row, under one "
-        "AccountTargetAllocationTable row."
+        "One row per virtual fund: the part of an investment account that follows one portfolio. "
+        "It is a view of the account and holds no assets of its own."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
+    __metatable_concept_name__ = "Virtual Fund"
+    __metatable_labels__ = ["accounts", "portfolios", "reference-data"]
+    __metatable_example_queries__ = [
+        {
+            "name": (
+                "Which portfolio does each part of an investment account follow now?"
+            ),
+            "description": (
+                "The virtual funds of the target allocations that the accounts follow now."
+            ),
+            "sql": (
+                "SELECT a.unique_identifier AS account, f.unique_identifier AS virtual_fund,\n"
+                "  p.unique_identifier AS portfolio\n"
+                "FROM mainsequence_markets.virtual_fund AS f\n"
+                "JOIN mainsequence_markets.account AS a ON a.uid = f.account_uid\n"
+                "JOIN mainsequence_markets.account_target_allocation AS t\n"
+                "  ON t.uid = f.account_target_allocation_uid\n"
+                "JOIN mainsequence_markets.portfolio AS p ON p.uid = f.target_portfolio_uid\n"
+                "WHERE t.is_active\n"
+                "ORDER BY a.unique_identifier, f.unique_identifier"
+            ),
+        },
+    ]
+    __table_args__ = (
         Index(
             None,
             "unique_identifier",
@@ -61,15 +80,17 @@ class VirtualFundTable(MarketsMetaTableMixin, MarketsBase):
         default=new_markets_uid,
         info={
             "label": "UID",
-            "description": "Canonical UUID primary key for this MetaTable row.",
+            "description": "Permanent ID of the virtual fund.",
         },
     )
     unique_identifier: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
         info={
-            "label": "Unique Identifier",
-            "description": "Stable business identifier used for idempotent upserts, lookup, and joins.",
+            "label": "Unique identifier",
+            "description": (
+                "Business key of the fund, unique and permanent, used to find and join it."
+            ),
         },
     )
     account_uid: Mapped[uuid.UUID] = mapped_column(
@@ -81,7 +102,7 @@ class VirtualFundTable(MarketsMetaTableMixin, MarketsBase):
         nullable=False,
         info={
             "label": "Account UID",
-            "description": "AccountTable.uid for the account that owns this virtual-fund view.",
+            "description": "Account that the fund is a part of.",
         },
     )
     account_target_allocation_uid: Mapped[uuid.UUID] = mapped_column(
@@ -92,11 +113,8 @@ class VirtualFundTable(MarketsMetaTableMixin, MarketsBase):
         ),
         nullable=False,
         info={
-            "label": "Account Target Allocation UID",
-            "description": (
-                "AccountTargetAllocationTable.uid for the target allocation this fund "
-                "belongs to; unique with target_portfolio_uid."
-            ),
+            "label": "Account target allocation UID",
+            "description": "Target allocation of the account under which the fund exists.",
         },
     )
     target_portfolio_uid: Mapped[uuid.UUID] = mapped_column(
@@ -107,8 +125,8 @@ class VirtualFundTable(MarketsMetaTableMixin, MarketsBase):
         ),
         nullable=False,
         info={
-            "label": "Target Portfolio UID",
-            "description": "Foreign key to PortfolioTable.uid for the target portfolio.",
+            "label": "Target portfolio UID",
+            "description": "Portfolio that the fund follows.",
         },
     )
 
@@ -116,13 +134,14 @@ class VirtualFundTable(MarketsMetaTableMixin, MarketsBase):
 class VirtualFundHoldingsSetTable(MarketsMetaTableMixin, MarketsBase):
     """Allocation set that binds one virtual fund to one source account holdings set."""
 
-    __metatable_identifier__ = "VirtualFundHoldingsSet"
+    __tablename__ = "virtual_fund_holdings_set"
     __metatable_description__ = (
-        "Virtual-fund holdings-set registry. Each row identifies one allocation "
-        "view for a virtual fund funded by one AccountHoldingsSetTable row."
+        "One row per virtual fund and time at which it was given part of its account's holdings. "
+        "One snapshot of what the fund holds."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
+    __metatable_concept_name__ = "Virtual Fund Holdings Snapshot"
+    __metatable_labels__ = ["accounts", "portfolios", "positions"]
+    __table_args__ = (
         Index(
             None,
             "virtual_fund_uid",
@@ -145,7 +164,7 @@ class VirtualFundHoldingsSetTable(MarketsMetaTableMixin, MarketsBase):
         default=new_markets_uid,
         info={
             "label": "UID",
-            "description": "Stable virtual-fund holdings-set identity referenced by allocation storage.",
+            "description": "Permanent ID of the virtual fund snapshot.",
         },
     )
     virtual_fund_uid: Mapped[uuid.UUID] = mapped_column(
@@ -156,8 +175,8 @@ class VirtualFundHoldingsSetTable(MarketsMetaTableMixin, MarketsBase):
         ),
         nullable=False,
         info={
-            "label": "Virtual Fund UID",
-            "description": "VirtualFundTable.uid for the virtual fund receiving the allocation view.",
+            "label": "Virtual fund UID",
+            "description": "Fund that was given the holdings.",
         },
     )
     source_account_holdings_set_uid: Mapped[uuid.UUID] = mapped_column(
@@ -168,16 +187,16 @@ class VirtualFundHoldingsSetTable(MarketsMetaTableMixin, MarketsBase):
         ),
         nullable=False,
         info={
-            "label": "Source Account Holdings Set UID",
-            "description": "AccountHoldingsSetTable.uid for the real account holdings source.",
+            "label": "Source account holdings set UID",
+            "description": "Snapshot of the account that the holdings were taken from.",
         },
     )
     time_index: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
         info={
-            "label": "Time Index",
-            "description": "UTC timestamp for this virtual-fund allocation set.",
+            "label": "Time index",
+            "description": "UTC time at which the fund held this.",
         },
     )
 

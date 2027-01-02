@@ -27,9 +27,13 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from metatables import MetaTableTransactionGuardError, TransferOutcomeUnknown
+from metatables import (
+    MetaTableImpact,
+    MetaTableImpactNode,
+    MetaTableTransactionGuardError,
+    TransferOutcomeUnknown,
+)
 
-from msm.api.http import TableImpact, TableImpactNode
 from msm.repositories import account_deletion as account_deletion_repository
 from msm.repositories.account_deletion import ACCOUNT_DELETE_GUARD, ACCOUNT_HISTORY_KEYS
 from msm.repositories.base import MarketsCompiledWrite, MarketsRepositoryContext, execute_markets_write
@@ -46,7 +50,7 @@ class AccountDeleteConflictError(ValueError):
 class AccountDeleteImpact:
     """What deleting accounts reaches beyond the Markets tables, from MetaTables."""
 
-    impact: TableImpact | None
+    impact: MetaTableImpact | None
     warnings: list[str] = field(default_factory=list)
     blockers: list[str] = field(default_factory=list)
     other_namespace_cascades: list[str] = field(default_factory=list)
@@ -90,10 +94,8 @@ def account_delete_impact() -> AccountDeleteImpact:
         namespace = markets_namespace()
         nodes = {node.id: node for node in base.impact.nodes}
 
-        def outside_markets(node: TableImpactNode | None) -> bool:
-            # A table can be in several namespaces (MetaTables 0.1.66); it is a Markets table
-            # when the Markets namespace is one of them.
-            return node is None or node.type != "meta_table" or namespace not in node.namespaces
+        def outside_markets(node: MetaTableImpactNode | None) -> bool:
+            return node is None or node.type != "meta_table" or node.namespace != namespace
 
         for node in base.impact.nodes:
             if outside_markets(node) and "delete" in node.effects:

@@ -74,11 +74,10 @@ sibling `/discovery/` endpoint owns identity, controls, columns, and authorized
 bulk actions. Detail and summary operations remain distinct resource-specific
 boundaries.
 
-Provider CodeRepositories reuse these boundaries directly from
-`msm.api.http`. The [provider adapter HTTP toolkit](../fast_api/v1/provider_adapter_toolkit.md)
-also supplies bulk-preflight helpers, sanitized structured errors, and
-owner-scoped observable-operation primitives, so connectors do not need to
-copy them from the Markets API.
+A backend of your own builds the same collections, discovery answers, bulk actions and
+errors with [`mainsequence-command-center`](https://github.com/mainsequence-sdk/command-center-sdk/tree/main/command-center-python),
+the Command Center's Python package. `ms-markets-connectors` supplies the
+[account sync contract](../knowledge/msm/accounts/account_sync.md) that venue connectors share.
 
 ## The path
 

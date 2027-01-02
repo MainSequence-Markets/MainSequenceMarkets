@@ -5,6 +5,11 @@
 Accepted (2026-11-17). The owner asked for both parts on 2026-11-17. Implemented on
 `development`; see "Implementation Notes".
 
+Amended (2027-01-01, #184): decision 4. An asset, its details and its calendar link are
+written together or not at all, and the three bulk upserts answer what they wrote and what
+they refused. Before, the links were written after the assets, so a failure left assets
+without their calendar.
+
 - It adds to [ADR 0056](0056-asset-trading-calendar-link.md). ADR 0056 says an asset is linked
   with the normal write on `AssetCalendar`, one asset a call. That write stays. This ADR adds
   a write for many assets and lets a registration carry the calendar.
@@ -103,14 +108,32 @@ Asset.upsert_many(
 - A payload that names a calendar links its asset to it. An asset on another calendar is
   moved: an upsert states what the asset is.
 - A payload that names none leaves its asset's link as it is.
-- The assets are written first, as before. The links of the call are written after them, in
-  one transaction of their own.
-- When the links fail, for example because a calendar does not exist, the call fails with the
-  assets already written. The same call again, with a stored calendar, finishes it.
-- A call in which no payload names a calendar reads and writes nothing more than before.
+- **An asset is written whole or not at all.** Its row, its details (a currency spot, bond or
+  future has them) and its link are one transaction. When any part fails, a new asset is not
+  left behind and an existing one keeps its details and its calendar.
+- Every calendar a call names, and every row its details reference, is looked up before the
+  first write. An item that names one that does not exist is refused there.
+- A call for one asset raises its refusal: `LookupError` for a calendar or a referenced row
+  that does not exist, and the database's own error otherwise.
+- The same call again, corrected, finishes the work. An asset keeps its uid, and a row that
+  does not change is not rewritten.
 
-These writes were already several operations in a row, so the link is one more step and not a
-new guarantee.
+`Asset.upsert_many`, `CurrencySpot.upsert_many` and `Future.upsert_many` write every valid
+item and answer the others with the reason:
+
+```python
+result = Future.upsert_many([future_a, future_b])
+result.upserted  # [Future(unique_identifier="FUT-A", ...)]
+result.failed    # [AssetUpsertFailure(unique_identifier="FUT-B",
+                 #                     detail="Calendar 'X' was not found.")]
+```
+
+- Both lists keep the order of the call. An identifier given twice is written once, with its
+  last payload.
+- A payload that is not valid raises before anything is written.
+- An error that says nothing about one item, such as a lost permission or a write without an
+  answer, is raised. What earlier transactions of the call wrote stays written.
+- The other `upsert_many` calls still return a list of rows.
 
 ### 5. An account registration links in its one transaction
 
@@ -160,12 +183,15 @@ is refused before the delete is sent. The error says how many assets and portfol
 ADR 0056 rejects it: a calendar nobody chose is wrong for some assets, and nothing would show
 it.
 
-### Link In The Same Transaction As `Asset.upsert_many`
+### One Transaction For Each Asset
 
-The bulk upsert reports a status for each row and runs as one or several statements, and
-since issue 84 as several transactions for a long list. Putting the links inside it would
-change that machinery for every table. The links go in a transaction of their own, and the
-call is safe to repeat.
+It isolates a refused item without any retry, but a list of a thousand assets is then a
+thousand operations. One transaction holds many assets, and is split only when the database
+refuses it.
+
+### Refuse The Whole List When One Item Is Refused
+
+One wrong calendar name in a list of a thousand assets would stop the other 999.
 
 ### Move An Existing Asset In An Account Registration
 
@@ -178,8 +204,11 @@ correction made by hand, with no error to show it.
   calendar.
 - A connector that registers assets names their calendar in the same call, so a new asset is
   not left unlinked.
-- A caller that sends a wrong calendar name to `Asset.upsert_many` gets its assets written
-  and an error. The error names the calendar.
+- A caller that sends a wrong calendar name to `Asset.upsert_many` finds that asset in
+  `failed`, with the calendar named, and every other asset written.
+- A caller of the three bulk upserts reads `failed`. Nothing raises for a refused item.
+- A client and the Markets API it calls must both have the new answer, so they are upgraded
+  together.
 - `written` in the account registration answer has one more key.
 
 ## Implementation Notes
@@ -200,10 +229,25 @@ correction made by hand, with no error to show it.
   registration with calendars, and an account registration that links one asset and keeps
   another's link.
 
+### 2027-01-01: #184
+
+- Statements: `msm.repositories.asset_writes`. One transaction upserts the kind's asset type,
+  the assets, their details and their links, and answers the rows. Details and links find the
+  asset's uid by `unique_identifier` inside the transaction. The statements are the same on
+  PostgreSQL and SQLite.
+- Service: `msm.services.assets.writes`. It reads the calendars once and each referenced table
+  once, then sends one transaction for each batch of up to 3,000 assets, fewer for wide
+  details. When the database refuses a batch for a row's values, the batch is sent again in
+  halves until the refused item is alone.
+- A successful call makes the same number of operations for one item and for many, up to those
+  batches. With a calendar, an asset takes 2, a currency spot 3 and a future 4.
+- MetaTables answers a refused statement with the database's text and no error code, so a
+  refusal is recognised by that text.
+- Run on SQLite through the MetaTables backend code and on PostgreSQL in a local container,
+  with a failure after the first write for each kind of asset.
+
 ## Not Verified
 
 - The same writes through a deployed MetaTables API.
-- `Future.upsert` and `Future.upsert_many` with a calendar were not run end to end. They call
-  the same helper as the currency spot and bond composites, which were.
 - Whether the Command Center reads `written` of the account registration with a fixed list of
   keys. Its code is not in this repository.

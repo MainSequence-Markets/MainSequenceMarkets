@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from mainsequence.logconf import logger as _mainsequence_logger
 
-from msm.base import markets_table_storage_name
+from msm.base import table_identifier
 
 if TYPE_CHECKING:
     from msm.models.registration import MarketsMetaTableRegistrationResult, MarketsModelSelector
@@ -39,9 +39,7 @@ class MarketsRuntime:
 
     def table(self, model: "MarketsModelSelector") -> "MarketsMetaTableHandle":
         handle = self.context.table(model)
-        meta_table = self.registration.meta_table_by_identifier.get(
-            markets_table_storage_name(handle.model)
-        )
+        meta_table = self.registration.meta_table_by_model.get(handle.model)
         if meta_table is None:
             return handle
         return replace(handle, meta_table=meta_table)
@@ -259,11 +257,9 @@ def _runtime_missing_models_error_message(
     missing_models: Sequence[Any],
     runtime: MarketsRuntime,
 ) -> str:
-    from msm.models.registration import markets_meta_table_identifier
-
     row_name = row_model_name or "Markets row operation"
     missing_model_names = ", ".join(
-        f"{_model_name(model)} ({markets_meta_table_identifier(model)})" for model in missing_models
+        f"{_model_name(model)} ({table_identifier(model)})" for model in missing_models
     )
     initialized_model_names = ", ".join(_model_name(model) for model in runtime.meta_table_models)
     return (

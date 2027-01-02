@@ -13,8 +13,8 @@ intended environment as part of the requested workflow. Respect an explicitly
 requested target or backend-specific test scope.
 
 The `metatables/examples/` files named in this skill ship inside the installed package;
-`python -c "import metatables.examples as e; print(e.__path__[0])"` prints their folder. Read [Local runtime](https://potential-doodle-wn39mnm.pages.github.io/operations/local-runtime/) for runtime
-selection and persistence, and [Install and connect](https://potential-doodle-wn39mnm.pages.github.io/client/installation-and-connection/) when
+`python -c "import metatables.examples as e; print(e.__path__[0])"` prints their folder. Read [Local runtime](https://mainsequencecorp.github.io/MetaTables/operations/local-runtime/) for runtime
+selection and persistence, and [Install and connect](https://mainsequencecorp.github.io/MetaTables/client/installation-and-connection/) when
 installing or troubleshooting. `metatables/examples/local_app/README.md` provides a complete
 installed-package migration/write/read example.
 
@@ -164,7 +164,7 @@ unverified. Commit the reviewed application code and its migration revisions tog
 local rows, catalog UIDs, credentials and fixture data are never promoted.
 The application's deployment workflow applies those revisions to the hosted runtime
 before the code rolls out; see the [migrations skill](../metatables-migrations/SKILL.md)
-and [Migrate in the deployment workflow](https://potential-doodle-wn39mnm.pages.github.io/client/deploy-application-migrations/). Add the migration Job if the
+and [Migrate in the deployment workflow](https://mainsequencecorp.github.io/MetaTables/client/deploy-application-migrations/). Add the migration Job if the
 workflow lacks one.
 
 When returning to the environment is part of the requested workflow:
@@ -174,7 +174,7 @@ When returning to the environment is part of the requested workflow:
    fresh client process without `--local` or `configure_local_client()`, following
    the installation guide's hosted endpoint selection, and use the deployed Admin
    for hosted data. Remove only transport overrides introduced for local work.
-2. Re-read runtime status and verify `local_mode: false`, the intended verified
+2. Verify the switch once with runtime status. Check `local_mode: false`, the intended verified
    hosted environment, the expected DataSource and readiness. `migration_required`
    means the deployed API's database has pending system migrations; its deployment
    applies them.
@@ -185,6 +185,10 @@ When returning to the environment is part of the requested workflow:
    deployed revision. Perform other environment writes only within the user's
    requested scope; passing local tests is not itself a request to seed fixtures
    or run backfills.
+
+Keep these checks in the environment switch procedure. In application code,
+send [hosted requests](../metatables-hosted-requests/SKILL.md) directly and let
+the SDK handle cold starts. Never put a status check in front of every call.
 
 Do not redirect the SDK platform endpoint, invent `serve --hosted`, or use an
 environment-variable runtime toggle. A task limited to local development can finish

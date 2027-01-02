@@ -125,10 +125,11 @@ foreign key. `AssetIndexedUpdaterConfiguration` and
 they do not declare records, table metadata, time-index names, index names,
 dtype maps, nullability maps, or foreign keys.
 
-Every storage class must include `__metatable_description__`. The description
-should explain the table's market intention, row grain, and downstream use, not
-only the schema. For asset-indexed tables, say what the asset row represents and
-why it is published over time.
+Every storage class says what one row is: `__metatable_concept_name__`, two to six
+`__metatable_labels__`, and a `__metatable_description__` that starts with "One row
+per" and then says what the values are, where they come from and when they are
+written. It is for people who do not know the code
+(`.agents/skills/metatables/metatables-concept-names/SKILL.md`).
 
 Storage must be migrated and registered by the MetaTables migration
 provider before a process writes through the TimeIndexTableUpdater. The runtime path,
@@ -140,13 +141,11 @@ reconstruct a generic `MetaTable`, call storage `.register()` from runtime
 startup, or use manual bind helpers as an authoring step.
 
 Project-local storage classes should inherit from an abstract project mixin that
-sets the project's default `__metatable_namespace__` and, when needed,
-`__markets_storage_app__`. Concrete storage classes should declare
-`__markets_base_identifier__` as the bare storage concept. This is useful for
-extension storage such as provider bars or account facts. ms-markets combines
-the namespace and base identifier into the globally unique logical runtime
-identity. The declared namespace is final. Isolated tests and examples use a
-separate database, such as MetaTables' local SQLite runtime, with the same names.
+sets the project's `__metatable_namespace__`, which is the schema its tables are in.
+Concrete storage classes declare `__tablename__`, the concept in full words without
+the project's name. Namespace and table name together are the table's identity. The
+declared namespace is final. Isolated tests and examples use a separate database,
+such as MetaTables' local SQLite runtime, with the same names.
 
 Project-local storage classes are declared on the project's own declarative base,
 never on `MarketsBase`, which is for built-in ms-markets models. The project's
@@ -154,9 +153,8 @@ migration provider targets that base's metadata
 (`platform/metatable_migrations`), and the foreign key passes Markets' column
 object, `AssetTable.__table__.c.unique_identifier`.
 
-Changing the namespace or storage app after migration finalization is a logical
-or physical table-name rotation and must go through the normal MetaTables migration and
-registration path.
+Changing the namespace or the table name after migration finalization moves or renames
+the table and must go through the normal MetaTables migration and registration path.
 
 Minimal storage-first pattern:
 
@@ -182,34 +180,38 @@ class Base(DeclarativeBase):
 
 class MyProjectMarketsStorageMixin(MarketsTimeIndexMetaTableMixin):
     __abstract__ = True
-    __metatable_namespace__ = "com.my_project"
-    __markets_storage_app__ = "my_project_markets"
+    __metatable_namespace__ = "my_project"
 
 
 class ExampleAssetMetricStorage(MyProjectMarketsStorageMixin, Base):
-    __markets_base_identifier__ = "ExampleAssetMetricsTS"
+    __tablename__ = "asset_metrics"  # my_project.asset_metrics
+    __metatable_concept_name__ = "Project Asset Metric"
     __metatable_description__ = (
-        "Timestamped asset metric observations keyed by asset identifier "
-        "for market analytics and portfolio workflows."
+        "One row per asset and time. The metric the project computes for an asset, "
+        "written after each market close."
     )
+    __metatable_labels__ = ["assets", "analytics"]
     __time_index_name__ = "time_index"
     __index_names__ = ["time_index", "asset_identifier"]
 
     time_index: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        info={"label": "Time Index", "description": "UTC observation timestamp."},
+        info={"label": "Time", "description": "When the metric was observed."},
     )
     asset_identifier: Mapped[str] = mapped_column(
         String(255),
         ForeignKey(AssetTable.__table__.c.unique_identifier, ondelete="RESTRICT"),
         nullable=False,
-        info={"label": "Asset", "description": "AssetTable.unique_identifier value."},
+        info={"label": "Asset", "description": "The asset that was measured."},
     )
     metric_value: Mapped[float | None] = mapped_column(
         Float,
         nullable=True,
-        info={"label": "Metric Value", "description": "Observed metric value."},
+        info={
+            "label": "Metric value",
+            "description": "Observed value. Null when the source had none.",
+        },
     )
 
 
@@ -263,8 +265,8 @@ Rules:
 - do not write an explicit constructor unless the node has real runtime fields
   beyond config and `hash_namespace`
 - class owns `_required_output_table()`
-- `_default_identifier()` and `_default_description()` derive from the storage
-  table identifier and `__metatable_description__`
+- `_default_identifier()` and `_default_description()` derive from the storage's
+  namespace and table name and its `__metatable_description__`
 - class methods build validated frames
 - instance methods attach validated frames before `run(...)`
 
@@ -286,16 +288,14 @@ canonical source-table foreign key target.
 
 Use one rule for markets MetaTables and markets TimeIndexTableUpdaters:
 
-- Markets' namespace: keep bare identifiers such as `Asset` and
-  `asset_snapshots`
-- a project's own namespace: prefix the logical identifiers of its tables with
-  that namespace
-- use `markets_identifier(...)` for TimeIndexTableUpdater identifiers
+- Markets' tables are in `mainsequence_markets`, such as `mainsequence_markets.asset`
+- a project's tables are in the project's own namespace, never in Markets'
+- `msm.base.table_identifier(storage)` gives the identifier MetaTables knows a table by
 - let `AssetIndexedUpdater` apply the default markets `hash_namespace`
 - pass explicit `hash_namespace` only for tests, isolated experiments, or
   parallel runs that must not collide
 
-Do not hardcode `mainsequence.markets.*` or another namespace's prefix in a new
+Do not hardcode `mainsequence_markets` or another namespace's prefix in a new
 TimeIndexTableUpdater class.
 
 Do not add a class-owned `__data_node_identifier__`; default identifiers derive
@@ -428,8 +428,8 @@ representations of an asset.
   `build_initialization_frame(...)`, or `build_mock_*_frame(...)`.
 - Do not add `_required_column_dtypes_map()`, `_required_index_names()`, or
   `_required_time_index_name()` overrides to mirror storage state.
-- Do not add `__data_node_identifier__`; use the storage table's
-  `__metatable_identifier__`.
+- Do not add `__data_node_identifier__`: the storage's namespace and table name are
+  the identity.
 
 ## Validation Checklist
 

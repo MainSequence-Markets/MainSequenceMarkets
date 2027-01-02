@@ -78,13 +78,13 @@ def _impact_unavailable(monkeypatch) -> list[str]:
 
 
 def _identifier(engine, account: uuid.UUID) -> str:
-    (row,) = _rows(engine, "SELECT unique_identifier FROM ms_markets__account WHERE uid = :uid", uid=account.hex)
+    (row,) = _rows(engine, "SELECT unique_identifier FROM mainsequence_markets__account WHERE uid = :uid", uid=account.hex)
     return row["unique_identifier"]
 
 
 def _order_manager(engine, account: uuid.UUID) -> str:
     identifier = f"manager-{uuid.uuid4().hex[:8]}"
-    _insert(engine, "ms_markets__ordermanager", unique_identifier=identifier, target_account_uid=account.hex)
+    _insert(engine, "order_manager", unique_identifier=identifier, target_account_uid=account.hex)
     return identifier
 
 
@@ -94,20 +94,20 @@ def _order(engine, account_identifier: str, *, manager: str | None = None) -> uu
     order = uuid.uuid4()
     _insert(
         engine,
-        "ms_markets__order",
+        "order",
         uid=order.hex,
         account_identifier=account_identifier,
         order_manager_identifier=manager,
         asset_identifier="AAA",
     )
-    _insert(engine, "ms_markets__ordersts", order_time=WHEN, order_uid=order.hex)
+    _insert(engine, "order_state", order_time=WHEN, order_uid=order.hex)
     return order
 
 
 def _trade(engine, account_identifier: str, *, order: uuid.UUID) -> None:
     _insert(
         engine,
-        "ms_markets__tradests",
+        "trades",
         trade_time=WHEN,
         trade_identifier=f"trade-{uuid.uuid4().hex[:8]}",
         account_identifier=account_identifier,
@@ -119,7 +119,7 @@ def _trade(engine, account_identifier: str, *, order: uuid.UUID) -> None:
 
 
 def _order_event(engine, order: uuid.UUID, *, event_time: dt.datetime = WHEN) -> None:
-    _insert(engine, "ms_markets__ordereventsts", event_time=event_time, order_uid=order.hex)
+    _insert(engine, "order_events", event_time=event_time, order_uid=order.hex)
 
 
 def _virtual_fund(engine, account, source, portfolio, unique_identifier: str) -> None:
@@ -129,12 +129,12 @@ def _virtual_fund(engine, account, source, portfolio, unique_identifier: str) ->
     holdings_set = uuid.uuid4()
     (allocation,) = _rows(
         engine,
-        "SELECT uid FROM ms_markets__accounttargetallocation WHERE account_uid = :account",
+        "SELECT uid FROM mainsequence_markets__account_target_allocation WHERE account_uid = :account",
         account=account.hex,
     )
     _insert(
         engine,
-        "ms_markets__virtualfund",
+        "virtual_fund",
         uid=fund.hex,
         unique_identifier=unique_identifier,
         account_uid=account.hex,
@@ -143,7 +143,7 @@ def _virtual_fund(engine, account, source, portfolio, unique_identifier: str) ->
     )
     _insert(
         engine,
-        "ms_markets__virtualfundholdingsset",
+        "virtual_fund_holdings_set",
         uid=holdings_set.hex,
         virtual_fund_uid=fund.hex,
         source_account_holdings_set_uid=source.hex,
@@ -151,7 +151,7 @@ def _virtual_fund(engine, account, source, portfolio, unique_identifier: str) ->
     )
     _insert(
         engine,
-        "ms_markets__virtualfundholdingsts",
+        "virtual_fund_holdings",
         time_index=WHEN,
         virtual_fund_uid=fund.hex,
         asset_identifier="AAA",
@@ -164,7 +164,7 @@ def _virtual_fund(engine, account, source, portfolio, unique_identifier: str) ->
     # The allocation's lines: what the fund was assigned against its sized target.
     _insert(
         engine,
-        "ms_markets__accountallocationlinests",
+        "account_allocation_lines",
         time_index=WHEN,
         holdings_set_uid=source.hex,
         owner_type="fund",
@@ -215,29 +215,29 @@ def _history(
 def _account_rows(engine, account: uuid.UUID, identifier: str) -> dict[str, int]:
     uid = account.hex
     queries = {
-        "accounts": ("SELECT count(*) FROM ms_markets__account WHERE uid = :uid", {"uid": uid}),
-        "holdings_sets": ("SELECT count(*) FROM ms_markets__accountholdingsset WHERE account_uid = :uid", {"uid": uid}),
-        "holdings": ("SELECT count(*) FROM ms_markets__accountholdingsts WHERE account_uid = :uid", {"uid": uid}),
+        "accounts": ("SELECT count(*) FROM mainsequence_markets__account WHERE uid = :uid", {"uid": uid}),
+        "holdings_sets": ("SELECT count(*) FROM mainsequence_markets__account_holdings_set WHERE account_uid = :uid", {"uid": uid}),
+        "holdings": ("SELECT count(*) FROM mainsequence_markets__account_holdings WHERE account_uid = :uid", {"uid": uid}),
         "target_allocations": (
-            "SELECT count(*) FROM ms_markets__accounttargetallocation WHERE account_uid = :uid",
+            "SELECT count(*) FROM mainsequence_markets__account_target_allocation WHERE account_uid = :uid",
             {"uid": uid},
         ),
-        "virtual_funds": ("SELECT count(*) FROM ms_markets__virtualfund WHERE account_uid = :uid", {"uid": uid}),
+        "virtual_funds": ("SELECT count(*) FROM mainsequence_markets__virtual_fund WHERE account_uid = :uid", {"uid": uid}),
         "order_managers": (
-            "SELECT count(*) FROM ms_markets__ordermanager WHERE target_account_uid = :uid",
+            "SELECT count(*) FROM mainsequence_markets__order_manager WHERE target_account_uid = :uid",
             {"uid": uid},
         ),
         "orders": (
-            "SELECT count(*) FROM ms_markets__order WHERE account_identifier = :identifier",
+            "SELECT count(*) FROM mainsequence_markets__order WHERE account_identifier = :identifier",
             {"identifier": identifier},
         ),
         "order_states": (
-            "SELECT count(*) FROM ms_markets__ordersts WHERE order_uid IN "
-            "(SELECT uid FROM ms_markets__order WHERE account_identifier = :identifier)",
+            "SELECT count(*) FROM mainsequence_markets__order_state WHERE order_uid IN "
+            "(SELECT uid FROM mainsequence_markets__order WHERE account_identifier = :identifier)",
             {"identifier": identifier},
         ),
         "trades": (
-            "SELECT count(*) FROM ms_markets__tradests WHERE account_identifier = :identifier",
+            "SELECT count(*) FROM mainsequence_markets__trades WHERE account_identifier = :identifier",
             {"identifier": identifier},
         ),
     }
@@ -249,29 +249,29 @@ def _account_rows(engine, account: uuid.UUID, identifier: str) -> dict[str, int]
 
 
 def _portfolio_identifier(engine, portfolio: uuid.UUID) -> str:
-    (row,) = _rows(engine, "SELECT unique_identifier FROM ms_markets__portfolio WHERE uid = :uid", uid=portfolio.hex)
+    (row,) = _rows(engine, "SELECT unique_identifier FROM mainsequence_markets__portfolio WHERE uid = :uid", uid=portfolio.hex)
     return row["unique_identifier"]
 
 
 def _exists(engine, portfolio: uuid.UUID) -> bool:
-    return bool(_rows(engine, "SELECT uid FROM ms_markets__portfolio WHERE uid = :uid", uid=portfolio.hex))
+    return bool(_rows(engine, "SELECT uid FROM mainsequence_markets__portfolio WHERE uid = :uid", uid=portfolio.hex))
 
 
 PROVIDER_TABLES = (
     # A sidecar on the account with cascade delete (ADR 0047's worked example).
     "CREATE TABLE provider_ns__account_sidecar (account_uid CHAR(32) PRIMARY KEY "
-    "REFERENCES ms_markets__account (uid) ON DELETE CASCADE, credentials TEXT)",
+    "REFERENCES mainsequence_markets__account (uid) ON DELETE CASCADE, credentials TEXT)",
     # A storage instance of the holdings rows, which copies the core CASCADE key.
-    "CREATE TABLE provider_ns__accountholdingsts__copy (holdings_set_uid CHAR(32) NOT NULL "
-    "REFERENCES ms_markets__accountholdingsset (uid) ON DELETE CASCADE, quantity FLOAT)",
+    "CREATE TABLE provider_ns__account_holdings__copy (holdings_set_uid CHAR(32) NOT NULL "
+    "REFERENCES mainsequence_markets__account_holdings_set (uid) ON DELETE CASCADE, quantity FLOAT)",
     # A storage instance of the order states, which copies the core RESTRICT key into the
     # order (ADR 0064).
-    "CREATE TABLE provider_ns__ordersts__copy (order_time DATETIME NOT NULL, "
-    "order_uid CHAR(32) NOT NULL REFERENCES ms_markets__order (uid) ON DELETE RESTRICT)",
+    "CREATE TABLE provider_ns__order_state__copy (order_time DATETIME NOT NULL, "
+    "order_uid CHAR(32) NOT NULL REFERENCES mainsequence_markets__order (uid) ON DELETE RESTRICT)",
     # An uncatalogued instance of a portfolio's event ledger, which copies the contract's
     # RESTRICT key (`_copy_contract_table`).
-    "CREATE TABLE provider_ns__portfolioeventledgerts__copy (time_index DATETIME NOT NULL, "
-    "portfolio_identifier VARCHAR(255) NOT NULL REFERENCES ms_markets__portfolio "
+    "CREATE TABLE provider_ns__portfolio_event_ledger__copy (time_index DATETIME NOT NULL, "
+    "portfolio_identifier VARCHAR(255) NOT NULL REFERENCES mainsequence_markets__portfolio "
     "(unique_identifier) ON DELETE RESTRICT)",
 )
 

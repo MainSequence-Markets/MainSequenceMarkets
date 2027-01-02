@@ -22,11 +22,7 @@ from msm.time_index.assets.asset_indexed import (
 )
 from msm.time_index.utils.time import normalize_datetime64_ns_utc
 from msm.settings import ASSET_IDENTIFIER_DIMENSION
-from msm.storage_instances import (
-    INSTANCE_KEY_COMPONENT,
-    STORAGE_CONTRACT_COMPONENT,
-    normalized_cadence,
-)
+from msm.storage_instances import normalized_cadence
 from msm_portfolios.asset_scope import (
     asset_unique_identifier,
     refuse_scope_calendar,
@@ -37,6 +33,7 @@ from msm_portfolios.services.calendars import (
     resolve_asset_schedules,
 )
 from msm_portfolios.time_index.prices.storage import (
+    InterpolatedPricesInstance,
     InterpolatedPricesStorage,
     interpolated_prices_instance_key,
 )
@@ -54,7 +51,7 @@ class InterpolatedPricesConfig(AssetIndexedUpdaterConfiguration):
         Field(
             description=(
                 "The source bars (ADR 0066, decision 4): the updater that writes them, when "
-                "they come from a graph, or one table referred to by its physical name, "
+                "they come from a graph, or one table referred to by its namespace and name, "
                 "TimeIndexTableRef.from_physical_identity(schema=..., table_name=...)."
             ),
         ),
@@ -124,19 +121,19 @@ def _require_output_table_of_configuration(
     Rows are keyed only by time and asset, so one table holds one configuration.
     """
 
-    contract = InterpolatedPricesStorage.__markets_authored_identifier__
-    identity = getattr(output_table, "__metatable_extra_hash_components__", None) or {}
+    is_instance = isinstance(output_table, type) and issubclass(
+        output_table, InterpolatedPricesInstance
+    )
     bound = (
-        identity.get(STORAGE_CONTRACT_COMPONENT),
-        identity.get(INSTANCE_KEY_COMPONENT),
+        getattr(output_table, "__instance_key__", None),
         getattr(output_table, "__cadence__", None),
     )
-    if bound != (contract, instance_key, cadence):
+    if not is_instance or bound != (instance_key, cadence):
         raise ValueError(
             "InterpolatedPrices writes only the table its configuration produces: the "
-            f"{contract} instance with key {instance_key!r} and cadence {cadence!r}. "
-            f"output_table={getattr(output_table, '__name__', output_table)!s} has contract, key "
-            f"and cadence {bound!r}. Declare the table with a class statement on "
+            f"InterpolatedPricesInstance with key {instance_key!r} and cadence {cadence!r}. "
+            f"output_table={getattr(output_table, '__name__', output_table)!s} has key and "
+            f"cadence {bound!r}. Declare the table with a class statement on "
             f"InterpolatedPricesInstance and the owner's base, with __instance_key__ = "
             f"{instance_key!r} and __cadence__ = {cadence!r}, and migrate it with its owner's "
             "provider."
@@ -739,7 +736,7 @@ class InterpolatedPrices(AssetIndexedUpdater):
         Initializes the InterpolatedPrices object.
 
         ``output_table`` is the table of this configuration, which its producer declares
-        and migrates: the ``InterpolatedPricesTS`` instance whose key
+        and migrates: the ``InterpolatedPricesInstance`` whose key
         ``interpolated_prices_instance_key`` computes and whose cadence is the upsample
         frequency (#95). Another table is refused. It is where rows land, and is no part
         of this updater's ``update_hash``.
@@ -779,7 +776,7 @@ class InterpolatedPrices(AssetIndexedUpdater):
         _require_output_table_of_configuration(
             output_table,
             instance_key=interpolated_prices_instance_key(
-                source_table_name=source_metadata.physical_table_name,
+                source_table=".".join(source_metadata.relation),
                 source_cadence=source_cadence,
                 upsample_frequency_id=upsample_frequency_id,
                 intraday_bar_interpolation_rule=intraday_bar_interpolation_rule,

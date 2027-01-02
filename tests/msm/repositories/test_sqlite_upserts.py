@@ -26,13 +26,18 @@ from tests.support.sqlite_markets import (
     _count,
     _insert,
     _refuse_identical_rewrites,
+    register_asset_types,
     serve_row_operations,
 )
 
 
 @pytest.fixture
 def sqlite_markets_prepare():
-    return _refuse_identical_rewrites
+    def prepare(engine) -> None:
+        _refuse_identical_rewrites(engine)
+        register_asset_types(engine, "equity", "bond", "currency")
+
+    return prepare
 
 
 def _rows(result) -> list[dict]:
@@ -49,12 +54,12 @@ def _asset(context, identifier: str, asset_type: str = "equity") -> dict:
 
 
 def test_the_trigger_refuses_an_identical_rewrite(sqlite_markets) -> None:
-    _insert(sqlite_markets.engine, "ms_markets__asset", unique_identifier="A", asset_type="equity")
+    _insert(sqlite_markets.engine, "asset", unique_identifier="A", asset_type="equity")
 
     with pytest.raises(sa.exc.IntegrityError, match="identical rewrite"):
         with sqlite_markets.engine.begin() as connection:
             connection.exec_driver_sql(
-                "UPDATE ms_markets__asset SET asset_type = 'equity' WHERE unique_identifier = 'A'"
+                "UPDATE mainsequence_markets__asset SET asset_type = 'equity' WHERE unique_identifier = 'A'"
             )
 
 
@@ -65,7 +70,7 @@ def test_the_trigger_catches_an_unconditional_upsert(sqlite_markets, monkeypatch
 
     from metatables.api.backend.backends.contracts import SQLExecutionError
 
-    with pytest.raises(SQLExecutionError, match="identical rewrite of ms_markets__asset"):
+    with pytest.raises(SQLExecutionError, match="identical rewrite of asset"):
         _asset(sqlite_markets.context, "A")
 
 
@@ -75,7 +80,7 @@ def test_a_new_row_is_inserted(sqlite_markets) -> None:
     assert row["unique_identifier"] == "A"
     assert row[UPSERT_STATUS_COLUMN] == "inserted"
     assert "upsert_index" not in row
-    assert _count(sqlite_markets.engine, "ms_markets__asset") == 1
+    assert _count(sqlite_markets.engine, "asset") == 1
 
 
 def test_an_unchanged_repeat_returns_its_row_without_rewriting_it(sqlite_markets) -> None:
@@ -86,7 +91,7 @@ def test_an_unchanged_repeat_returns_its_row_without_rewriting_it(sqlite_markets
     assert again[UPSERT_STATUS_COLUMN] == "unchanged"
     assert again["uid"] == first["uid"]
     assert again["asset_type"] == "equity"
-    assert _count(sqlite_markets.engine, "ms_markets__asset") == 1
+    assert _count(sqlite_markets.engine, "asset") == 1
 
 
 def test_a_changed_row_is_updated(sqlite_markets) -> None:
@@ -148,7 +153,7 @@ def test_a_json_column_with_the_same_value_is_unchanged(sqlite_markets) -> None:
 
 
 def test_a_row_of_keys_only_is_never_rewritten(sqlite_markets) -> None:
-    category = _insert(sqlite_markets.engine, "ms_markets__assetcategory")
+    category = _insert(sqlite_markets.engine, "asset_category")
     [asset] = _rows(_asset(sqlite_markets.context, "A"))
     values = {"category_uid": uuid.UUID(category["uid"]), "asset_uid": asset["uid"]}
 
@@ -179,10 +184,10 @@ def test_the_row_api_returns_an_unchanged_row(sqlite_markets, monkeypatch) -> No
     pair = {"unique_identifier": "EURUSD", "base_currency_uid": eur.uid, "quote_currency_uid": usd.uid}
 
     assert Asset.upsert(unique_identifier="USD", asset_type="currency") == usd
-    assert [row.uid for row in Asset.upsert_many([{"unique_identifier": "USD", "asset_type": "currency"}])] == [usd.uid]
+    assert Asset.upsert_many([{"unique_identifier": "USD", "asset_type": "currency"}]).upserted == [usd]
     spot = CurrencySpot.upsert(pair)
     assert CurrencySpot.upsert(pair) == spot
-    assert CurrencySpot.upsert_many([pair]) == [spot]
+    assert CurrencySpot.upsert_many([pair]).upserted == [spot]
 
 
 def test_a_status_that_changed_after_it_was_read_is_read_again(sqlite_markets, monkeypatch) -> None:
@@ -200,7 +205,7 @@ def test_a_status_that_changed_after_it_was_read_is_read_again(sqlite_markets, m
 
     assert reads == [["inserted"], ["inserted"]]
     assert row[UPSERT_STATUS_COLUMN] == "inserted"
-    assert _count(sqlite_markets.engine, "ms_markets__asset") == 1
+    assert _count(sqlite_markets.engine, "asset") == 1
 
 
 def test_statuses_that_keep_changing_raise_the_guard(sqlite_markets, monkeypatch) -> None:
@@ -212,7 +217,7 @@ def test_statuses_that_keep_changing_raise_the_guard(sqlite_markets, monkeypatch
         _asset(sqlite_markets.context, "A")
 
     assert refused.value.label == crud.UPSERT_STATUS_GUARD
-    assert _count(sqlite_markets.engine, "ms_markets__asset") == 0
+    assert _count(sqlite_markets.engine, "asset") == 0
 
 
 def test_a_null_conflict_key_is_refused(sqlite_markets) -> None:

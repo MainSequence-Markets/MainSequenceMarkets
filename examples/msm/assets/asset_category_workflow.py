@@ -31,7 +31,7 @@ def run_asset_category_workflow(*, delete_temporary_assets: bool = False) -> dic
 
     use_local_runtime()
     msm.start_engine(
-        models=["AssetType", "Asset", "AssetCategory", "AssetCategoryMembership"],
+        models=["asset_type", "asset", "asset_category", "asset_category_membership"],
     )
 
     from msm.api.assets import Asset, AssetCategory, AssetCategoryMembership, AssetType

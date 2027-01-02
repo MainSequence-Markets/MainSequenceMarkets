@@ -787,15 +787,16 @@ def resolve_account_virtual_fund_allocation_inputs(
     """
 
     from msm.api.base import operation_result_rows
-    from msm.models.accounts import (
-        AccountHoldingsSetTable,
-        AccountTargetAllocationTable,
-        PositionSetTable,
-    )
+    from msm.models.accounts import AccountTargetAllocationTable, PositionSetTable
     from msm.models.assets import AssetTable
+    from msm.repositories.account_snapshot_reads import (
+        HOLDING,
+        prefixed_columns,
+        read_account_holdings_set,
+    )
     from msm.repositories.complete_reads import read_every_model_row
     from msm.repositories.crud import search_model
-    from msm.time_index.accounts.storage import AccountHoldingsStorage, TargetPositionsStorage
+    from msm.time_index.accounts.storage import TargetPositionsStorage
 
     normalized_time = _utc_timestamp(valuation_time, field_name="valuation_time")
     position_set_row = _one_row(
@@ -841,29 +842,26 @@ def resolve_account_virtual_fund_allocation_inputs(
             f"PositionSet {position_set_uid!s} was not found for account {account_uid!s}.",
             status_code=404,
         )
+    # A set whose rows were never written is no snapshot: allocating it would record that
+    # the account held nothing. A flat set is one, with no holdings to allocate.
+    snapshot_rows = operation_result_rows(
+        read_account_holdings_set(
+            context,
+            account_uid=resolved_account_uid,
+            order="desc",
+            holdings_date=normalized_time,
+            include_asset_detail=False,
+        )
+    )
     holdings_set_row = _one_row(
-        operation_result_rows(
-            search_model(
-                context,
-                model=AccountHoldingsSetTable,
-                filters={
-                    "account_uid": resolved_account_uid,
-                    "time_index": normalized_time,
-                },
-                limit=2,
-            )
-        ),
+        [row for row in snapshot_rows if row.get("holdings_set_uid") is not None][:1],
         label="AccountHoldingsSet",
         filters={"account_uid": resolved_account_uid, "time_index": normalized_time.isoformat()},
     )
-    holdings_set_uid = _required_string(holdings_set_row.get("uid"), "AccountHoldingsSetTable.uid")
-    account_holding_rows = operation_result_rows(
-        read_every_model_row(
-            context,
-            model=AccountHoldingsStorage,
-            filters={"holdings_set_uid": holdings_set_uid},
-        )
-    )
+    holdings_set_uid = str(holdings_set_row["holdings_set_uid"])
+    account_holding_rows = [
+        prefixed_columns(row, HOLDING) for row in snapshot_rows if row.get(f"{HOLDING}time_index")
+    ]
     target_position_rows = operation_result_rows(
         read_every_model_row(
             context,
@@ -1074,6 +1072,7 @@ def _allocation_context() -> Any:
     )
     from msm.models.accounts import (
         AccountHoldingsSetTable,
+        AccountTable,
         AccountTargetAllocationTable,
         PositionSetTable,
     )
@@ -1088,6 +1087,7 @@ def _allocation_context() -> Any:
         models=[
             PositionSetTable,
             AccountTargetAllocationTable,
+            AccountTable,
             AccountHoldingsSetTable,
             AccountHoldingsStorage,
             TargetPositionsStorage,

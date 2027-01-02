@@ -44,13 +44,9 @@ repository contexts.
 
 ```python
 from msm.api.assets import Asset, CurrencySpot
-from msm.constants import ASSET_TYPE_CURRENCY
 
-USD = {"code": "USD", "currency_name": "US Dollar"}
-EUR = {"code": "EUR", "currency_name": "Euro"}
-
-usd = Asset.upsert(unique_identifier=USD["code"], asset_type=ASSET_TYPE_CURRENCY)
-eur = Asset.upsert(unique_identifier=EUR["code"], asset_type=ASSET_TYPE_CURRENCY)
+usd = Asset.get_or_create_currency("USD")
+eur = Asset.get_or_create_currency("EUR")
 
 eur_usd = CurrencySpot.upsert(
     unique_identifier="BBG0013HGRV5",
@@ -64,8 +60,16 @@ eur_usd = CurrencySpot.upsert(
 1. upsert `AssetType(asset_type="currency_spot")`;
 2. upsert `Asset(unique_identifier=<pair>, asset_type="currency_spot")`;
 3. upsert `CurrencySpotAssetDetailsTable(asset_uid=<pair uid>, base_currency_uid=..., quote_currency_uid=...)`;
-4. return a typed `CurrencySpot` object with the pair asset identity and
+4. link the pair to its trading calendar, when the payload names one;
+5. return a typed `CurrencySpot` object with the pair asset identity and
    base/quote currency references.
+
+The writes are one transaction: when one fails, for example because the payload's
+`calendar_identifier` names no stored calendar, a new pair is not left without its
+details, and an existing one keeps its details and its calendar.
+
+`CurrencySpot.upsert_many(...)` does the same for many pairs. It returns the pairs
+written in `upserted` and each refused pair, with the reason, in `failed`.
 
 The current API requires `base_currency_uid` and `quote_currency_uid`; it does
 not silently create those component assets from strings.
@@ -115,7 +119,7 @@ startup can register the dependency set explicitly:
 ```python
 import msm
 
-msm.start_engine(models=["AssetType", "Asset", "CurrencySpotAssetDetails"])
+msm.start_engine(models=["asset_type", "asset", "currency_spot_asset_details"])
 ```
 
 Examples and development scripts select the

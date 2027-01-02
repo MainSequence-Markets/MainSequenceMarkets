@@ -23,9 +23,9 @@ store every instrument-specific field. The stable identity fields are:
   `future`.
 
 `AssetType` is the type registry. Register an `asset_type` before using it in
-new asset workflows so the meaning of the string is discoverable. In the current
-schema, `Asset.asset_type` is a string classification field whose values should
-match rows in `AssetType`; it is not a database foreign key in this release.
+new asset workflows so the meaning of the string is discoverable. `Asset.asset_type` is a
+key into `AssetType`: an asset cannot have a type that is not registered, and a type that
+assets have cannot be deleted. An asset may have no type.
 
 Use `msm.constants` for built-in asset type keys instead of repeating literals
 across projects:
@@ -113,13 +113,9 @@ base and quote currency references:
 
 ```python
 from msm.api.assets import Asset, CurrencySpot
-from msm.constants import ASSET_TYPE_CURRENCY
 
-USD = {"code": "USD", "currency_name": "US Dollar"}
-EUR = {"code": "EUR", "currency_name": "Euro"}
-
-usd = Asset.upsert(unique_identifier=USD["code"], asset_type=ASSET_TYPE_CURRENCY)
-eur = Asset.upsert(unique_identifier=EUR["code"], asset_type=ASSET_TYPE_CURRENCY)
+usd = Asset.get_or_create_currency("USD")
+eur = Asset.get_or_create_currency("EUR")
 
 eur_usd = CurrencySpot.upsert(
     unique_identifier="BBG0013HGRV5",
@@ -147,13 +143,12 @@ import datetime as dt
 
 from msm.api.assets import Asset, Bond
 from msm.api.issuers import Issuer
-from msm.constants import ASSET_TYPE_CURRENCY
 
 issuer = Issuer.upsert(
     unique_identifier="example-issuer",
     display_name="Example Issuer",
 )
-usd = Asset.upsert(unique_identifier="USD", asset_type=ASSET_TYPE_CURRENCY)
+usd = Asset.get_or_create_currency("USD")
 
 bond = Bond.upsert(
     unique_identifier="example-usd-bond-2031",
@@ -367,8 +362,8 @@ row operations run:
 ```python
 import msm
 
-runtime = msm.start_engine(models=["AssetType", "Asset"])
-asset_table_handle = runtime.table("Asset")
+runtime = msm.start_engine(models=["asset_type", "asset"])
+asset_table_handle = runtime.table("asset")
 ```
 
 Production code normally assumes the `Asset` MetaTable is already registered.
@@ -390,11 +385,12 @@ if state.get("local_mode") is not True or state.get("dialect") != "sqlite":
 
 import msm
 
-from msm.api.assets import Asset
-from msm.constants import ASSET_TYPE_CRYPTO
+from msm.api.assets import Asset, AssetType
+from msm.constants import ASSET_TYPE_CRYPTO, ASSET_TYPE_CRYPTO_DEFINITION
 
-msm.start_engine(models=["AssetType", "Asset"])
+msm.start_engine(models=["asset_type", "asset"])
 
+AssetType.upsert(**ASSET_TYPE_CRYPTO_DEFINITION.as_payload())
 asset = Asset.upsert(
     unique_identifier="example-asset-btc",
     asset_type=ASSET_TYPE_CRYPTO,
@@ -418,9 +414,10 @@ Use `AssetCategory` and `AssetCategoryMembership` when the universe itself is a
 named reusable object:
 
 ```python
-from msm.api.assets import Asset, AssetCategory
-from msm.constants import ASSET_TYPE_CRYPTO
+from msm.api.assets import Asset, AssetCategory, AssetType
+from msm.constants import ASSET_TYPE_CRYPTO, ASSET_TYPE_CRYPTO_DEFINITION
 
+AssetType.upsert(**ASSET_TYPE_CRYPTO_DEFINITION.as_payload())
 btc = Asset.upsert(unique_identifier="BTC", asset_type=ASSET_TYPE_CRYPTO)
 eth = Asset.upsert(unique_identifier="ETH", asset_type=ASSET_TYPE_CRYPTO)
 category = AssetCategory.upsert(
@@ -511,10 +508,11 @@ belong at the application boundary.
 the asset must also be linked to a stored `Calendar` with `AssetCalendar`:
 
 ```python
-from msm.api.assets import Asset, AssetCalendar
+from msm.api.assets import Asset, AssetCalendar, AssetType
 from msm.api.calendars import Calendar
 
 calendar = Calendar.create_from_pandas_calendar("24/7", "CRYPTO_24_7", display_name="Crypto 24/7")
+AssetType.upsert(asset_type="crypto", display_name="Crypto")
 btc = Asset.upsert(
     unique_identifier="example-asset-btc",
     asset_type="crypto",
@@ -528,6 +526,9 @@ result = AssetCalendar.link_many(["example-asset-eth"], calendar_uid=calendar.ui
 - Name the calendar in the payload that registers the asset, with
   `calendar_identifier` or `calendar_uid`. `Asset.upsert_many` takes one for each
   asset. A payload that names none leaves the asset's link as it is.
+- The asset and its link are written together. `Asset.upsert` raises `LookupError` for an
+  unknown calendar and writes nothing. `Asset.upsert_many` writes the other assets and
+  answers the refused ones in `failed`, with the reason; the rows written are in `upserted`.
 - `AssetCalendar.link_many` returns `linked`, `moved`, `unchanged`, `kept` and
   `unknown`; `AssetCalendar.unlinked_assets()` lists the assets that have no
   trading calendar. `AssetCalendar.calendars_of(identifiers)` reads each asset's

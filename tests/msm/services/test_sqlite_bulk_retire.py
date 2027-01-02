@@ -18,7 +18,7 @@ from tests.support.sqlite_markets import _account, _portfolio, _portfolio_positi
 def _retired_at(engine, portfolio: uuid.UUID):
     with engine.connect() as connection:
         return connection.execute(
-            sa.text("SELECT retired_at FROM ms_markets__portfolio WHERE uid = :uid"),
+            sa.text("SELECT retired_at FROM mainsequence_markets__portfolio WHERE uid = :uid"),
             {"uid": portfolio.hex},
         ).scalar_one()
 

@@ -37,17 +37,46 @@ from msm.storage_instances import TimeIndexInstance
 class AccountHoldingsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     """Account historical holdings keyed by account UID and held asset."""
 
-    __metatable_identifier__ = "AccountHoldingsTS"
+    __tablename__ = "account_holdings"
     __metatable_description__ = (
-        "Timestamped account holdings storage keyed by (time_index, account_uid, "
-        "asset_identifier). Each row is one asset position in an account holdings "
-        "set. quantity is a positive magnitude and direction stores the long/short "
-        "side."
+        "One row per account, asset and time. The positions an investment account holds: the "
+        "quantity of each stock, bond, currency or other asset, and whether it is long or short. "
+        "Added each time the account's holdings are recorded."
     )
+    __metatable_concept_name__ = "Account Holding"
+    __metatable_labels__ = ["accounts", "positions"]
+    __metatable_example_queries__ = [
+        {
+            "name": "What does each investment account hold now?",
+            "description": (
+                "The positions of each account's last snapshot, negative when short. The last "
+                "snapshot can say that the account holds nothing, so the last position alone can "
+                "be one it no longer has."
+            ),
+            "sql": (
+                "WITH latest AS (\n"
+                "  SELECT DISTINCT ON (s.account_uid) s.uid, s.account_uid, s.time_index\n"
+                "  FROM mainsequence_markets.account_holdings_set AS s\n"
+                "  WHERE s.is_flat OR EXISTS (\n"
+                "    SELECT 1 FROM mainsequence_markets.account_holdings AS h\n"
+                "    WHERE h.account_uid = s.account_uid AND h.holdings_set_uid = s.uid\n"
+                "  )\n"
+                "  ORDER BY s.account_uid, s.time_index DESC\n"
+                ")\n"
+                "SELECT a.unique_identifier AS account, l.time_index, h.asset_identifier,\n"
+                "  h.quantity * h.direction AS signed_quantity\n"
+                "FROM latest AS l\n"
+                "JOIN mainsequence_markets.account AS a ON a.uid = l.account_uid\n"
+                "JOIN mainsequence_markets.account_holdings AS h\n"
+                "  ON h.account_uid = l.account_uid AND h.holdings_set_uid = l.uid\n"
+                "ORDER BY a.unique_identifier, h.asset_identifier"
+            ),
+        },
+    ]
     __table_args__ = (
         CheckConstraint("direction IN (1, -1)", name="ck_account_holdings_direction"),
         # The unique index leads with time_index; these serve one account's or one
-        # holdings set's rows, and the foreign keys that reference both (revision 0034).
+        # holdings set's rows, and the foreign keys that reference both.
         Index(None, "account_uid", "time_index"),
         Index(None, "holdings_set_uid"),
     )
@@ -62,10 +91,10 @@ class AccountHoldingsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         DateTime(timezone=True),
         nullable=False,
         info={
-            "label": "Time Index",
+            "label": "Time index",
             "description": (
-                "UTC timestamp for the account holdings snapshot. Rows with the same "
-                "account_uid and time_index belong to the same account observation."
+                "UTC time at which the account held the position; the same for all positions of "
+                "one snapshot."
             ),
         },
     )
@@ -78,10 +107,7 @@ class AccountHoldingsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         nullable=False,
         info={
             "label": "Account UID",
-            "description": (
-                "Stable Account UID that owns the holdings row. This dimension scopes "
-                "holdings history to one account."
-            ),
+            "description": "Account that holds the position.",
         },
     )
     asset_identifier: Mapped[str] = mapped_column(
@@ -92,8 +118,8 @@ class AccountHoldingsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         ),
         nullable=False,
         info={
-            "label": "Asset Identifier",
-            "description": "Asset unique identifier for the held instrument at this account timestamp.",
+            "label": "Asset identifier",
+            "description": "Asset that is held.",
         },
     )
     holdings_set_uid: Mapped[uuid.UUID] = mapped_column(
@@ -104,16 +130,16 @@ class AccountHoldingsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         ),
         nullable=False,
         info={
-            "label": "Holdings Set UID",
-            "description": "AccountHoldingsSetTable.uid shared by rows in one account snapshot.",
+            "label": "Holdings set UID",
+            "description": "Snapshot of the account that this holding belongs to.",
         },
     )
     is_trade_snapshot: Mapped[bool | None] = mapped_column(
         Boolean,
         nullable=True,
         info={
-            "label": "Is Trade Snapshot",
-            "description": "Whether the holdings row belongs to an execution or trade snapshot.",
+            "label": "Is trade snapshot",
+            "description": "Whether the snapshot was taken for a trade; null when not stated.",
         },
     )
     quantity: Mapped[float | None] = mapped_column(
@@ -121,7 +147,10 @@ class AccountHoldingsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Quantity",
-            "description": "Positive position magnitude held for this asset in the account snapshot.",
+            "description": (
+                "Units held, always positive; the direction says whether they are long or short. "
+                "Null when not known."
+            ),
         },
     )
     direction: Mapped[int] = mapped_column(
@@ -130,16 +159,16 @@ class AccountHoldingsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         nullable=False,
         info={
             "label": "Direction",
-            "description": "Position side: 1 for long, -1 for short.",
+            "description": "1 for a long position, -1 for a short one.",
         },
     )
     target_trade_time: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
         info={
-            "label": "Target Trade Time",
+            "label": "Target trade time",
             "description": (
-                "Requested or expected execution time as a timezone-aware UTC datetime when provided."
+                "UTC time at which the trade is wanted or expected; null when there is none."
             ),
         },
     )
@@ -147,8 +176,11 @@ class AccountHoldingsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         JSONB,
         nullable=True,
         info={
-            "label": "Extra Details",
-            "description": "JSONB payload for provider-specific holdings attributes.",
+            "label": "Extra details",
+            "description": (
+                "Further facts about the position from its source, as JSON; null when there are "
+                "none."
+            ),
         },
     )
 
@@ -156,14 +188,44 @@ class AccountHoldingsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
 class TargetPositionsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
     """Account target allocation rows keyed by position set and target object."""
 
-    __metatable_identifier__ = "TargetPositionsTS"
+    __tablename__ = "target_positions"
     __metatable_description__ = (
-        "Timestamped account target-allocation storage keyed by "
-        "(time_index, position_set_uid, target_type, target_uid). Each row is "
-        "one target exposure in a PositionSetTable snapshot and references "
-        "exactly one concrete target: either a direct AssetTable row or a "
-        "core PortfolioTable row."
+        "One row per target of an investment account and time: one asset or one portfolio it "
+        "should hold, as a share of its value or as a quantity. Added each time the targets are "
+        "set."
     )
+    __metatable_concept_name__ = "Account Target Position"
+    __metatable_labels__ = ["accounts", "allocation", "positions"]
+    __metatable_example_queries__ = [
+        {
+            "name": (
+                "What should each investment account hold, according to its latest targets?"
+            ),
+            "description": (
+                "One row per asset or portfolio, as a share of the account's value or as a number "
+                "of units. Only the allocation the account follows now counts."
+            ),
+            "sql": (
+                "WITH latest AS (\n"
+                "  SELECT DISTINCT ON (t.account_uid) t.account_uid, s.uid, s.position_set_time\n"
+                "  FROM mainsequence_markets.position_set AS s\n"
+                "  JOIN mainsequence_markets.account_target_allocation AS t\n"
+                "    ON t.uid = s.account_target_allocation_uid\n"
+                "  WHERE t.is_active\n"
+                "  ORDER BY t.account_uid, s.position_set_time DESC, s.uid DESC\n"
+                ")\n"
+                "SELECT a.unique_identifier AS account, l.position_set_time, p.target_type,\n"
+                "  COALESCE(x.unique_identifier, f.unique_identifier) AS target,\n"
+                "  p.weight_notional_exposure, p.single_asset_quantity\n"
+                "FROM latest AS l\n"
+                "JOIN mainsequence_markets.account AS a ON a.uid = l.account_uid\n"
+                "JOIN mainsequence_markets.target_positions AS p ON p.position_set_uid = l.uid\n"
+                "LEFT JOIN mainsequence_markets.asset AS x ON x.uid = p.asset_uid\n"
+                "LEFT JOIN mainsequence_markets.portfolio AS f ON f.uid = p.portfolio_uid\n"
+                "ORDER BY a.unique_identifier, p.target_type, target"
+            ),
+        },
+    ]
     __table_args__ = (
         CheckConstraint(
             f"target_type IN ({TARGET_POSITION_TARGET_TYPE_SQL})",
@@ -203,8 +265,8 @@ class TargetPositionsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         DateTime(timezone=True),
         nullable=False,
         info={
-            "label": "Time Index",
-            "description": "UTC timestamp for the target-allocation exposure snapshot.",
+            "label": "Time index",
+            "description": "UTC time from which the target applies.",
         },
     )
     position_set_uid: Mapped[uuid.UUID] = mapped_column(
@@ -215,19 +277,16 @@ class TargetPositionsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         ),
         nullable=False,
         info={
-            "label": "Position Set UID",
-            "description": (
-                "PositionSetTable.uid for the account target-allocation snapshot "
-                "that owns this exposure row."
-            ),
+            "label": "Position set UID",
+            "description": "Snapshot of the account's targets that this target belongs to.",
         },
     )
     target_type: Mapped[str] = mapped_column(
         String(32),
         nullable=False,
         info={
-            "label": "Target Type",
-            "description": "Target object kind for this exposure row: asset or portfolio.",
+            "label": "Target type",
+            "description": "What should be held: asset or portfolio.",
         },
     )
     target_uid: Mapped[uuid.UUID] = mapped_column(
@@ -235,10 +294,7 @@ class TargetPositionsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         nullable=False,
         info={
             "label": "Target UID",
-            "description": (
-                "Canonical non-null target identity. Matches asset_uid for asset "
-                "rows and portfolio_uid for portfolio rows."
-            ),
+            "description": "Uid of the asset or portfolio that should be held.",
         },
     )
     asset_uid: Mapped[uuid.UUID | None] = mapped_column(
@@ -250,9 +306,7 @@ class TargetPositionsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Asset UID",
-            "description": (
-                "AssetTable.uid when target_type is asset. Null for portfolio target rows."
-            ),
+            "description": "Asset that should be held; null when the target is a portfolio.",
         },
     )
     portfolio_uid: Mapped[uuid.UUID | None] = mapped_column(
@@ -264,26 +318,28 @@ class TargetPositionsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Portfolio UID",
-            "description": (
-                "PortfolioTable.uid when target_type is portfolio. Null for "
-                "direct asset target rows."
-            ),
+            "description": "Portfolio that should be held; null when the target is an asset.",
         },
     )
     weight_notional_exposure: Mapped[float | None] = mapped_column(
         Float,
         nullable=True,
         info={
-            "label": "Weight Notional Exposure",
-            "description": "Target exposure as a notional portfolio weight when this exposure mode is used.",
+            "label": "Weight notional exposure",
+            "description": (
+                "Share of the account's value to hold, as a decimal; null when the target is a "
+                "quantity."
+            ),
         },
     )
     single_asset_quantity: Mapped[float | None] = mapped_column(
         Float,
         nullable=True,
         info={
-            "label": "Single Asset Quantity",
-            "description": "Target exposure as a direct quantity when this exposure mode is used.",
+            "label": "Single asset quantity",
+            "description": (
+                "Units to hold; null when the target is a share of the account's value."
+            ),
         },
     )
     metadata_json: Mapped[dict | None] = mapped_column(
@@ -291,7 +347,7 @@ class TargetPositionsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Metadata",
-            "description": "JSONB payload for target-allocation source, notes, or downstream routing hints.",
+            "description": "Further attributes of the target, as JSON; null when there are none.",
         },
     )
 
@@ -305,14 +361,14 @@ class TargetPositionsStorage(MarketsTimeIndexMetaTableMixin, MarketsBase):
 
 
 class AccountHoldingsInstance(TimeIndexInstance):
-    """The base of an owner's own ``AccountHoldingsTS`` table (``msm.storage_instances``)."""
+    """The base of an owner's own ``account_holdings`` table (``msm.storage_instances``)."""
 
     __abstract__ = True
     __core_storage__ = AccountHoldingsStorage
 
 
 class TargetPositionsInstance(TimeIndexInstance):
-    """The base of an owner's own ``TargetPositionsTS`` table (``msm.storage_instances``)."""
+    """The base of an owner's own ``target_positions`` table (``msm.storage_instances``)."""
 
     __abstract__ = True
     __core_storage__ = TargetPositionsStorage

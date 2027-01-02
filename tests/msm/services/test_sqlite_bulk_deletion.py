@@ -15,11 +15,11 @@ from msm.services.bulk_deletion import bulk_delete_rows
 from tests.support.sqlite_markets import _count, _insert
 from tests.support.unanswered_calls import unanswered_write
 
-APPLICATION_TABLE = "provider_ns__groupnotes"
+APPLICATION_TABLE = "provider_ns__group_notes"
 
 
 def _group(engine) -> str:
-    return str(uuid.UUID(_insert(engine, "ms_markets__portfoliogroup")["uid"]))
+    return str(uuid.UUID(_insert(engine, "portfolio_group")["uid"]))
 
 
 def _delete(markets, uids, **kwargs):
@@ -48,7 +48,7 @@ def test_what_exists_goes_in_one_statement_and_the_rest_is_reported(sqlite_marke
     assert [item["uid"] for item in result["deleted"]] == [first, second]
     assert result["failed"] == [{"uid": missing, "detail": f"Portfolio group {missing} was not found."}]
     assert result["detail"] == "Deleted 2 portfolio groups. 1 could not be deleted."
-    assert _count(sqlite_markets.engine, "ms_markets__portfoliogroup") == 0
+    assert _count(sqlite_markets.engine, "portfolio_group") == 0
 
 
 def test_a_key_the_database_applies_keeps_only_its_row(sqlite_markets) -> None:
@@ -57,7 +57,7 @@ def test_a_key_the_database_applies_keeps_only_its_row(sqlite_markets) -> None:
     with engine.begin() as connection:
         connection.exec_driver_sql(
             f"CREATE TABLE {APPLICATION_TABLE} (group_uid CHAR(32) NOT NULL REFERENCES "
-            "ms_markets__portfoliogroup (uid) ON DELETE RESTRICT)"
+            "mainsequence_markets__portfolio_group (uid) ON DELETE RESTRICT)"
         )
         connection.exec_driver_sql(
             f"INSERT INTO {APPLICATION_TABLE} VALUES (?)", (uuid.UUID(kept).hex,)
@@ -70,7 +70,7 @@ def test_a_key_the_database_applies_keeps_only_its_row(sqlite_markets) -> None:
     assert [item["uid"] for item in result["deleted"]] == [deleted]
     (failure,) = result["failed"]
     assert failure["uid"] == kept and "FOREIGN KEY constraint failed" in failure["detail"]
-    assert _count(engine, "ms_markets__portfoliogroup") == 1
+    assert _count(engine, "portfolio_group") == 1
 
 
 def test_a_blocker_on_the_whole_table_keeps_every_row(sqlite_markets) -> None:
@@ -81,7 +81,7 @@ def test_a_blocker_on_the_whole_table_keeps_every_row(sqlite_markets) -> None:
 
     assert result["deleted"] == [] and _deletes(sqlite_markets) == []
     assert "You cannot write this table." in result["failed"][0]["detail"]
-    assert _count(sqlite_markets.engine, "ms_markets__portfoliogroup") == 1
+    assert _count(sqlite_markets.engine, "portfolio_group") == 1
 
 
 @pytest.mark.parametrize("committed", [True, False])
@@ -111,7 +111,7 @@ def test_a_delete_without_an_answer_never_reports_a_row_it_cannot_confirm(
             }
             for uid in (first, missing, second)
         ]
-        assert _count(engine, "ms_markets__portfoliogroup") == 0
+        assert _count(engine, "portfolio_group") == 0
     else:
         unknown = (
             "Portfolio group {}: the outcome of its delete is unknown. MetaTables did not "
@@ -123,4 +123,4 @@ def test_a_delete_without_an_answer_never_reports_a_row_it_cannot_confirm(
             {"uid": missing, "detail": f"Portfolio group {missing} was not found."},
             {"uid": second, "detail": unknown.format(second)},
         ]
-        assert _count(engine, "ms_markets__portfoliogroup") == 2
+        assert _count(engine, "portfolio_group") == 2

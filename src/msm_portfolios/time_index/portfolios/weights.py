@@ -64,7 +64,7 @@ class PortfolioWeights(PublishedSeriesNode):
 
         ``rebalance_output_table`` and ``event_ledger_output_table`` bind the internally
         built ``PortfolioRebalance`` and ``PortfolioEngine`` to the application's own
-        ``PortfolioRebalanceStateTS`` and ``PortfolioEventLedgerTS`` instances: both are
+        ``portfolio_rebalance_state`` and ``portfolio_event_ledger`` instances: both are
         private to the application that runs the portfolio (ADR 0060, decision 7). The
         weights themselves are published to Markets.
         """
@@ -187,7 +187,7 @@ class PortfolioWeights(PublishedSeriesNode):
             ["time_index", ASSET_IDENTIFIER, "weight", "weight_before", "price_current", "volume_current"]
         ].sort_values(["time_index", ASSET_IDENTIFIER], kind="stable")
 
-        seed = self._last_projected_weights(latest)
+        seed = self._last_changes(latest, assets=projected[ASSET_IDENTIFIER])
         history = projected.copy()
         if seed is not None and not seed.empty:
             seed_flat = seed.reset_index()[
@@ -240,15 +240,15 @@ class PortfolioWeights(PublishedSeriesNode):
         last_time = self.reader.bounds(self._resolve_portfolio_identifier()).last_time
         return None if last_time is None else pd.Timestamp(last_time)
 
-    def _last_projected_weights(self, latest: Any | None) -> pd.DataFrame | None:
+    def _last_changes(self, latest: Any | None, *, assets: pd.Series) -> pd.DataFrame | None:
+        """Each asset's last published row: the change before the one this run publishes."""
         if latest is None:
             return None
-        frame = self.get_df_between_dates(
-            start_date=latest,
-            end_date=latest,
-            dimension_filters={PORTFOLIO_IDENTIFIER: [self._resolve_portfolio_identifier()]},
+        return self.reader.last(
+            [self._resolve_portfolio_identifier()],
+            at=latest,
+            assets=sorted(set(assets.astype(str))),
         )
-        return None if frame is None or frame.empty else frame
 
     def _resolve_portfolio_identifier(self) -> str:
         explicit = getattr(self, "_portfolio_identifier", None)
@@ -312,7 +312,7 @@ def normalize_portfolio_weights_frame(
     *,
     portfolio_identifier: str,
 ) -> pd.DataFrame:
-    """Normalize projected weights into canonical ``PortfolioWeightsTS`` rows."""
+    """Normalize projected weights into canonical ``portfolio_weights`` rows."""
     required_columns = list(PortfolioWeights._column_dtypes_map_for_storage())
     flat = _reset_frame_index(weights_frame)
     if flat.empty:

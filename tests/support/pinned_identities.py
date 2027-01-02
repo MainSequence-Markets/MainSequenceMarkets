@@ -54,11 +54,12 @@ from msm_portfolios.rebalance_strategy import (
 )
 
 PINNED_PRE_RENAME_UPDATE_HASHES = {
-    "asset_snapshot": "assetsnapshot_4d4316ca465e3c695835bc75d3af6f26",
+    # Both rotated in 6.7.0 with the namespace MetaTables hashes, mainsequence_markets.
+    "asset_snapshot": "assetsnapshot_cba5d78adc273bb8da1fd950b8ad11a0",
     # Rotated in 5.0.0: MetaTables 0.1.74 hashes a positional configuration as a keyword
     # one (MetaTables#130), so this is also the keyword-constructed updater's hash. Rotated
     # in 6.2.0 when InterpolatedPricesConfig lost source_time_index_meta_table_uid.
-    "interpolated_prices": "interpolatedprices_f1066f6ab896c70d453debd3b8df8c66",
+    "interpolated_prices": "interpolatedprices_fd83aef2f0d41e787af0d67d9b19ff90",
 }
 
 SOURCE_TABLE_UID = "0f2d6c1e-7a3b-4c5d-9e8f-1a2b3c4d5e6f"
@@ -178,7 +179,9 @@ def _bound(storage: type, uid: str, **metadata: Any) -> Iterator[type]:
         TimeIndexMetaTable.model_construct(
             uid=uid,
             data_source_uid=DATA_SOURCE_UID,
-            identifier=storage.__metatable_identifier__,
+            namespace=storage.__table__.schema,
+            physical_schema=storage.__table__.schema,
+            physical_table_name=storage.__table__.name,
             **metadata,
         )
     )
@@ -193,16 +196,16 @@ def _bound(storage: type, uid: str, **metadata: Any) -> Iterator[type]:
 
 
 class PinnedInterpolatedPrices(InterpolatedPricesInstance, PinnedBase):
-    """The pinned interpolated-price table: daily bars of AssetSnapshotsTS, forward filled."""
+    """The pinned interpolated-price table: daily bars of the asset snapshots, forward filled."""
 
     __instance_key__ = interpolated_prices_instance_key(
-        source_table_name=AssetSnapshotsStorage.__table__.name,
+        source_table=AssetSnapshotsStorage.__table__.fullname,
         source_cadence="1d",
         upsample_frequency_id="1d",
         intraday_bar_interpolation_rule="ffill",
     )
-    __metatable_namespace__ = "pinned-app"
-    __markets_storage_app__ = "pinned_app"
+    __metatable_concept_name__ = "Pinned Interpolated Prices"
+    __metatable_namespace__ = "pinned_app"
     __cadence__ = "1d"
 
 
@@ -215,7 +218,6 @@ def _built_updaters() -> Iterator[dict[str, TimeIndexTableUpdater]]:
             AssetSnapshotsStorage,
             SOURCE_TABLE_UID,
             cadence="1d",
-            physical_table_name=AssetSnapshotsStorage.__table__.name,
         ),
         _bound(PinnedInterpolatedPrices, PRICES_TABLE_UID, cadence="1d"),
     ):

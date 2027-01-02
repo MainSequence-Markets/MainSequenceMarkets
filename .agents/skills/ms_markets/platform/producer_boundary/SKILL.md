@@ -57,7 +57,7 @@ under the `runtime` and the `remote` row backend:
 | `publish_signal_weights` | `(signal_uid, observations, *, description=None) -> SignalPublication` | Creates the signal's `SignalMetadata` on its first publication, publishes `{time: {asset: weight}}` observations, answers written/skipped rows, assets, first and last time |
 | `signal_history` | `(signal_uids, *, latest=0) -> SignalHistory` | First and last observation of many signals in one call; with `latest`, each signal's latest observations as a time by asset matrix |
 | `portfolio_history` | `(portfolio_identifier, *, limit=100, offset=0) -> PortfolioHistory` | A portfolio's values newest first, with the total count |
-| `weights_as_of` | `(portfolio_identifiers, at=None) -> DataFrame` | Each portfolio's latest executed weights at or before `at` |
+| `weights_as_of` | `(portfolio_identifiers, at=None) -> DataFrame` | The assets each portfolio holds at `at`, or now, and their weights: each asset's last row by then, without the assets sold. A weight is the one after the asset's last change, not revalued at later prices |
 | `portfolio_preflight` | `(portfolio_configuration, *, portfolio_identifier=None) -> PortfolioPreflight` | Why a portfolio cannot run yet (a published signal with no observation, a retired portfolio) |
 | `run_portfolios` | `(portfolio_configurations, *, rebalance_output_table=None, event_ledger_output_table=None, namespace=None, portfolio_resolver=None, updaters=(), node_job=None, max_parallel_nodes=-1) -> PortfolioRuns` | Runs every portfolio's ledger, and the producer's own `updaters`, in one joined MetaTables run (`run_updaters`): a dependency they share (prices, calendar events, a computed signal and its inputs, a strategy's input) runs once; a computed signal's node writes its table and publishes before the rebalances that read it; then each portfolio publishes the weights and values its ledger projects and creates or updates its `Portfolio` row. With `node_job`, each node runs in its own run of that Job, independent ones at the same time, up to `max_parallel_nodes` (ADR 0067). Answers `ran` (a `PortfolioRun` each, in the order given), `failed` (position, identifier, reason, error) and `updaters` (each updater's MetaTables outcome); a refused or failed portfolio never stops the others. The per-tick call |
 | `run_portfolio` | `(portfolio_configuration, *, rebalance_output_table=None, event_ledger_output_table=None, namespace=None, portfolio_resolver=None, portfolio_description=None, node_job=None, max_parallel_nodes=-1) -> PortfolioRun` | `run_portfolios` for one portfolio: answers what was written and whether a first rebalance happened, or raises what stopped it |
@@ -234,15 +234,20 @@ from msm_portfolios.time_index.contract_instances import (
 
 
 class MyRebalanceState(PortfolioRebalanceStateInstance, MyBase):
-    __instance_key__ = "main"
-    __metatable_namespace__ = "my-app"
-    __markets_storage_app__ = "my_app"
+    __instance_key__ = "main"  # my_app.portfolio_rebalance_state__main
+    __metatable_namespace__ = "my_app"
+    __metatable_concept_name__ = "My App Rebalance State"
+    __metatable_description__ = (
+        "One row per portfolio, asset and time. What each rebalance of My App's "
+        "portfolios still has to trade."
+    )
 
 
 class MyEventLedger(PortfolioEventLedgerInstance, MyBase):
-    __instance_key__ = "main"
-    __metatable_namespace__ = "my-app"
-    __markets_storage_app__ = "my_app"
+    __instance_key__ = "main"  # my_app.portfolio_event_ledger__main
+    __metatable_namespace__ = "my_app"
+    __metatable_concept_name__ = "My App Portfolio Event"
+    __metatable_description__ = "One row per event that changed a portfolio My App runs."
 ```
 
 `MyBase` is the application's own declarative base, for its hand-written tables too,
@@ -250,26 +255,31 @@ and its provider targets `MyBase.metadata` (`platform/metatable_migrations` has 
 template).
 
 The signals the application computes share one table of its own, an instance of
-`SignalWeightsTS` keyed by `signal_uid`:
+Markets' `signal_weights` keyed by `signal_uid`:
 
 ```python
 from msm_portfolios.time_index.signals.storage import SignalWeightsInstance
 
 
 class MySignals(SignalWeightsInstance, MyBase):
-    __instance_key__ = "signals"
-    __metatable_namespace__ = "my-app"
-    __markets_storage_app__ = "my_app"
+    __instance_key__ = "signals"  # my_app.signal_weights__signals
+    __metatable_namespace__ = "my_app"
+    __metatable_concept_name__ = "My App Signal Weight"
+    __metatable_description__ = (
+        "One row per signal, asset and time. The weight a signal My App computes gives an asset."
+    )
 ```
 
-A signal node refuses Markets' own `SignalWeightsTS`: only publishing writes it.
+A signal node refuses Markets' own `signal_weights`: only publishing writes it.
 
 Bind the engine to them: `rebalance_output_table=` and `event_ledger_output_table=` on
 `run_portfolios`, `run_portfolio`, `PortfolioValues` and `PortfolioWeights`, and `output_table=` on the
 calendar events updater. Each other Markets storage has its own contract base
 (`<Contract>Instance`, `msm.storage_instances`), declared the same way. Every instance
-states `__instance_key__`, `__metatable_namespace__` and `__markets_storage_app__` and
-inherits the application's base: none falls back to Markets' own. A node Job run
+states `__instance_key__` and `__metatable_namespace__` and inherits the application's
+base: none falls back to Markets' own. It also states its own concept name, on the class
+itself: two projects cannot share one, and an instance without one is refused. It states
+its own description and labels, or keeps the contract's. A node Job run
 imports each class by `module:qualname`, so never build one in a function or in the
 script that is run. An interpolated-price table is such an instance, keyed by its
 configuration (`portfolios/portfolio_workflow`).

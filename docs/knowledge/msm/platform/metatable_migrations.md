@@ -11,7 +11,7 @@ ships MetaTables or the `mainsequence migrations` commands.
 The provider is exported from `msm_migrations:migration` and contains:
 
 - package: `msm`;
-- migration namespace: `mainsequence.markets`;
+- migration namespace: `mainsequence_markets`;
 - script location: `msm_migrations:`;
 - version location prefix: `msm_migrations:versions`;
 - target metadata: `MarketsBase.metadata`;
@@ -26,8 +26,7 @@ The provider is constructed with the `metatables.migrations` helpers:
 - `run_mainsequence_alembic_env(...)`.
 
 `MarketsAlembicVersion` stores Alembic state in
-`public.ms_markets__alembic_version`. This package-specific version table avoids
-collisions in databases that host multiple independent providers. The provider
+`mainsequence_markets.alembic_version`, beside the tables it versions. The provider
 and its revision graph belong to ms-markets alone. A downstream project that
 adds its own tables declares its own provider, module, and version table; it
 neither adds revisions to the ms-markets graph nor applies
@@ -37,11 +36,10 @@ a key to Markets passes the column object, such as
 `ForeignKey(AssetTable.__table__.c.uid)`, so autogenerate changes the project's
 tables only.
 
-Although the physical table is in PostgreSQL `public`, the provider metadata
-authors default-schema tables as `schema=None`. `public` is the database
-default, not a named provider schema. This keeps Alembic reflection and model
-metadata on the same side of the comparison and prevents false FK drop/create
-revisions.
+Every table is in the schema its namespace names, and every operation of a revision
+states it: `op.create_table(..., schema="mainsequence_markets")`. MetaTables creates the
+schema; a revision never does. On SQLite, which has no schemas, MetaTables writes the same
+table as `mainsequence_markets__asset`.
 
 ## Commands
 
@@ -74,7 +72,7 @@ used.
 
 `msm.start_engine(...)` is runtime attachment only. It reads the finalized
 backend `MetaTable` and `TimeIndexMetaTable` resources by each model's
-SQLAlchemy table name and binds the runtime context. Alembic/provider metadata
+namespace and table name and binds the runtime context. Alembic/provider metadata
 owns schema correctness.
 
 Runtime startup must not call:
@@ -101,9 +99,8 @@ run `metatables --local migrations upgrade`.
    on a runtime where the provider's earlier revisions are applied.
    It never writes a table's drop (MetaTables 0.1.73): when a model is removed,
    write the drop by hand in a revision created with `--no-autogenerate`.
-5. Review the generated revision. Reject revisions that only drop and recreate
-   unchanged foreign keys because one side is `schema=None` and the other is
-   `schema="public"`. Write the revision once, for PostgreSQL: on local SQLite,
+5. Review the generated revision: it changes this table only, and each operation names
+   the schema. Write the revision once, for PostgreSQL: on local SQLite,
    MetaTables runs column and constraint changes in Alembic batch mode and
    `JSONB` as JSON. Raw PostgreSQL SQL, such as `ctid`, `::` casts or `jsonb_*`
    functions, must branch on `op.get_bind().dialect.name`.
@@ -117,8 +114,8 @@ history is the Alembic revision graph plus the provider's version table.
 
 ## Client Requirement
 
-The implementation requires `mainsequence-metatable>=0.1.74,<0.2` with
-`mainsequence>=9.0.31,<10`. The client exposes `AlembicMetaTableMigration`,
+The implementation requires `mainsequence-metatable>=0.1.103,<0.2`, the first release
+in which a namespace is a schema. The client exposes `AlembicMetaTableMigration`,
 `AlembicVersionMetaTable`, application-owned Alembic execution, and the command
 shape where
 `metatables --local migrations upgrade --provider msm_migrations:migration head`
@@ -126,9 +123,8 @@ applies without `--apply`, `--to`, or `--register-metatables`. Namespace-scoped
 revision directories use the Alembic `version_locations` configured by the
 provider. Upgrading the client keeps the provider package, namespace, model
 registry, version-table binding, revision IDs, and applied revision history.
-The 2.1.0 squash into `0018_initial_schema` is a separate, one-time replacement
-of the history; see
-[ADR 0045](../../../ADR/0045-squashed-initial-schema-and-namespaced-packages.md).
+The history starts at `0001_markets_tables`, which creates every table; see
+[ADR 0070](../../../ADR/0070-markets-tables-are-named-by-hand-in-their-own-schema.md).
 
 The shared `metatables.upgrade_application(...)` lifecycle automatically batches
 table inventories and physical inspection. Migration API discovery waits up to

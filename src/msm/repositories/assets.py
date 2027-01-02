@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from metatables import MetaTableCompiledSQLDialect, MetaTableCompiledSQLOperation
 from sqlalchemy import and_, func, literal, select
 
+from msm.base import MarketsBase
 from msm.models import AssetTable
 from msm.time_index.assets.storage import AssetSnapshotsStorage
 
@@ -15,8 +16,10 @@ from .base import (
     MarketsOperationContext,
     execute_markets_operation,
 )
+from .complete_reads import read_limited
 from .crud import (
     UpsertStatus,
+    _filtered_model_select,
     build_create_model_operation,
     build_delete_model_operation,
     build_get_model_by_uid_operation,
@@ -203,6 +206,28 @@ def delete_asset(
         build_delete_asset_operation(asset, uid=uid),
         context=asset,
     )
+
+
+def _search_asset_details(
+    context: MarketsOperationContext,
+    *,
+    details: type[MarketsBase],
+    in_filters: Mapping[str, Sequence[Any]],
+    limit: int,
+    offset: int,
+) -> dict[str, Any]:
+    """One page of ``details`` ordered by asset uid, each row with its asset's identity.
+
+    A details row has at most one asset, so ``limit`` and ``offset`` count details rows. One
+    whose asset does not exist has no ``unique_identifier``.
+    """
+
+    statement = (
+        _filtered_model_select(details, in_filters=in_filters)
+        .add_columns(AssetTable.unique_identifier, AssetTable.asset_type)
+        .outerjoin(AssetTable, AssetTable.uid == details.asset_uid)
+    )
+    return read_limited(context, statement, key=("asset_uid",), limit=limit, offset=offset)
 
 
 def asset_reference_select(identifiers: Sequence[str], *, latest_snapshot: bool) -> Any:

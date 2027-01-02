@@ -3,7 +3,7 @@
 ``MarketsClient`` calls the deployed Markets API. Its ``backend`` runs the
 ``msm.api`` row class methods remotely, so an application keeps writing
 ``Asset.upsert(...)`` or ``Portfolio.get_by_uid(uid)`` without MetaTables
-grants on ``mainsequence.markets``::
+grants on ``mainsequence_markets``::
 
     from msm.api.remote import use_remote_backend
     from msm.client import MarketsClient

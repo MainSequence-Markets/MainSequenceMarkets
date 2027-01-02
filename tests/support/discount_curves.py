@@ -19,6 +19,7 @@ from sqlalchemy import MetaData
 from sqlalchemy.orm import DeclarativeBase
 
 from metatables import TimeIndexMetaTable, sqlalchemy_naming_convention
+from msm.base import table_identifier
 from msm_pricing.api.market_data_bindings import PricingMarketDataSetBinding
 from msm_pricing.settings import PRICING_CONCEPT_DISCOUNT_CURVES
 from msm_pricing.time_index.curves.storage import DiscountCurvesInstance, DiscountCurvesStorage
@@ -34,8 +35,9 @@ class ProviderBase(DeclarativeBase):
 
 class ProviderDiscountCurves(DiscountCurvesInstance, ProviderBase):
     __instance_key__ = "main"
-    __metatable_namespace__ = "example-provider"
-    __markets_storage_app__ = "example_provider"
+    __metatable_concept_name__ = "Provider Discount Curves"
+    __metatable_namespace__ = "example_provider"
+
 
 _COUNT_SQL = re.compile(
     r"SELECT COUNT\(\*\) AS count FROM (?P<table>.+) "
@@ -52,7 +54,7 @@ class StorageTable:
     def __init__(self, storage: type[Any], *, uid: str, curve_identifiers: Iterable[str]) -> None:
         table = storage.__table__
         self.uid = uuid.UUID(uid)
-        self.identifier = storage.metatable_identifier()
+        self.identifier = table_identifier(storage)
         self.physical_schema = table.schema
         self.physical_table_name = table.name
         self.columns = [SimpleNamespace(name=column.name) for column in table.columns]
@@ -64,7 +66,7 @@ class StorageTable:
         self.statements.append(("run_query", sql))
         match = _COUNT_SQL.fullmatch(sql)
         assert match is not None, f"unexpected statement: {sql}"
-        assert match["table"] == f'"{self.physical_table_name}"', sql
+        assert match["table"] == f'"{self.physical_schema}"."{self.physical_table_name}"', sql
         curve_identifier = match["value"].replace("''", "'")
         count = sum(1 for row in self.rows if row["curve_identifier"] == curve_identifier)
         return {"rows": [{"count": count}]}

@@ -18,8 +18,8 @@ def test_bond_pricing_example_creates_market_data_bindings_explicitly() -> None:
     assert any(
         _has_false_keyword(call, "seed_default_market_data_bindings") for call in attach_calls
     )
-    assert '"DiscountCurvesStorage"' in source
-    assert '"IndexFixingsStorage"' in source
+    assert '"discount_curves"' in source
+    assert '"index_fixings"' in source
     assert "PRICING_CONTEXT_EOD" not in source
     assert "PRICING_CONTEXT_DEFAULT" not in source
     assert "Upserted EOD pricing market-data context" not in source

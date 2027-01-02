@@ -3,14 +3,13 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 
-from sqlalchemy import DateTime, ForeignKey, Index, String
+from sqlalchemy import DateTime, ForeignKey, Index, String, false
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import JSON, Uuid
 
 from msm.base import (
     MarketsBase,
     MarketsMetaTableMixin,
-    markets_table_args,
     new_markets_uid,
 )
 
@@ -21,16 +20,14 @@ from .groups import AccountGroupTable
 class AccountTable(MarketsMetaTableMixin, MarketsBase):
     """Client account or execution account registered as a markets MetaTable."""
 
-    __metatable_identifier__ = "Account"
+    __tablename__ = "account"
     __metatable_description__ = (
-        "Canonical account registry keyed by uid and unique_identifier. Stores "
-        "client or execution-account identity, status flags, holdings TimeIndexTableUpdater "
-        "linkage, optional account group membership, and account metadata used "
-        "by holdings and execution workflows. Allocation-model tracking belongs "
-        "to AccountTargetAllocationTable."
+        "One row per investment account: a client, strategy or broker account that holds and "
+        "trades assets. Its name, its group, and whether it is active or only simulated."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
+    __metatable_concept_name__ = "Investment Account"
+    __metatable_labels__ = ["accounts", "reference-data"]
+    __table_args__ = (
         Index(
             None,
             "unique_identifier",
@@ -56,31 +53,34 @@ class AccountTable(MarketsMetaTableMixin, MarketsBase):
         default=new_markets_uid,
         info={
             "label": "UID",
-            "description": "Canonical account identity used by account-owned MetaTables and updaters.",
+            "description": "Permanent ID of the account.",
         },
     )
     unique_identifier: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
         info={
-            "label": "Unique Identifier",
-            "description": "Stable external account business key used for idempotent upserts.",
+            "label": "Unique identifier",
+            "description": (
+                "Business key of the account, unique and permanent; its orders and trades name "
+                "the account by it."
+            ),
         },
     )
     account_name: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
         info={
-            "label": "Account Name",
-            "description": "Display name for the client, strategy, or execution account.",
+            "label": "Account name",
+            "description": "Name of the account shown to people.",
         },
     )
     is_paper: Mapped[bool] = mapped_column(
         default=True,
         nullable=False,
         info={
-            "label": "Is Paper",
-            "description": "Whether the account is a paper or simulated account.",
+            "label": "Is paper",
+            "description": "Whether the account is simulated and holds no real assets.",
         },
     )
 
@@ -97,8 +97,8 @@ class AccountTable(MarketsMetaTableMixin, MarketsBase):
         default=False,
         nullable=False,
         info={
-            "label": "Account Is Active",
-            "description": "Whether the account is currently active for workflows.",
+            "label": "Account is active",
+            "description": "Whether the account is in use.",
         },
     )
     account_group_uid: Mapped[uuid.UUID | None] = mapped_column(
@@ -109,18 +109,18 @@ class AccountTable(MarketsMetaTableMixin, MarketsBase):
         ),
         nullable=True,
         info={
-            "label": "Account Group UID",
-            "description": "Optional AccountGroupTable.uid used to group accounts.",
+            "label": "Account group UID",
+            "description": "Group the account belongs to; null when it is in none.",
         },
     )
     holdings_storage_table_uid: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True),
         nullable=True,
         info={
-            "label": "Holdings Storage Table UID",
+            "label": "Holdings storage table UID",
             "description": (
-                "Optional TimeIndexMetaTable uid of the time-index table that holds this "
-                "account's holdings history."
+                "Uid, in the MetaTables catalog, of the table with the history of its holdings; "
+                "null when it is the standard one."
             ),
         },
     )
@@ -129,7 +129,9 @@ class AccountTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Metadata",
-            "description": "JSON metadata for account provenance, routing, or operational labels.",
+            "description": (
+                "Further attributes of the account, as JSON; null when there are none."
+            ),
         },
     )
 
@@ -137,14 +139,14 @@ class AccountTable(MarketsMetaTableMixin, MarketsBase):
 class AccountTargetAllocationTable(MarketsMetaTableMixin, MarketsBase):
     """Account-level target allocation mandate tracked through position sets."""
 
-    __metatable_identifier__ = "AccountTargetAllocation"
+    __tablename__ = "account_target_allocation"
     __metatable_description__ = (
-        "Account target-allocation registry keyed by unique_identifier. Each row "
-        "connects one account to the account allocation model it is intended to "
-        "track and acts as the parent for concrete PositionSet rows."
+        "One row per target allocation of an account: the allocation model an investment account "
+        "follows, and whether it still does."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
+    __metatable_concept_name__ = "Account Target Allocation"
+    __metatable_labels__ = ["accounts", "allocation", "positions"]
+    __table_args__ = (
         Index(
             None,
             "unique_identifier",
@@ -170,15 +172,18 @@ class AccountTargetAllocationTable(MarketsMetaTableMixin, MarketsBase):
         default=new_markets_uid,
         info={
             "label": "UID",
-            "description": "Stable account target-allocation identity referenced by PositionSetTable.",
+            "description": "Permanent ID of the target allocation.",
         },
     )
     unique_identifier: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
         info={
-            "label": "Unique Identifier",
-            "description": "Stable external business key for the account target-allocation relation.",
+            "label": "Unique identifier",
+            "description": (
+                "Business key of the target allocation, unique and permanent, used to find and "
+                "join it."
+            ),
         },
     )
     account_uid: Mapped[uuid.UUID] = mapped_column(
@@ -190,7 +195,7 @@ class AccountTargetAllocationTable(MarketsMetaTableMixin, MarketsBase):
         nullable=False,
         info={
             "label": "Account UID",
-            "description": "AccountTable.uid for the account that owns this target allocation.",
+            "description": "Account that should follow the allocation model.",
         },
     )
     account_allocation_model_uid: Mapped[uuid.UUID] = mapped_column(
@@ -201,24 +206,24 @@ class AccountTargetAllocationTable(MarketsMetaTableMixin, MarketsBase):
         ),
         nullable=False,
         info={
-            "label": "Account Allocation Model UID",
-            "description": "AccountAllocationModelTable.uid for the reusable allocation model being tracked.",
+            "label": "Account allocation model UID",
+            "description": "Allocation model that the account follows.",
         },
     )
     display_name: Mapped[str | None] = mapped_column(
         String(255),
         nullable=True,
         info={
-            "label": "Display Name",
-            "description": "Optional display label for the account target-allocation mandate.",
+            "label": "Display name",
+            "description": "Name shown to people; null when it has none.",
         },
     )
     is_active: Mapped[bool] = mapped_column(
         default=True,
         nullable=False,
         info={
-            "label": "Is Active",
-            "description": "Whether this account target-allocation relation is currently active.",
+            "label": "Is active",
+            "description": "Whether the account follows it now.",
         },
     )
     source: Mapped[str | None] = mapped_column(
@@ -226,7 +231,9 @@ class AccountTargetAllocationTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Source",
-            "description": "Optional source system or workflow that created the relation.",
+            "description": (
+                "System or provider that the target allocation came from; null when not stated."
+            ),
         },
     )
     metadata_json: Mapped[dict | None] = mapped_column(
@@ -234,7 +241,9 @@ class AccountTargetAllocationTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Metadata",
-            "description": "JSON metadata for target-allocation policy, provenance, or labels.",
+            "description": (
+                "Further attributes of the target allocation, as JSON; null when there are none."
+            ),
         },
     )
 
@@ -242,15 +251,42 @@ class AccountTargetAllocationTable(MarketsMetaTableMixin, MarketsBase):
 class AccountHoldingsSetTable(MarketsMetaTableMixin, MarketsBase):
     """Concrete source holdings snapshot for an account."""
 
-    __metatable_identifier__ = "AccountHoldingsSet"
+    __tablename__ = "account_holdings_set"
     __metatable_description__ = (
-        "Account holdings-set registry keyed by account_uid and time_index. Each "
-        "row identifies one real account holdings snapshot; AccountHoldingsStorage "
-        "rows reference it through holdings_set_uid, and virtual-fund allocation "
-        "sets use it as their source holdings bound."
+        "One row per account and time at which its holdings were recorded. One snapshot of "
+        "everything an investment account holds, also when it holds nothing."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
+    __metatable_concept_name__ = "Account Holdings Snapshot"
+    __metatable_labels__ = ["accounts", "positions"]
+    __metatable_example_queries__ = [
+        {
+            "name": "Which investment accounts hold nothing now?",
+            "description": (
+                "The accounts whose last snapshot records that they held nothing. A snapshot that "
+                "has no positions and does not say so was never finished, and is skipped."
+            ),
+            "sql": (
+                "WITH latest AS (\n"
+                "  SELECT DISTINCT ON (s.account_uid) s.uid, s.account_uid, s.time_index\n"
+                "  FROM mainsequence_markets.account_holdings_set AS s\n"
+                "  WHERE s.is_flat OR EXISTS (\n"
+                "    SELECT 1 FROM mainsequence_markets.account_holdings AS h\n"
+                "    WHERE h.account_uid = s.account_uid AND h.holdings_set_uid = s.uid\n"
+                "  )\n"
+                "  ORDER BY s.account_uid, s.time_index DESC\n"
+                ")\n"
+                "SELECT a.unique_identifier, a.account_name, l.time_index\n"
+                "FROM latest AS l\n"
+                "JOIN mainsequence_markets.account AS a ON a.uid = l.account_uid\n"
+                "WHERE NOT EXISTS (\n"
+                "  SELECT 1 FROM mainsequence_markets.account_holdings AS h\n"
+                "  WHERE h.account_uid = l.account_uid AND h.holdings_set_uid = l.uid\n"
+                ")\n"
+                "ORDER BY a.unique_identifier"
+            ),
+        },
+    ]
+    __table_args__ = (
         Index(
             None,
             "account_uid",
@@ -273,7 +309,7 @@ class AccountHoldingsSetTable(MarketsMetaTableMixin, MarketsBase):
         default=new_markets_uid,
         info={
             "label": "UID",
-            "description": "Stable account holdings-set identity referenced by holdings storage.",
+            "description": "Permanent ID of the holdings snapshot.",
         },
     )
     account_uid: Mapped[uuid.UUID] = mapped_column(
@@ -285,25 +321,37 @@ class AccountHoldingsSetTable(MarketsMetaTableMixin, MarketsBase):
         nullable=False,
         info={
             "label": "Account UID",
-            "description": "AccountTable.uid for the account that owns this holdings snapshot.",
+            "description": "Account whose holdings were recorded.",
         },
     )
     time_index: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
         info={
-            "label": "Time Index",
-            "description": "UTC timestamp identifying this account holdings snapshot.",
+            "label": "Time index",
+            "description": "UTC time at which the account held this.",
         },
     )
     source_storage_table_uid: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True),
         nullable=True,
         info={
-            "label": "Source Storage Table UID",
+            "label": "Source storage table UID",
             "description": (
-                "Optional TimeIndexMetaTable uid of the time-index table this holdings set "
-                "was produced from."
+                "Uid, in the MetaTables catalog, of the table the holdings were taken from; null "
+                "when not stated."
+            ),
+        },
+    )
+    is_flat: Mapped[bool] = mapped_column(
+        default=False,
+        server_default=false(),
+        nullable=False,
+        info={
+            "label": "Is flat",
+            "description": (
+                "True when it was recorded that the account held nothing at this time. It tells "
+                "that apart from a snapshot whose positions were never written."
             ),
         },
     )
@@ -312,15 +360,14 @@ class AccountHoldingsSetTable(MarketsMetaTableMixin, MarketsBase):
 class PositionSetTable(MarketsMetaTableMixin, MarketsBase):
     """Concrete target-position snapshot for an account target allocation."""
 
-    __metatable_identifier__ = "PositionSet"
+    __tablename__ = "position_set"
     __metatable_description__ = (
-        "Target position-set registry keyed by account_target_allocation_uid and "
-        "position_set_time. Each row names one concrete target-position snapshot; "
-        "portfolio-aware target exposure rows live in core msm "
-        "TargetPositionsStorage and reference this uid through position_set_uid."
+        "One row per target allocation and time at which its targets were set. One snapshot of "
+        "what an investment account should hold."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
+    __metatable_concept_name__ = "Account Target Snapshot"
+    __metatable_labels__ = ["accounts", "allocation", "positions"]
+    __table_args__ = (
         Index(
             None,
             "account_target_allocation_uid",
@@ -343,7 +390,7 @@ class PositionSetTable(MarketsMetaTableMixin, MarketsBase):
         default=new_markets_uid,
         info={
             "label": "UID",
-            "description": "Stable position-set identity referenced by target-position exposure rows.",
+            "description": "Permanent ID of the target snapshot.",
         },
     )
     account_target_allocation_uid: Mapped[uuid.UUID] = mapped_column(
@@ -354,19 +401,16 @@ class PositionSetTable(MarketsMetaTableMixin, MarketsBase):
         ),
         nullable=False,
         info={
-            "label": "Account Target Allocation UID",
-            "description": (
-                "AccountTargetAllocationTable.uid for the account allocation mandate this "
-                "position set belongs to."
-            ),
+            "label": "Account target allocation UID",
+            "description": "Target allocation whose targets were set.",
         },
     )
     position_set_time: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
         info={
-            "label": "Position Set Time",
-            "description": "UTC timestamp identifying this concrete target-position snapshot.",
+            "label": "Position set time",
+            "description": "UTC time from which these targets apply.",
         },
     )
     source: Mapped[str | None] = mapped_column(
@@ -374,7 +418,7 @@ class PositionSetTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Source",
-            "description": "Optional source system or workflow that created the position set.",
+            "description": "System or provider that the targets came from; null when not stated.",
         },
     )
     metadata_json: Mapped[dict | None] = mapped_column(
@@ -383,8 +427,7 @@ class PositionSetTable(MarketsMetaTableMixin, MarketsBase):
         info={
             "label": "Metadata",
             "description": (
-                "JSON metadata for the target snapshot. Exposure values are stored "
-                "in portfolio-aware TargetPositionsStorage, not on this registry row."
+                "Further attributes of the snapshot, as JSON; null when there are none."
             ),
         },
     )

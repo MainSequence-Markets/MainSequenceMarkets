@@ -831,7 +831,7 @@ def test_curve_discount_curve_nodes_explain_missing_latest_observation(monkeypat
                 market_data_set_uid=market_data_set_uid,
                 concept_key=concept_key,
                 storage_table_uid=storage_table_uid,
-                storage_table_identifier="ms_markets__discountcurvests",
+                storage_table_identifier="discount_curves",
             )
         ),
     )
@@ -855,7 +855,7 @@ def test_curve_discount_curve_nodes_explain_missing_latest_observation(monkeypat
     assert "PROVIDER_TIIE_28" in message
     assert "pricing market-data set 'default'" in message
     assert f"bound storage table {storage_table_uid}" in message
-    assert "has no latest ms_markets__discountcurvests observation" in message
+    assert "has no latest discount_curves observation" in message
 
 
 def test_curve_discount_curve_nodes_return_none_when_curve_missing(monkeypatch) -> None:
@@ -1283,7 +1283,7 @@ def test_curve_delete_never_writes_a_provider_owned_discount_curve_storage(monke
     assert provider_relationship["count"] == 2
     assert provider_relationship["effect"] == "blocks_delete"
     assert provider_relationship["blocks_delete"] is True
-    assert provider_relationship["model"] == "example-provider.DiscountCurvesTS.main"
+    assert provider_relationship["model"] == "example_provider__discount_curves__main"
     assert "application that owns the table" in provider_relationship["description"]
     assert relationships["discount_curve_observations"]["count"] == 3
     assert relationships["discount_curve_observations"]["effect"] == "delete_cleanup"
@@ -1295,7 +1295,7 @@ def test_curve_delete_never_writes_a_provider_owned_discount_curve_storage(monke
         Curve.delete(curve.uid, delete_values=True)
 
     message = str(refused.value)
-    assert "example-provider.DiscountCurvesTS.main" in message
+    assert "example_provider__discount_curves__main" in message
     assert PROVIDER_TABLE_UID in message
     assert "delete them through the application that owns the table" in message
     assert storages.provider.writes() == []
@@ -1312,7 +1312,7 @@ def test_curve_delete_never_writes_a_provider_owned_discount_curve_storage(monke
     assert response["storage_cleanups"] == [
         {
             "storage_table_uid": CORE_TABLE_UID,
-            "storage_table_identifier": "DiscountCurvesTS",
+            "storage_table_identifier": "mainsequence_markets__discount_curves",
             "deleted_count": 3,
             "table_empty": False,
         }

@@ -10,7 +10,6 @@ from sqlalchemy.types import JSON, Uuid
 from msm.base import (
     MarketsBase,
     MarketsMetaTableMixin,
-    markets_table_args,
     new_markets_uid,
 )
 
@@ -21,14 +20,14 @@ from .assets.core import AssetTable
 class OrderManagerTable(MarketsMetaTableMixin, MarketsBase):
     """Order-manager or rebalance execution batch row."""
 
-    __metatable_identifier__ = "OrderManager"
+    __tablename__ = "order_manager"
     __metatable_description__ = (
-        "Execution batch registry keyed by unique_identifier. Stores target account, "
-        "target time, received/end times, status, and metadata for rebalance or "
-        "order-manager workflows."
+        "One row per batch of orders sent together for an account, such as those of one "
+        "rebalance. When the batch should trade, when it was received and when it ended."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
+    __metatable_concept_name__ = "Order Batch"
+    __metatable_labels__ = ["execution", "transactions"]
+    __table_args__ = (
         Index(
             None,
             "unique_identifier",
@@ -50,15 +49,17 @@ class OrderManagerTable(MarketsMetaTableMixin, MarketsBase):
         default=new_markets_uid,
         info={
             "label": "UID",
-            "description": "Canonical UUID primary key for this MetaTable row.",
+            "description": "Permanent ID of the order batch.",
         },
     )
     unique_identifier: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
         info={
-            "label": "Unique Identifier",
-            "description": "Stable business identifier used for idempotent upserts, lookup, and joins.",
+            "label": "Unique identifier",
+            "description": (
+                "Business key of the batch, unique and permanent, used to find and join it."
+            ),
         },
     )
     target_account_uid: Mapped[uuid.UUID] = mapped_column(
@@ -69,32 +70,32 @@ class OrderManagerTable(MarketsMetaTableMixin, MarketsBase):
         ),
         nullable=False,
         info={
-            "label": "Target Account UID",
-            "description": "Foreign key to AccountTable.uid for the account targeted by the workflow.",
+            "label": "Target account UID",
+            "description": "Account that the orders are for.",
         },
     )
     target_time: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
         info={
-            "label": "Target Time",
-            "description": "UTC timestamp targeted by an execution or rebalance workflow.",
+            "label": "Target time",
+            "description": "UTC time at which the batch should trade.",
         },
     )
     order_received_time: Mapped[dt.datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
         info={
-            "label": "Order Received Time",
-            "description": "UTC timestamp when the order-manager workflow received the order set.",
+            "label": "Order received time",
+            "description": "UTC time at which the batch was received; null when not recorded.",
         },
     )
     execution_end: Mapped[dt.datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
         info={
-            "label": "Execution End",
-            "description": "UTC timestamp when the execution batch completed.",
+            "label": "Execution end",
+            "description": "UTC time at which the batch ended; null while it has not.",
         },
     )
     status: Mapped[str | None] = mapped_column(
@@ -102,15 +103,15 @@ class OrderManagerTable(MarketsMetaTableMixin, MarketsBase):
         nullable=True,
         info={
             "label": "Status",
-            "description": "Lifecycle or execution status value for the row.",
+            "description": "State of the batch; null when not recorded.",
         },
     )
     metadata_json: Mapped[dict | None] = mapped_column(
         JSON,
         nullable=True,
         info={
-            "label": "Metadata JSON",
-            "description": "Structured metadata JSON for provider, application, or workflow-specific attributes.",
+            "label": "Metadata",
+            "description": "Further attributes of the batch, as JSON; null when there are none.",
         },
     )
 
@@ -120,21 +121,20 @@ class OrderTable(MarketsMetaTableMixin, MarketsBase):
 
     ``uid`` is the order's own UUID, minted by the application that creates it and
     unique across accounts. A row never changes once written: what the venue reports
-    over time is ``OrdersTS``, and a replaced order is a new order that names the one it
-    replaces. ``OrdersTS``, ``OrderEventsTS`` and ``TradesTS`` reference it by ``uid``; a
+    over time is ``order_state``, and a replaced order is a new order that names the one it
+    replaces. ``order_state``, ``order_events`` and ``trades`` reference it by ``uid``; a
     trade by ``(uid, account_identifier, asset_identifier)``, so a trade under an order
     has the order's account and asset.
     """
 
-    __metatable_identifier__ = "Order"
+    __tablename__ = "order"
     __metatable_description__ = (
-        "Order registry keyed by uid, the order's own UUID. Stores the account, asset, "
-        "order manager and the terms an order was created with; its state over time, "
-        "events and fills reference it."
+        "One row per order to buy or sell an asset for an account, with the terms it was created "
+        "with: side, type, quantity, limit price and expiry."
     )
-    __table_args__ = markets_table_args(
-        __metatable_identifier__,
-        # The target of the trades' key: a trade under an order has its account and asset.
+    __metatable_concept_name__ = "Trading Order"
+    __metatable_labels__ = ["execution", "transactions"]
+    __table_args__ = (
         Index(None, "uid", "account_identifier", "asset_identifier", unique=True),
         Index(None, "account_identifier"),
         Index(None, "order_manager_identifier"),
@@ -147,7 +147,9 @@ class OrderTable(MarketsMetaTableMixin, MarketsBase):
         default=new_markets_uid,
         info={
             "label": "UID",
-            "description": "The order's own UUID, minted by the application that creates it.",
+            "description": (
+                "Permanent ID of the order, created by the application that places it."
+            ),
         },
     )
     account_identifier: Mapped[str] = mapped_column(
@@ -155,8 +157,8 @@ class OrderTable(MarketsMetaTableMixin, MarketsBase):
         ForeignKey(f"{AccountTable.__table__.fullname}.unique_identifier", ondelete="RESTRICT"),
         nullable=False,
         info={
-            "label": "Account Identifier",
-            "description": "Unique identifier of the account the order is for.",
+            "label": "Account identifier",
+            "description": "Account that buys or sells.",
         },
     )
     asset_identifier: Mapped[str] = mapped_column(
@@ -164,8 +166,8 @@ class OrderTable(MarketsMetaTableMixin, MarketsBase):
         ForeignKey(f"{AssetTable.__table__.fullname}.unique_identifier", ondelete="RESTRICT"),
         nullable=False,
         info={
-            "label": "Asset Identifier",
-            "description": "Unique identifier of the asset the order trades.",
+            "label": "Asset identifier",
+            "description": "Asset that is bought or sold.",
         },
     )
     order_manager_identifier: Mapped[str | None] = mapped_column(
@@ -175,54 +177,80 @@ class OrderTable(MarketsMetaTableMixin, MarketsBase):
         ),
         nullable=True,
         info={
-            "label": "Order Manager Identifier",
-            "description": "Unique identifier of the order-manager batch that created the order.",
+            "label": "Order manager identifier",
+            "description": "Batch the order was sent in; null when it was sent alone.",
         },
     )
     replaces_order_uid: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True),
         nullable=True,
         info={
-            "label": "Replaces Order UID",
-            "description": "The order this one replaces, of the same account and asset.",
+            "label": "Replaces order UID",
+            "description": (
+                "Order that this one replaces, of the same account and asset; null when it "
+                "replaces none."
+            ),
         },
     )
     order_side: Mapped[int | None] = mapped_column(
         BigInteger,
         nullable=True,
-        info={"label": "Order Side", "description": "Side of the order: 1 buys, -1 sells."},
+        info={
+            "label": "Order side",
+            "description": "1 to buy, -1 to sell; null when not recorded.",
+        },
     )
     order_type: Mapped[str | None] = mapped_column(
         String,
         nullable=True,
-        info={"label": "Order Type", "description": "Order type, for example market or limit."},
+        info={
+            "label": "Order type",
+            "description": "Type of order, such as market or limit; null when not recorded.",
+        },
     )
     quantity: Mapped[float | None] = mapped_column(
         Float,
         nullable=True,
-        info={"label": "Quantity", "description": "Units the order asks for."},
+        info={
+            "label": "Quantity",
+            "description": "Units of the asset to buy or sell; null when not recorded.",
+        },
     )
     limit_price: Mapped[float | None] = mapped_column(
         Float,
         nullable=True,
-        info={"label": "Limit Price", "description": "Limit price of a limit order."},
+        info={
+            "label": "Limit price",
+            "description": "Worst price accepted; null when the order has no limit.",
+        },
     )
     time_in_force: Mapped[str | None] = mapped_column(
         String,
         nullable=True,
-        info={"label": "Time In Force", "description": "How long the order stays working."},
+        info={
+            "label": "Time in force",
+            "description": (
+                "How long the order stays open, such as day or until cancelled; null when not "
+                "recorded."
+            ),
+        },
     )
     expires_time: Mapped[dt.datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
-        info={"label": "Expires Time", "description": "UTC time at which the order expires."},
+        info={
+            "label": "Expires time",
+            "description": "UTC time at which the order expires; null when it does not.",
+        },
     )
     client_order_id: Mapped[str | None] = mapped_column(
         String,
         nullable=True,
         info={
-            "label": "Client Order ID",
-            "description": "The id the application sent the venue with the order.",
+            "label": "Client order ID",
+            "description": (
+                "ID of the order that was sent to the broker or exchange; null when none was sent."
+            ),
         },
     )
 

@@ -1,6 +1,6 @@
 ---
 name: mainsequence-markets-execution-workflow
-description: Use this skill when a library or application that uses ms-markets records orders, order batches, order status events or trades (fills) for an account; creates OrderManager batches with their Order rows; writes OrdersTS, OrderEventsTS or TradesTS rows with write_execution; declares its own instances of those tables; or upgrades its execution rows to ms-markets 6.0.0.
+description: Use this skill when a library or application that uses ms-markets records orders, order batches, order status events or trades (fills) for an account; creates OrderManager batches with their Order rows; writes order states, order events or trades with write_execution; or declares its own instances of those tables.
 ---
 
 # Orders, Order Events And Trades
@@ -29,18 +29,18 @@ Read with:
 
 | Record | Table | Key | Where it lives | Written by |
 | --- | --- | --- | --- | --- |
-| A batch of orders | `OrderManager` | `unique_identifier` | Markets | `OrderManager.create_batch` |
-| An order | `Order` | `uid`, the order's own UUID | Markets | `OrderManager.create_batch` |
-| An order's state over time | `OrdersTS` | `(order_time, order_uid)` | The application's instance | `write_execution` |
-| An order's status events | `OrderEventsTS` | `(event_time, order_uid)` | The application's instance | `write_execution` |
-| A trade (fill) | `TradesTS` | `(trade_time, trade_identifier)` | The application's instance | `write_execution` |
+| A batch of orders | `order_manager` | `unique_identifier` | Markets | `OrderManager.create_batch` |
+| An order | `order` | `uid`, the order's own UUID | Markets | `OrderManager.create_batch` |
+| An order's state over time | `order_state` | `(order_time, order_uid)` | The application's instance | `write_execution` |
+| An order's status events | `order_events` | `(event_time, order_uid)` | The application's instance | `write_execution` |
+| A trade (fill) | `trades` | `(trade_time, trade_identifier)` | The application's instance | `write_execution` |
 
 - An `Order` row holds the account, the asset, the batch (`order_manager_identifier`)
   and the terms the order was created with: `order_side`, `order_type`, `quantity`,
   `limit_price`, `time_in_force`, `expires_time`, `client_order_id`. It never changes.
-- `OrdersTS` holds what the venue reports: `status`, `filled_quantity`, `filled_price`,
+- `order_state` holds what the venue reports: `status`, `filled_quantity`, `filled_price`,
   `order_remote_id`, `venue_metadata`, `comments`.
-- `OrdersTS.order_uid` and `OrderEventsTS.order_uid` reference `Order.uid`. A trade's
+- `order_uid` of an order state and of an order event references `Order.uid`. A trade's
   `(order_uid, account_identifier, asset_identifier)` references the same three columns
   of its `Order`, so a trade of an order has the order's account and asset. A trade
   without an order (a transfer, a corporate action) has `order_uid = None`.
@@ -67,30 +67,34 @@ class Base(DeclarativeBase):
 
 class MyApp:
     __instance_key__ = "main"
-    __metatable_namespace__ = "my-app"
-    __markets_storage_app__ = "my_app"
+    __metatable_namespace__ = "my_app"
 
 
-class MyOrders(OrdersInstance, MyApp, Base):
-    pass
+class MyOrders(OrdersInstance, MyApp, Base):  # my_app.order_state__main
+    __metatable_concept_name__ = "My App Order State"
+    __metatable_description__ = "One row per order and time. What the venue reported of an order My App sent."
 
 
-class MyOrderEvents(OrderEventsInstance, MyApp, Base):
-    pass
+class MyOrderEvents(OrderEventsInstance, MyApp, Base):  # my_app.order_events__main
+    __metatable_concept_name__ = "My App Order Event"
+    __metatable_description__ = "One row per status event of an order My App sent."
 
 
-class MyTrades(TradesInstance, MyApp, Base):
-    pass
+class MyTrades(TradesInstance, MyApp, Base):  # my_app.trades__main
+    __metatable_concept_name__ = "My App Trade"
+    __metatable_description__ = "One row per trade My App executed."
 ```
 
 A node Job run in another process imports each class by its address
 (`my_app.tables:MyTrades`), and the application's migration provider lists the classes
 as `metatable_models`.
 
+Each instance states its own concept name on the class itself, because two projects cannot
+use the same one: a class without it is refused. The columns' texts come from the contract.
 The instances carry the contract's keys into Markets' `Order`, `Account` and `Asset`.
 Attach them to the application's runtime (`msm.start_engine(models=[MyOrders,
-MyOrderEvents, MyTrades, ...])`). Never write Markets' own `OrdersTS`, `OrderEventsTS` or
-`TradesTS` from an application: they are `write_execution`'s defaults only for Markets
+MyOrderEvents, MyTrades, ...])`). Never write Markets' own `order_state`, `order_events` or
+`trades` from an application: they are `write_execution`'s defaults only for Markets
 itself.
 
 ## Create A Batch With Its Orders
@@ -194,32 +198,3 @@ Retry what `failed` lists after correcting it; the rows written are not written 
 - An account is deleted with its whole history (ADR 0050). Rows in the application's
   instances reference its orders with `RESTRICT`: the application deletes them first, or
   the account delete is refused.
-
-## Upgrading An Application To 6.0.0
-
-6.0.0 re-keys the execution tables (ADR 0064). Markets' revision `0037` migrates
-Markets' own tables. The application migrates its instances, in this order:
-
-1. **Markets is at 6.0.0.** Its migration created `Order` and re-keyed its own tables.
-2. **Give the application's orders their `Order` rows.** Read the instance's `OrdersTS`
-   rows as they still are (`order_time`, `order_identifier`, `account_identifier`,
-   `asset_identifier`, `order_manager_identifier` and the terms) with plain SQL, then:
-
-   ```python
-   from msm.api import Order
-   from msm.time_index.execution.upgrade import orders_from_legacy_states
-
-   Order.upsert_many(orders_from_legacy_states(old_rows))
-   ```
-
-   Each identifier becomes `order_uid_for_identifier(identifier)`: itself when it is a
-   UUID, else its `uuid5`, exactly as revision `0037` maps Markets' own. An identifier
-   whose rows name two accounts or assets raises `ValueError`; correct those rows first.
-3. **The application's revision** re-keys its instances as revision `0037` does: add
-   `order_uid`, set it with `order_uid_for_identifier` on every state row, event and trade
-   (null for a trade without an order), drop `order_identifier` and the columns that
-   moved to `Order` from `OrdersTS`, create the new unique indexes and the keys into
-   `Order`. Revision `0037` is the template:
-   `msm_migrations/versions/mainsequence_markets/0037_an_order_has_its_own_row.py`.
-4. **Switch the writes** to `create_batch(..., orders=...)` and `write_execution`.
-   `create_batch` now answers `OrderBatch`; read the batch from `batch.order_manager`.

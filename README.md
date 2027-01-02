@@ -52,14 +52,11 @@ Main package areas:
   with computed dates and sessions
 - `msm.api`: user-facing Pydantic row objects and typed class methods for
   markets MetaTable records
-- `msm.api.http`: installable provider-neutral collection, discovery,
-  bulk-preflight, tabular-frame, observable-operation, and structured-error
-  contracts
 - `msm.constants`: static built-in keys such as asset type constants used across
   applications and examples
 - `msm.client`: client for the Markets API (ADR 0047, decision 2). Its remote
   backend runs the same `msm.api` row calls through the API, so an application
-  needs no MetaTables grant on `mainsequence.markets`
+  needs no MetaTables grant on `mainsequence_markets`
 - `msm.time_index`: market TimeIndexTableUpdater contracts, including account holdings,
   execution events, asset snapshots, and asset pricing details
 - `msm.api.execution`: order managers, target quantities, orders, events,
@@ -108,7 +105,7 @@ Recommended entry points:
 
 - [Getting Started](https://mainsequence-markets.github.io/MainSequenceMarkets/getting-started/)
 - [Tutorial](https://mainsequence-markets.github.io/MainSequenceMarkets/tutorial/)
-- [HTTP Toolkit](https://mainsequence-markets.github.io/MainSequenceMarkets/fast_api/v1/provider_adapter_toolkit/)
+- [Account Sync](https://mainsequence-markets.github.io/MainSequenceMarkets/knowledge/msm/accounts/account_sync/)
 - [Knowledge Base](https://mainsequence-markets.github.io/MainSequenceMarkets/knowledge/)
 - [Architecture Decision Records](https://mainsequence-markets.github.io/MainSequenceMarkets/ADR/)
 - [Changelog](https://mainsequence-markets.github.io/MainSequenceMarkets/changelog/)
@@ -157,12 +154,6 @@ Verify the core import:
 
 ```bash
 python -c "import msm; print(msm.__version__)"
-```
-
-Provider APIs can import the shared HTTP toolkit directly from the wheel:
-
-```python
-from msm.api.http import ResourceCollection, api_http_error
 ```
 
 After installing the pricing extra, verify the optional pricing import:
@@ -249,7 +240,7 @@ exposed as `msm_pricing`.
 
 - Distribution name: `ms-markets`
 - Import packages: `msm`, `msm_portfolios`, and optional `msm_pricing`
-- Provider HTTP toolkit: `msm.api.http`
+- [Account sync contract](https://github.com/MainSequence-Markets/ms-markets-connectors/blob/main/docs/account_sync.md) in `ms_markets_connectors.contracts.account_sync`
 - Python: `>=3.13,<3.14`
 - License: `LicenseRef-PolyForm-Shield-1.0.0`
 - Repository: <https://github.com/MainSequence-Markets/MainSequenceMarkets>

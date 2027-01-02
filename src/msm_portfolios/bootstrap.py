@@ -8,7 +8,7 @@ from msm.bootstrap import (
     get_runtime as _get_runtime,
     start_engine as _start_engine,
 )
-from msm.models.registration import MarketsModelSelector
+from msm.models.registration import MarketsModelSelector, find_model
 
 from msm_portfolios.models import portfolio_sqlalchemy_models
 
@@ -59,18 +59,7 @@ def _resolve_portfolio_model(model: MarketsModelSelector) -> MarketsModelSelecto
     if isinstance(model, type):
         return model
 
-    model_key = str(model)
-    for candidate in portfolio_sqlalchemy_models():
-        identifier = candidate.__metatable_identifier__
-        keys = {
-            candidate.__name__,
-            identifier,
-            identifier.rsplit(".", 1)[-1],
-            candidate.__table__.name,
-        }
-        if model_key in keys:
-            return candidate
-    return model
+    return find_model(str(model), portfolio_sqlalchemy_models()) or model
 
 
 __all__ = [

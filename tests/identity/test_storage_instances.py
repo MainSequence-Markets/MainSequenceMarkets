@@ -1,12 +1,10 @@
 """An owner's instances of Markets time-index storages, declared as classes (ADR 0047, 0066).
 
-``factory_tables.json`` is what the instance factories built at 48dda3dc, before ADR
-0066 removed them: for each table its name, MetaTable identifiers, ``info``, contract
-attributes, MetaTables' contract hash, the SHA-256 of its registration request (without
-``authoring.table_model``, the class's import address, which is what changes) and its
-PostgreSQL and SQLite DDL. The factory made a generic instance's foreign keys in the
-order of a set, which differed between processes, so the pinned DDL lists a table's
-constraint clauses sorted; their names and clauses are the ones it built.
+``instance_tables.json`` pins what each class statement builds: its schema and table
+name, contract attributes, MetaTables' contract hash, the SHA-256 of its registration
+request (without ``authoring.table_model``, the class's import address) and its
+PostgreSQL and SQLite DDL, with a table's constraint clauses sorted. A change here
+changes a table that producers have migrated: it needs a revision in each of them.
 
 The SQLite DDL is rendered with MetaTables' SQLite rules (``metatables.migrations.sqlite``,
 ``JSONB`` as ``JSON`` and ``UUID`` as ``CHAR(32)``), which every migration in the process
@@ -37,7 +35,7 @@ from metatables import (
     sqlalchemy_naming_convention,
     time_indexed_registration_request_from_sqlalchemy_model,
 )
-from metatables.models.sqlalchemy_contracts import compute_metatable_contract_hash
+from metatables.models.sqlalchemy_contracts import compute_metatable_contract_hash, resolve_concept
 from msm.storage_instances import TimeIndexInstance
 from msm.time_index.execution.storage import TradesInstance
 from msm.time_index.indices.storage import IndexValues1d, IndexValues1h, IndexValues1m
@@ -59,7 +57,7 @@ from msm_pricing.time_index.curves.storage import DiscountCurvesInstance, Discou
 from tests.support import instance_tables
 from tests.support.instance_tables import DECLARED_TABLES
 
-FACTORY_TABLES = json.loads((Path(__file__).parent / "factory_tables.json").read_text())
+PINNED_TABLES = json.loads((Path(__file__).parent / "instance_tables.json").read_text())
 
 # Markets' own Index-value tables (ADR 0066, decision 6), declared in Markets' module.
 CHECKED_TABLES: dict[str, Any] = {
@@ -88,17 +86,13 @@ def _record(model: type) -> dict[str, Any]:
     ).model_dump(mode="json")
     request["table_contract"]["authoring"].pop("table_model", None)
     return {
-        "table_name": model.__table__.name,
-        "metatable_identifier": model.__metatable_identifier__,
-        "authored_identifier": getattr(model, "__markets_authored_identifier__", None),
+        "table": model.__table__.fullname,
         "info": dict(model.__table__.info),
-        "namespace": model.__metatable_namespace__,
-        "storage_app": getattr(model, "__markets_storage_app__", None),
         "cadence": getattr(model, "__cadence__", None),
         "time_index_name": model.__time_index_name__,
         "index_names": list(model.__index_names__),
-        "extra_hash_components": dict(model.__metatable_extra_hash_components__),
         "description": model.__metatable_description__,
+        "labels": list(model.__metatable_labels__),
         "storage_layout": getattr(model, "__storage_layout__", None),
         "contract_hash": compute_metatable_contract_hash(model),
         "registration_request_sha256": hashlib.sha256(
@@ -110,17 +104,17 @@ def _record(model: type) -> dict[str, Any]:
 
 
 def test_every_pinned_table_is_checked() -> None:
-    assert sorted(CHECKED_TABLES) == sorted(FACTORY_TABLES)
+    assert sorted(CHECKED_TABLES) == sorted(PINNED_TABLES)
 
 
-@pytest.mark.parametrize("name", sorted(FACTORY_TABLES))
-def test_a_class_statement_builds_the_table_its_factory_built(name: str) -> None:
-    """Same name, identifiers and DDL, so no migration changes for an existing table."""
+@pytest.mark.parametrize("name", sorted(PINNED_TABLES))
+def test_a_class_statement_builds_its_pinned_table(name: str) -> None:
+    """Same name, contract and DDL, so a producer's migrated table still matches."""
 
     model = CHECKED_TABLES[name]
     model = model if isinstance(model, type) else model()
 
-    assert _record(model) == FACTORY_TABLES[name]
+    assert _record(model) == PINNED_TABLES[name]
 
 
 @pytest.mark.parametrize("name", sorted(DECLARED_TABLES))
@@ -142,7 +136,7 @@ def test_a_new_process_imports_the_same_tables() -> None:
         "for address in json.loads(sys.argv[1]):\n"
         "    module, _, qualname = address.partition(':')\n"
         "    model = getattr(importlib.import_module(module), qualname)\n"
-        "    found[address] = [model.__table__.name, model.__metatable_identifier__]\n"
+        "    found[address] = model.__table__.fullname\n"
         "print(json.dumps(found))\n"
     )
     root = Path(__file__).resolve().parents[2]
@@ -156,10 +150,7 @@ def test_a_new_process_imports_the_same_tables() -> None:
     )
 
     assert json.loads(completed.stdout.strip().splitlines()[-1]) == {
-        f"{model.__module__}:{model.__qualname__}": [
-            model.__table__.name,
-            model.__metatable_identifier__,
-        ]
+        f"{model.__module__}:{model.__qualname__}": model.__table__.fullname
         for model in DECLARED_TABLES.values()
     }
 
@@ -219,13 +210,13 @@ def test_instances_on_an_owners_base_key_to_markets_tables_and_attach() -> None:
 def test_an_owners_base_holds_only_the_owners_tables() -> None:
     """The keys to Markets copy no table, and the owner's metadata still sorts on its own."""
 
-    assert sorted(table.name for table in instance_tables.AppOwnerBase.metadata.sorted_tables) == [
-        "my_app__accountholdingsts__main",
-        "my_app__ordereventsts__main",
-        "my_app__ordersts__main",
-        "my_app__targetpositionsts__main",
-        "my_app__tradests__main",
-        "my_app__virtualfundholdingsts__main",
+    assert sorted(table.fullname for table in instance_tables.AppOwnerBase.metadata.sorted_tables) == [
+        "my_app.account_holdings__main",
+        "my_app.order_events__main",
+        "my_app.order_state__main",
+        "my_app.target_positions__main",
+        "my_app.trades__main",
+        "my_app.virtual_fund_holdings__main",
     ]
 
 
@@ -242,18 +233,15 @@ def _owner_base() -> type[DeclarativeBase]:
     [
         ("__metatable_namespace__", None),
         ("__metatable_namespace__", "  "),
-        ("__markets_storage_app__", None),
-        ("__markets_storage_app__", ""),
     ],
 )
-def test_an_instance_states_its_owners_namespace_and_app(contract, attribute, empty) -> None:
-    """None of them falls back to Markets' own (#95)."""
+def test_an_instance_states_its_owners_namespace(contract, attribute, empty) -> None:
+    """It does not fall back to Markets' own (#95)."""
 
     base = _owner_base()
     owner = {
         "__instance_key__": "owned",
         "__metatable_namespace__": "owner",
-        "__markets_storage_app__": "owner",
     }
     if empty is None:
         del owner[attribute]
@@ -265,13 +253,61 @@ def test_an_instance_states_its_owners_namespace_and_app(contract, attribute, em
     assert not base.metadata.tables
 
 
+@pytest.mark.parametrize("concept", [None, "", "  "])
+def test_an_instance_states_its_concept_name(concept) -> None:
+    """MetaTables reports neither a missing name nor one that another project took."""
+
+    base = _owner_base()
+    attributes = {"__instance_key__": "main", "__metatable_namespace__": "owner"}
+    if concept is not None:
+        attributes["__metatable_concept_name__"] = concept
+
+    with pytest.raises(ValueError, match="must declare __metatable_concept_name__ itself"):
+        type("Nameless", (TradesInstance, base), attributes)
+    assert not base.metadata.tables
+
+
+def test_projects_that_share_a_librarys_class_each_state_their_concept() -> None:
+    """A library gives what its projects can share. The concept name and the example queries are
+    each project's own: MetaTables accepts only the first project's."""
+
+    class LibraryTrades(TradesInstance):
+        __abstract__ = True
+        __metatable_concept_name__ = "Library Trade"
+        __metatable_description__ = "One row per trade a broker reported."
+        __metatable_labels__ = ["trades", "brokers"]
+        __metatable_example_queries__ = [
+            {"name": "How many trades?", "description": "All of them.", "sql": "select count(*) from t"}
+        ]
+
+    owner = {"__instance_key__": "main", "__metatable_namespace__": "first"}
+    with pytest.raises(ValueError, match="an instance inherits none"):
+        type("Inheriting", (LibraryTrades, _owner_base()), dict(owner))
+
+    class FirstTrades(LibraryTrades, _owner_base()):
+        __instance_key__ = "main"
+        __metatable_namespace__ = "first"
+        __metatable_concept_name__ = "First Trade"
+
+    class SecondTrades(LibraryTrades, _owner_base()):
+        __instance_key__ = "main"
+        __metatable_namespace__ = "second"
+        __metatable_concept_name__ = "Second Trade"
+        __metatable_description__ = "One row per trade Second executed."
+
+    assert resolve_concept(FirstTrades) == {"concept_name": "First Trade", "example_queries": []}
+    assert resolve_concept(SecondTrades) == {"concept_name": "Second Trade", "example_queries": []}
+    assert FirstTrades.__metatable_description__ == "One row per trade a broker reported."
+    assert SecondTrades.__metatable_description__ == "One row per trade Second executed."
+    assert FirstTrades.__metatable_labels__ == ["trades", "brokers"]
+
+
 def test_an_instance_inherits_its_owners_declarative_base() -> None:
     with pytest.raises(TypeError, match="owner's declarative base"):
 
         class Unbased(TradesInstance):
             __instance_key__ = "main"
             __metatable_namespace__ = "owner"
-            __markets_storage_app__ = "owner"
 
 
 def test_an_instance_inherits_a_contracts_base() -> None:
@@ -281,13 +317,12 @@ def test_an_instance_inherits_a_contracts_base() -> None:
         class NoContract(TimeIndexInstance, base):
             __instance_key__ = "main"
             __metatable_namespace__ = "owner"
-            __markets_storage_app__ = "owner"
 
 
 @pytest.mark.parametrize("key", [None, "", "Bad Key!", "_leading", "x" * 64])
 def test_an_instance_key_is_validated(key) -> None:
     base = _owner_base()
-    attributes = {"__metatable_namespace__": "owner", "__markets_storage_app__": "owner"}
+    attributes = {"__metatable_namespace__": "owner"}
     if key is not None:
         attributes["__instance_key__"] = key
 
@@ -298,13 +333,13 @@ def test_an_instance_key_is_validated(key) -> None:
 def test_an_instance_key_is_normalized() -> None:
     class Normalized(TradesInstance, _owner_base()):
         __instance_key__ = " Main "
+        __metatable_concept_name__ = "Normalized"
         __metatable_namespace__ = "owner"
-        __markets_storage_app__ = "owner"
 
-    assert Normalized.__table__.name == "owner__tradests__main"
+    assert Normalized.__table__.fullname == "owner.trades__main"
 
 
-@pytest.mark.parametrize("stated", ["__metatable_identifier__", "__index_names__", "__tablename__"])
+@pytest.mark.parametrize("stated", ["__storage_layout__", "__index_names__", "__tablename__"])
 def test_an_instance_leaves_the_contracts_attributes_to_it(stated) -> None:
     base = _owner_base()
     with pytest.raises(TypeError, match="which its contract gives"):
@@ -314,7 +349,6 @@ def test_an_instance_leaves_the_contracts_attributes_to_it(stated) -> None:
             {
                 "__instance_key__": "main",
                 "__metatable_namespace__": "owner",
-                "__markets_storage_app__": "owner",
                 stated: "mine",
             },
         )
@@ -327,8 +361,8 @@ def test_an_instance_takes_a_cadence_where_its_core_declares_none() -> None:
 
     class Daily(InterpolatedPricesInstance, base):
         __instance_key__ = "daily"
-        __metatable_namespace__ = "ns-cadence"
-        __markets_storage_app__ = "ns_cadence"
+        __metatable_concept_name__ = "Daily"
+        __metatable_namespace__ = "ns_cadence"
         __cadence__ = " 1D "
 
     assert Daily.__cadence__ == "1d"
@@ -340,30 +374,28 @@ def test_an_instance_takes_a_cadence_where_its_core_declares_none() -> None:
     # A cadence the core declares is the contract's, which its instances keep.
     class Kept(ExternalPricesInstance, base):
         __instance_key__ = "kept"
-        __metatable_namespace__ = "ns-cadence"
-        __markets_storage_app__ = "ns_cadence"
+        __metatable_concept_name__ = "Kept"
+        __metatable_namespace__ = "ns_cadence"
 
     assert Kept.__cadence__ == "1d"
     with pytest.raises(ValueError, match="declares cadence"):
 
         class Other(ExternalPricesInstance, base):
             __instance_key__ = "other"
-            __metatable_namespace__ = "ns-cadence"
-            __markets_storage_app__ = "ns_cadence"
+            __metatable_namespace__ = "ns_cadence"
             __cadence__ = "5m"
 
     with pytest.raises(ValueError, match="cadence"):
 
         class Empty(InterpolatedPricesInstance, base):
             __instance_key__ = "empty"
-            __metatable_namespace__ = "ns-cadence"
-            __markets_storage_app__ = "ns_cadence"
+            __metatable_namespace__ = "ns_cadence"
             __cadence__ = " "
 
 
 def test_one_table_has_one_declaration() -> None:
     base = _owner_base()
-    owner = {"__metatable_namespace__": "ns-once", "__markets_storage_app__": "ns_once"}
+    owner = {"__metatable_namespace__": "ns_once", "__metatable_concept_name__": "Once Event"}
 
     type("First", (PortfolioEventLedgerInstance, base), {"__instance_key__": "main", **owner})
 
@@ -377,6 +409,6 @@ def test_an_owners_mixin_states_the_owner_wherever_it_comes() -> None:
 
     model = instance_tables.ProviderDiscountCurves
 
-    assert model.__metatable_namespace__ == "my-provider"
-    assert model.__table__.name == "my_provider__discountcurvests__main"
+    assert model.__metatable_namespace__ == "my_provider"
+    assert model.__table__.fullname == "my_provider.discount_curves__main"
     assert model.__core_storage__ is DiscountCurvesStorage

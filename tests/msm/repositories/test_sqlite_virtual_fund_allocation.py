@@ -33,19 +33,19 @@ from tests.support.sqlite_markets import (
 )
 
 FUND_TABLES = (
-    "ms_markets__virtualfund",
-    "ms_markets__virtualfundholdingsset",
-    "ms_markets__virtualfundholdingsts",
-    "ms_markets__accountallocationlinests",
+    "virtual_fund",
+    "virtual_fund_holdings_set",
+    "virtual_fund_holdings",
+    "account_allocation_lines",
 )
 FUND_INSERT = (
-    "INSERT INTO ms_markets__virtualfund (uid, unique_identifier, account_uid, "
+    "INSERT INTO mainsequence_markets.virtual_fund (uid, unique_identifier, account_uid, "
     "account_target_allocation_uid, target_portfolio_uid)"
 )
 LINES_SQL = (
     "SELECT owner_type, owner_uid, virtual_fund_uid, asset_identifier, target_quantity, "
     "target_direction, assigned_quantity, assigned_direction, allocation_strategy, "
-    "extra_details, account_uid FROM ms_markets__accountallocationlinests"
+    "extra_details, account_uid FROM mainsequence_markets__account_allocation_lines"
 )
 
 
@@ -188,15 +188,15 @@ def test_apply_writes_the_funds_their_sets_and_their_rows(sqlite_markets) -> Non
     funds = _rows(
         engine,
         "SELECT uid, unique_identifier, account_uid, account_target_allocation_uid, "
-        "target_portfolio_uid FROM ms_markets__virtualfund",
+        "target_portfolio_uid FROM mainsequence_markets__virtual_fund",
     )
     assert {row["target_portfolio_uid"] for row in funds} == {case["fund_a"].hex, case["fund_b"].hex}
     assert {row["account_uid"] for row in funds} == {case["account"].hex}
     # Each fund names the target allocation of the plan's PositionSet (issue 157).
-    (allocation,) = _rows(engine, "SELECT uid FROM ms_markets__accounttargetallocation")
+    (allocation,) = _rows(engine, "SELECT uid FROM mainsequence_markets__account_target_allocation")
     assert plan.account_target_allocation_uid == str(uuid.UUID(allocation["uid"]))
     assert {row["account_target_allocation_uid"] for row in funds} == {allocation["uid"]}
-    assert _count(engine, "ms_markets__virtualfundholdingsset") == 2
+    assert _count(engine, "virtual_fund_holdings_set") == 2
     by_portfolio = {row["target_portfolio_uid"]: row["uid"] for row in funds}
     fund_a, fund_b = by_portfolio[case["fund_a"].hex], by_portfolio[case["fund_b"].hex]
 
@@ -205,7 +205,7 @@ def test_apply_writes_the_funds_their_sets_and_their_rows(sqlite_markets) -> Non
         engine,
         "SELECT virtual_fund_uid, asset_identifier, allocated_quantity, direction, "
         "allocation_strategy, extra_details, virtual_fund_holdings_set_uid "
-        "FROM ms_markets__virtualfundholdingsts",
+        "FROM mainsequence_markets__virtual_fund_holdings",
     )
     assert {
         (row["virtual_fund_uid"], row["asset_identifier"]): row["allocated_quantity"]
@@ -221,7 +221,7 @@ def test_apply_writes_the_funds_their_sets_and_their_rows(sqlite_markets) -> Non
     assert {row["direction"] for row in stored} == {1}
     sets = {
         row["virtual_fund_uid"]: row["uid"]
-        for row in _rows(engine, "SELECT uid, virtual_fund_uid FROM ms_markets__virtualfundholdingsset")
+        for row in _rows(engine, "SELECT uid, virtual_fund_uid FROM mainsequence_markets__virtual_fund_holdings_set")
     }
     assert {row["virtual_fund_holdings_set_uid"] for row in stored} == set(sets.values())
     assert {fund.holdings_set_uid.replace("-", "") for fund in result.funds} == set(sets.values())
@@ -263,9 +263,9 @@ def test_applying_the_same_plan_again_writes_nothing(sqlite_markets) -> None:
     assert {fund.virtual_fund_uid for fund in again.funds} == {
         fund.virtual_fund_uid for fund in first.funds
     }
-    assert _count(sqlite_markets.engine, "ms_markets__virtualfundholdingsts") == 4
-    assert _count(sqlite_markets.engine, "ms_markets__virtualfundholdingsset") == 2
-    assert _count(sqlite_markets.engine, "ms_markets__accountallocationlinests") == 6
+    assert _count(sqlite_markets.engine, "virtual_fund_holdings") == 4
+    assert _count(sqlite_markets.engine, "virtual_fund_holdings_set") == 2
+    assert _count(sqlite_markets.engine, "account_allocation_lines") == 6
 
 
 def test_a_different_allocation_of_the_same_snapshot_is_refused(sqlite_markets) -> None:
@@ -274,7 +274,7 @@ def test_a_different_allocation_of_the_same_snapshot_is_refused(sqlite_markets) 
     apply_account_virtual_fund_allocation_plan_in_context(
         sqlite_markets.context, _plan(sqlite_markets, case)
     )
-    before = _rows(engine, "SELECT * FROM ms_markets__virtualfundholdingsts ORDER BY asset_identifier")
+    before = _rows(engine, "SELECT * FROM mainsequence_markets__virtual_fund_holdings ORDER BY asset_identifier")
 
     other = _plan(
         sqlite_markets,
@@ -289,7 +289,7 @@ def test_a_different_allocation_of_the_same_snapshot_is_refused(sqlite_markets) 
         apply_account_virtual_fund_allocation_plan_in_context(sqlite_markets.context, other)
 
     assert (refused.value.code, refused.value.status_code) == ("allocation_exists", 409)
-    assert _rows(engine, "SELECT * FROM ms_markets__virtualfundholdingsts ORDER BY asset_identifier") == before
+    assert _rows(engine, "SELECT * FROM mainsequence_markets__virtual_fund_holdings ORDER BY asset_identifier") == before
 
 
 def test_allocate_plans_again_and_checks_the_digest(sqlite_markets) -> None:
@@ -349,7 +349,7 @@ def test_a_retired_portfolio_blocks_the_apply_and_not_the_plan(sqlite_markets) -
     case = _reference_case(sqlite_markets)
     with sqlite_markets.engine.begin() as connection:
         connection.execute(
-            sa.text("UPDATE ms_markets__portfolio SET retired_at = :retired_at WHERE uid = :uid"),
+            sa.text("UPDATE mainsequence_markets__portfolio SET retired_at = :retired_at WHERE uid = :uid"),
             {"retired_at": "2026-11-10 12:00:00.000000", "uid": case["fund_b"].hex},
         )
 
@@ -406,9 +406,9 @@ def test_a_fund_the_account_holds_nothing_of_has_its_whole_target_as_delta(
     assert {line.assigned for line in plan.fund_lines} == {0.0}
     assert (result.applied, result.already_applied) == (True, False)
     # Each fund gets its holdings set and holds nothing.
-    assert _count(engine, "ms_markets__virtualfund") == 2
-    assert _count(engine, "ms_markets__virtualfundholdingsset") == 2
-    assert _count(engine, "ms_markets__virtualfundholdingsts") == 0
+    assert _count(engine, "virtual_fund") == 2
+    assert _count(engine, "virtual_fund_holdings_set") == 2
+    assert _count(engine, "virtual_fund_holdings") == 0
     # Its target is recorded with nothing assigned, so the whole target is the delta.
     lines = _stored_lines(engine)
     assert sorted(
@@ -442,8 +442,8 @@ def test_a_fund_sized_to_nothing_gets_its_holdings_set_and_no_line(sqlite_market
         str(case["fund_b"]),
     }
     assert result.applied is True
-    assert _count(engine, "ms_markets__virtualfundholdingsset") == 2
-    assert _count(engine, "ms_markets__virtualfundholdingsts") == 0
+    assert _count(engine, "virtual_fund_holdings_set") == 2
+    assert _count(engine, "virtual_fund_holdings") == 0
     # Everything the account holds stays in its direct part.
     assert {
         (owner_type, asset): values for (owner_type, _, asset), values in _stored_lines(engine).items()
@@ -504,14 +504,14 @@ def test_a_direct_asset_target_is_sized_and_its_delta_is_recorded(sqlite_markets
     result = allocate_account_virtual_funds_in_context(sqlite_markets.context, **request)
 
     assert (result.applied, result.funds) == (True, ())
-    assert _count(engine, "ms_markets__virtualfund") == 0
+    assert _count(engine, "virtual_fund") == 0
     assert _stored_lines(engine) == {
         ("direct", account.hex, "TSLA"): (200.0, 1_640.0),
         ("direct", account.hex, "AAPL"): (10.0, 0.0),
     }
     again = allocate_account_virtual_funds_in_context(sqlite_markets.context, **request)
     assert (again.applied, again.already_applied) == (False, True)
-    assert _count(engine, "ms_markets__accountallocationlinests") == 2
+    assert _count(engine, "account_allocation_lines") == 2
 
 
 def test_every_exposure_must_be_sized_and_only_the_targets_exposures(sqlite_markets) -> None:
@@ -553,7 +553,7 @@ def test_an_allocation_uses_the_fund_the_target_write_created(sqlite_markets) ->
             }
         ],
     )
-    (requested,) = _rows(engine, "SELECT uid FROM ms_markets__virtualfund")
+    (requested,) = _rows(engine, "SELECT uid FROM mainsequence_markets__virtual_fund")
 
     result = allocate_account_virtual_funds_in_context(
         sqlite_markets.context,
@@ -565,8 +565,8 @@ def test_an_allocation_uses_the_fund_the_target_write_created(sqlite_markets) ->
 
     assert result.applied is True
     assert [fund.virtual_fund_uid.replace("-", "") for fund in result.funds] == [requested["uid"]]
-    assert _count(engine, "ms_markets__virtualfund") == 1
-    (row,) = _rows(engine, "SELECT allocated_quantity FROM ms_markets__virtualfundholdingsts")
+    assert _count(engine, "virtual_fund") == 1
+    (row,) = _rows(engine, "SELECT allocated_quantity FROM mainsequence_markets__virtual_fund_holdings")
     assert row["allocated_quantity"] == 60.0
     assert _stored_lines(engine) == {("fund", requested["uid"], "AAPL"): (100.0, 60.0)}
 
@@ -584,7 +584,7 @@ def test_the_postgresql_writes_compile_with_the_funds_and_the_lines(
         limits = None
 
     account, portfolio, allocation = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
-    target_sql = build_replace_account_target_positions_snapshot_operation(
+    target_write = build_replace_account_target_positions_snapshot_operation(
         FakeContext(),
         account_allocation_model_uid=uuid.uuid4(),
         account_target_allocation_uid=allocation,
@@ -610,11 +610,11 @@ def test_the_postgresql_writes_compile_with_the_funds_and_the_lines(
                 "target_portfolio_uid": str(portfolio),
             }
         ],
-    ).statement.sql
-    assert "created_virtual_funds AS" in target_sql
-    assert FUND_INSERT in target_sql
-    assert "ON CONFLICT (unique_identifier) DO NOTHING" in target_sql
-    assert "JOIN position_set ON true JOIN account_target_allocation ON true" in target_sql
+    )
+    (fund_sql,) = (item.sql for item in target_write.statements if FUND_INSERT in item.sql)
+    assert "ON CONFLICT (unique_identifier) DO NOTHING" in fund_sql
+    assert "JOIN mainsequence_markets.account_target_allocation ON" in fund_sql
+    assert "FOR SHARE" in target_write.statements[0].sql
 
     fund = {
         "unique_identifier": "account-virtual-fund-x",
@@ -656,7 +656,7 @@ def test_the_postgresql_writes_compile_with_the_funds_and_the_lines(
             lines=lines,
         ).statement.sql
 
-    lines_table = "ms_markets__accountallocationlinests"
+    lines_table = "mainsequence_markets.account_allocation_lines"
     with_funds = allocation_sql(
         [fund],
         [

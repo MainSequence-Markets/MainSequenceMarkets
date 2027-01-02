@@ -57,13 +57,13 @@ def test_holdings_snapshot_writes_the_set_and_its_rows(sqlite_markets) -> None:
     )
 
     assert sorted(row["asset_identifier"] for row in result["rows"]) == ["AAA", "BBB"]
-    (holdings_set,) = _rows(engine, "SELECT uid, account_uid, time_index FROM ms_markets__accountholdingsset")
+    (holdings_set,) = _rows(engine, "SELECT uid, account_uid, time_index FROM mainsequence_markets__account_holdings_set")
     assert holdings_set["account_uid"] == account.hex
     assert holdings_set["time_index"] == STORED_WHEN
     stored = _rows(
         engine,
         "SELECT asset_identifier, quantity, direction, holdings_set_uid, time_index, "
-        "target_trade_time, extra_details FROM ms_markets__accountholdingsts ORDER BY asset_identifier",
+        "target_trade_time, extra_details FROM mainsequence_markets__account_holdings ORDER BY asset_identifier",
     )
     assert [(row["asset_identifier"], row["quantity"], row["direction"]) for row in stored] == [
         ("AAA", 10.0, 1),
@@ -87,7 +87,7 @@ def test_existing_holdings_snapshot_is_refused_without_overwrite_and_replaced_wi
     refused = _write_holdings(sqlite_markets, account, [{"asset_identifier": "BBB", "quantity": 2.0}])
 
     assert refused["rows"] == []
-    assert _rows(engine, "SELECT asset_identifier, quantity FROM ms_markets__accountholdingsts") == [
+    assert _rows(engine, "SELECT asset_identifier, quantity FROM mainsequence_markets__account_holdings") == [
         {"asset_identifier": "AAA", "quantity": 1.0}
     ]
 
@@ -96,10 +96,10 @@ def test_existing_holdings_snapshot_is_refused_without_overwrite_and_replaced_wi
     )
 
     assert [row["asset_identifier"] for row in replaced["rows"]] == ["BBB"]
-    assert _rows(engine, "SELECT asset_identifier, quantity FROM ms_markets__accountholdingsts") == [
+    assert _rows(engine, "SELECT asset_identifier, quantity FROM mainsequence_markets__account_holdings") == [
         {"asset_identifier": "BBB", "quantity": 2.0}
     ]
-    assert _count(engine, "ms_markets__accountholdingsset") == 1
+    assert _count(engine, "account_holdings_set") == 1
 
 
 def test_a_failing_holdings_row_rolls_back_the_whole_snapshot(sqlite_markets) -> None:
@@ -117,8 +117,8 @@ def test_a_failing_holdings_row_rolls_back_the_whole_snapshot(sqlite_markets) ->
             ],
         )
 
-    assert _count(engine, "ms_markets__accountholdingsset") == 0
-    assert _count(engine, "ms_markets__accountholdingsts") == 0
+    assert _count(engine, "account_holdings_set") == 0
+    assert _count(engine, "account_holdings") == 0
 
 
 # Target positions ----------------------------------------------------------------------
@@ -140,12 +140,12 @@ def test_target_snapshot_writes_the_allocation_its_position_set_and_rows(sqlite_
     )
 
     assert sorted(row["target_type"] for row in result["rows"]) == ["asset", "portfolio"]
-    (model,) = _rows(engine, "SELECT uid, allocation_model_name, metadata_json FROM ms_markets__accountallocationmodel")
+    (model,) = _rows(engine, "SELECT uid, allocation_model_name, metadata_json FROM mainsequence_markets__account_allocation_model")
     assert model["allocation_model_name"] == str(account)
     (allocation,) = _rows(
         engine,
         "SELECT uid, unique_identifier, account_uid, account_allocation_model_uid, display_name, "
-        "is_active, source FROM ms_markets__accounttargetallocation",
+        "is_active, source FROM mainsequence_markets__account_target_allocation",
     )
     assert allocation["unique_identifier"] == str(account)  # Dashed, as on PostgreSQL.
     assert allocation["account_uid"] == account.hex
@@ -157,7 +157,7 @@ def test_target_snapshot_writes_the_allocation_its_position_set_and_rows(sqlite_
     )
     (position_set,) = _rows(
         engine,
-        "SELECT uid, account_target_allocation_uid, position_set_time FROM ms_markets__positionset",
+        "SELECT uid, account_target_allocation_uid, position_set_time FROM mainsequence_markets__position_set",
     )
     assert position_set["account_target_allocation_uid"] == allocation["uid"]
     assert position_set["position_set_time"] == STORED_WHEN
@@ -165,7 +165,7 @@ def test_target_snapshot_writes_the_allocation_its_position_set_and_rows(sqlite_
         engine,
         "SELECT target_type, portfolio_uid, asset_uid, weight_notional_exposure, "
         "single_asset_quantity, position_set_uid, time_index, metadata_json "
-        "FROM ms_markets__targetpositionsts ORDER BY target_type",
+        "FROM mainsequence_markets__target_positions ORDER BY target_type",
     )
     assert [
         (row["target_type"], row["asset_uid"], row["portfolio_uid"]) for row in stored
@@ -188,18 +188,18 @@ def test_existing_target_snapshot_is_refused_without_overwrite_and_replaced_with
     refused = _write_target(sqlite_markets, account, [_portfolio_position(second)])
 
     assert refused["rows"] == []
-    assert _rows(engine, "SELECT portfolio_uid FROM ms_markets__targetpositionsts") == [
+    assert _rows(engine, "SELECT portfolio_uid FROM mainsequence_markets__target_positions") == [
         {"portfolio_uid": first.hex}
     ]
 
     replaced = _write_target(sqlite_markets, account, [_portfolio_position(second, 0.5)], overwrite=True)
 
     assert [row["weight_notional_exposure"] for row in replaced["rows"]] == [0.5]
-    assert _rows(engine, "SELECT portfolio_uid FROM ms_markets__targetpositionsts") == [
+    assert _rows(engine, "SELECT portfolio_uid FROM mainsequence_markets__target_positions") == [
         {"portfolio_uid": second.hex}
     ]
-    assert _count(engine, "ms_markets__positionset") == 1
-    assert _count(engine, "ms_markets__accounttargetallocation") == 1
+    assert _count(engine, "position_set") == 1
+    assert _count(engine, "account_target_allocation") == 1
 
 
 def test_a_retired_portfolio_refuses_the_target_snapshot_and_nothing_is_written(sqlite_markets) -> None:
@@ -213,10 +213,10 @@ def test_a_retired_portfolio_refuses_the_target_snapshot_and_nothing_is_written(
 
     assert result["rows"] == []
     for table in (
-        "ms_markets__accountallocationmodel",
-        "ms_markets__accounttargetallocation",
-        "ms_markets__positionset",
-        "ms_markets__targetpositionsts",
+        "account_allocation_model",
+        "account_target_allocation",
+        "position_set",
+        "target_positions",
     ):
         assert _count(engine, table) == 0, table
 
@@ -242,7 +242,7 @@ def test_clearing_the_target_writes_an_empty_position_set_and_deactivates_the_al
     )
 
     position_sets = _rows(
-        engine, "SELECT uid, position_set_time FROM ms_markets__positionset ORDER BY position_set_time"
+        engine, "SELECT uid, position_set_time FROM mainsequence_markets__position_set ORDER BY position_set_time"
     )
     assert [row["position_set_time"] for row in position_sets] == [
         STORED_WHEN,
@@ -250,9 +250,9 @@ def test_clearing_the_target_writes_an_empty_position_set_and_deactivates_the_al
     ]
     # The answer renders the uid dashed, as the MetaTables route does; the table stores it as hex.
     assert [uuid.UUID(row["uid"]).hex for row in cleared["rows"]] == [position_sets[1]["uid"]]
-    assert _rows(engine, "SELECT is_active FROM ms_markets__accounttargetallocation") == [{"is_active": 0}]
+    assert _rows(engine, "SELECT is_active FROM mainsequence_markets__account_target_allocation") == [{"is_active": 0}]
     # History keeps the earlier snapshot; the clear adds an empty one.
-    assert _rows(engine, "SELECT position_set_uid FROM ms_markets__targetpositionsts") == [
+    assert _rows(engine, "SELECT position_set_uid FROM mainsequence_markets__target_positions") == [
         {"position_set_uid": position_sets[0]["uid"]}
     ]
 
@@ -266,15 +266,15 @@ def test_clearing_over_an_existing_snapshot_is_refused_without_overwrite(sqlite_
     refused = _write_target(sqlite_markets, account, [])
 
     assert refused["rows"] == []
-    assert _rows(engine, "SELECT is_active FROM ms_markets__accounttargetallocation") == [{"is_active": 1}]
-    assert _count(engine, "ms_markets__targetpositionsts") == 1
+    assert _rows(engine, "SELECT is_active FROM mainsequence_markets__account_target_allocation") == [{"is_active": 1}]
+    assert _count(engine, "target_positions") == 1
 
     cleared = _write_target(sqlite_markets, account, [], overwrite=True)
 
     assert len(cleared["rows"]) == 1
-    assert _rows(engine, "SELECT is_active FROM ms_markets__accounttargetallocation") == [{"is_active": 0}]
-    assert _count(engine, "ms_markets__targetpositionsts") == 0
-    assert _count(engine, "ms_markets__positionset") == 1
+    assert _rows(engine, "SELECT is_active FROM mainsequence_markets__account_target_allocation") == [{"is_active": 0}]
+    assert _count(engine, "target_positions") == 0
+    assert _count(engine, "position_set") == 1
 
 
 # The services behind the routes -------------------------------------------------------
@@ -308,7 +308,7 @@ def test_the_holdings_service_writes_reads_back_and_refuses_a_repeat(sqlite_mark
             holdings_date=WHEN,
             positions=[{"asset_identifier": "AAA", "quantity": 3.0}],
         )
-    assert _rows(engine, "SELECT quantity FROM ms_markets__accountholdingsts") == [{"quantity": 2.0}]
+    assert _rows(engine, "SELECT quantity FROM mainsequence_markets__account_holdings") == [{"quantity": 2.0}]
 
 
 def _record_operations(monkeypatch) -> list[str]:
@@ -353,7 +353,7 @@ def test_a_holdings_publish_costs_three_operations_whatever_its_size(
         _asset(engine, identifier)
     _insert(
         engine,
-        "ms_markets__assetsnapshotsts",
+        "asset_snapshots",
         time_index=WHEN,
         asset_identifier="ASSET-03",
         name="Asset three",
@@ -407,8 +407,8 @@ def test_a_holdings_publish_names_every_unknown_asset_and_writes_nothing(
 
     assert str(raised.value) == "Assets 'MISSING-1', 'MISSING-2' were not found."
     assert operations == ["select", "select"]
-    assert _count(engine, "ms_markets__accountholdingsset") == 0
-    assert _count(engine, "ms_markets__accountholdingsts") == 0
+    assert _count(engine, "account_holdings_set") == 0
+    assert _count(engine, "account_holdings") == 0
 
 
 def test_a_holdings_publish_over_the_row_cap_reads_the_rows_its_write_did_not_return(
@@ -477,8 +477,8 @@ def test_the_target_service_writes_reads_back_and_refuses_repeats_and_retired_po
         add(live)
     with pytest.raises(PortfolioRetiredError):
         add(retired, WHEN + dt.timedelta(days=1))
-    assert _count(engine, "ms_markets__positionset") == 1
-    assert _count(engine, "ms_markets__targetpositionsts") == 1
+    assert _count(engine, "position_set") == 1
+    assert _count(engine, "target_positions") == 1
 
 
 def test_writing_an_exposure_to_a_portfolio_creates_its_virtual_fund(sqlite_markets) -> None:
@@ -509,9 +509,9 @@ def test_writing_an_exposure_to_a_portfolio_creates_its_virtual_fund(sqlite_mark
     funds = _rows(
         engine,
         "SELECT uid, unique_identifier, account_uid, account_target_allocation_uid, "
-        "target_portfolio_uid FROM ms_markets__virtualfund",
+        "target_portfolio_uid FROM mainsequence_markets__virtual_fund",
     )
-    (allocation,) = _rows(engine, "SELECT uid FROM ms_markets__accounttargetallocation")
+    (allocation,) = _rows(engine, "SELECT uid FROM mainsequence_markets__account_target_allocation")
 
     # The fund names its allocation (issue 157).
     assert [
@@ -524,7 +524,7 @@ def test_writing_an_exposure_to_a_portfolio_creates_its_virtual_fund(sqlite_mark
         target_portfolio_uid=first,
         account_target_allocation_uid=allocation["uid"],
     )
-    assert _count(engine, "ms_markets__virtualfundholdingsset") == 0
+    assert _count(engine, "virtual_fund_holdings_set") == 0
 
     # A later target keeps the first fund and creates only the new one.
     add(
@@ -536,7 +536,7 @@ def test_writing_an_exposure_to_a_portfolio_creates_its_virtual_fund(sqlite_mark
     )
     later = _rows(
         engine,
-        "SELECT uid, account_target_allocation_uid, target_portfolio_uid FROM ms_markets__virtualfund",
+        "SELECT uid, account_target_allocation_uid, target_portfolio_uid FROM mainsequence_markets__virtual_fund",
     )
     assert {row["account_target_allocation_uid"] for row in later} == {allocation["uid"]}
     assert {row["target_portfolio_uid"]: row["uid"] for row in later} == {
@@ -550,4 +550,4 @@ def test_writing_an_exposure_to_a_portfolio_creates_its_virtual_fund(sqlite_mark
         [{"target_type": "asset", "asset_uid": str(asset), "single_asset_quantity": 10.0}],
         WHEN + dt.timedelta(days=2),
     )
-    assert _count(engine, "ms_markets__virtualfund") == 2
+    assert _count(engine, "virtual_fund") == 2

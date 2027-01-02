@@ -27,6 +27,7 @@ nav:
   - Core Concepts: concepts.md
   - Upgrading To 3.0: upgrading-to-3.md
   - Upgrading To 3.7: upgrading-to-3-7.md
+  - Upgrading To 6.7: upgrading-to-6-7.md
   - Tutorial:
       - Overview: tutorial/index.md
       - Assets And Categories: tutorial/01-assets.md
@@ -41,6 +42,7 @@ nav:
           - Overview: knowledge/msm/accounts/index.md
           - Virtual Funds: knowledge/msm/accounts/virtual_funds.md
           - Sizing Targets And Allocating: knowledge/msm/accounts/sizing_and_allocation.md
+          - Account Sync: knowledge/msm/accounts/account_sync.md
       - Assets:
           - Overview: knowledge/msm/assets/index.md
           - Bond Assets: knowledge/msm/assets/bonds.md
@@ -80,7 +82,6 @@ nav:
           - Valuation Workflow: knowledge/msm_pricing/scenarios/valuation.md
       - Analytics: knowledge/msm_pricing/analytics.md
       - Runtime Resolution: knowledge/msm_pricing/runtime_resolution.md
-  - HTTP Toolkit: fast_api/v1/provider_adapter_toolkit.md
   - Architecture:
       - ADR: ADR/README.md
       - Pricing Package Refactor: ADR/0005-pricing-package-refactor.md
@@ -134,6 +135,7 @@ nav:
       - Portfolio Runs In Parallel: ADR/0067-portfolio-runs-in-parallel.md
       - Progress Events On A Long Request: ADR/0068-connector-operation-progress.md
       - The Library And The Markets API Ship Separately: ADR/0069-the-library-and-the-markets-api-ship-separately.md
+      - Markets Tables Are Named By Hand In Their Own Schema: ADR/0070-markets-tables-are-named-by-hand-in-their-own-schema.md
       - Command Center Asset Monitor Helpers: ADR/0034-command-center-asset-monitor-helpers.md
       - Execution Engine:
           - Execution Engine Architecture: ADR/execution_engine/0001-execution-engine-architecture.md
@@ -153,6 +155,7 @@ nav:
           - Markets Contracts Package And Client: planning/implementation_tasks/markets_contracts_package_and_client_plan.md
           - Python 3.13 And MainSequence 5 Upgrade: planning/implementation_tasks/python_3_13_mainsequence_5_upgrade_plan.md
           - Reusable Valuation Portfolio Scenario And Analytics: planning/implementation_tasks/reusable_valuation_portfolio_scenario_analytics_plan.md
+          - Table Names And Concepts: planning/implementation_tasks/table_names_and_concepts_plan.md
   - Changelog: changelog.md
   - Testing: testing.md
   - Releasing: releasing.md
