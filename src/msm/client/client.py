@@ -190,7 +190,11 @@ class MarketsClient:
         as_of: bool = True,
         as_pandas: bool = False,
     ) -> Any:
-        """One weights snapshot per portfolio, read from their catalogued tables by the Markets API."""
+        """The weights of the assets each portfolio holds, as of ``weights_date`` or now.
+
+        Each weight is the one after the asset's last change, not one revalued at later
+        prices. With ``as_of=False``, only the rows written at exactly ``weights_date``.
+        """
 
         params: list[tuple[str, Any]] = [("portfolio_uid__in", str(uid)) for uid in portfolio_uids]
         if weights_date is not None:

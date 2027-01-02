@@ -500,11 +500,35 @@ Every read is compiled SQL on Markets' own tables (`PortfoliosStorage`,
 `PortfolioWeightsStorage`, `SignalWeightsStorage`) and on nothing else. A
 published series is stored only there, whichever application computed it.
 
-`latest_portfolio_weights(...)` reads portfolio weights by
-`PortfolioTable.unique_identifier`, which is the storage-facing
-`portfolio_identifier`. Pass `as_of=True` for latest-at-or-before snapshot
-selection, `as_of=False` for exact timestamp matching, and `order="asc"` for
-the earliest snapshot when no `weights_date` is given.
+`latest_portfolio_weights(...)` answers the assets each portfolio holds and
+their weights, by `PortfolioTable.unique_identifier`. The weights table has a row
+for an asset only at the times its position changed
+([ADR 0065](../../../ADR/0065-every-portfolio-keeps-a-ledger.md)), so the read
+takes each asset's last row, not the rows at the portfolio's last time:
+
+| Time | Asset | Weight | Held now |
+| --- | --- | --- | --- |
+| Monday | A | 0.5 | Yes: its last row |
+| Monday | B | 0.3 | |
+| Monday | C | 0.2 | Yes: its last row |
+| Tuesday | B | 0.0 | No: sold |
+
+- **As of a time.** The default. Each asset's last row at or before
+  `weights_date`, or its last row of all without one. An asset whose last weight
+  is zero was sold and is left out.
+- **What a weight is.** The asset's share of the net asset value after its own
+  last change, which is the row's `time_index`. It is not revalued at today's
+  prices: A has not traded since Monday, so its weight is Monday's. The weights of
+  one portfolio can be from different times and are not shares of one total.
+- **At exactly a time.** `as_of=False` with a `weights_date` answers the rows
+  written at that time: what changed then, with a sold asset at zero, and not all
+  the assets held. On Tuesday that is B alone.
+- **The first change.** `order="asc"` answers as of each portfolio's first change
+  instead of its last, or as of its first change at or after `weights_date`.
+
+`get_portfolio_weights_snapshot_response(...)` answers the same weights for one
+portfolio. Its `weights_date` is the time of the portfolio's last change, also when
+that change sold an asset. With a `weights_date` it answers exactly that time.
 
 `portfolio_values(...)` reads value rows for one or more portfolios, with
 optional `start`, `end`, `latest_only` and `limit`. `signal_weights(...)`
@@ -550,7 +574,7 @@ each operation is compiled SQL on Markets' table; under `remote` it is
 | --- | --- |
 | `publish(key, rows)` | Writes rows of one key in one transaction. A row equal to the stored row of the same time (and asset) is skipped; a different one refuses the call and nothing is written. At most `PUBLISH_MAX_ROWS` (10,000) rows per call. Answers a `SeriesPublication`: rows written and skipped, and the key's first time, last time and row count after the call. |
 | `window(keys, start, end, columns, ...)` | Rows of several keys with `start <= time_index <= end`, one page of at most `limit` rows (default 5,000, at most `READ_MAX_ROWS`, 9,000) from `offset`; `newest_first` reverses the order. The two weights series also take `assets`. |
-| `last(keys, at, ...)` | The last rows at or before `at` (before it with `inclusive=False`): per key, or per asset with `by="asset"` on the two weights series. At most 9,000 rows. |
+| `last(keys, at, ...)` | The last rows at or before `at` (before it with `inclusive=False`): per key, or per asset with `by="asset"` on the two weights series. A portfolio's weights per key are only the assets that changed last; `weights_as_of` answers what it holds. At most 9,000 rows. |
 | `bounds(keys)` | First time, last time and row count of each key, in the order given. |
 | `assets(key)` | Every asset the key has ever had a row for. The values series answers the assets of the portfolio's weights. |
 | `delete_after(key, time)` | Deletes the key's rows after `time`, so they can be published again. |
@@ -822,7 +846,7 @@ it calls one.
 | `publish_signal_weights(signal_uid, observations, *, description=None)` | Creates the signal's `SignalMetadata` row on its first publication (its manager is the caller), publishes `{time: {asset: weight}}` observations, and answers rows written and skipped, the assets, and the first and last time. |
 | `signal_history(signal_uids, *, latest=0)` | First and last observation of many signals in one call; with `latest`, each signal's latest observations as a time by asset matrix. |
 | `portfolio_history(portfolio_identifier, *, limit=100, offset=0)` | A portfolio's values newest first, with the total count. |
-| `weights_as_of(portfolio_identifiers, at=None)` | Each portfolio's latest executed weights at or before `at`. |
+| `weights_as_of(portfolio_identifiers, at=None)` | The assets each portfolio holds at `at`, or now, and their weights: each asset's last row by then, without the assets sold. A weight is the one after the asset's last change, not revalued at later prices. |
 | `portfolio_preflight(portfolio_configuration, *, portfolio_identifier=None)` | Why a portfolio cannot run yet, for example a published signal with no observation. A computed signal is computed by the run. |
 | `run_portfolios(portfolio_configurations, *, rebalance_output_table=None, event_ledger_output_table=None, namespace=None, portfolio_resolver=None, updaters=(), node_job=None, max_parallel_nodes=-1)` | Runs every portfolio's ledger, and the producer's own `updaters`, in one joined MetaTables run from each signal's first observation (shared prices, calendar events, computed signals and inputs once, each rebalance, each ledger), in this process or in node Jobs. Creates each `Portfolio` row when it does not exist (its manager is the caller), publishes the weights and values each ledger projects, and answers `ran`, `failed` and `updaters` (see "Running portfolios"). |
 | `run_portfolio(portfolio_configuration, *, rebalance_output_table=None, event_ledger_output_table=None, ..., node_job=None, max_parallel_nodes=-1)` | `run_portfolios` for one portfolio: answers what was written and whether a first rebalance happened, or raises what stopped it. |

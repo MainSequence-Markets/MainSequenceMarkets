@@ -558,9 +558,10 @@ def series_last(
 ) -> SeriesRows:
     """The last rows at or before ``at`` (before it when ``inclusive`` is false).
 
-    ``by="key"`` answers each key's rows at its last time: a portfolio's last value, or
-    a signal's or portfolio's last whole set of weights. ``by="asset"`` answers each
-    key's last row of each asset, whenever it was written.
+    ``by="key"`` answers each key's rows at its last time: a portfolio's last value, a
+    signal's last whole set of weights, or the portfolio weights that changed last, which
+    are not all the assets held (ADR 0065). ``by="asset"`` answers each key's last row of
+    each asset, whenever it was written; an asset that was sold is there at ``0``.
     """
 
     keys = _required_keys(series, keys)

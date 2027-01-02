@@ -109,6 +109,21 @@ and this project follows versioned releases.
   On PostgreSQL, a holdings or target snapshot overwritten twice at once could store both sets of
   rows, fail with a unique-key error, or keep the rows of a target that was cleared. The write that
   finishes last now replaces the other.
+- **A portfolio's weights hold every asset it still holds** (#190). A weight row is written only for
+  the assets a ledger event changed, but the reads took only the rows at the portfolio's latest time.
+  After a rebalance that traded some of the assets, the others were missing, and a sold asset was
+  listed at 0. `latest_portfolio_weights`, `get_portfolio_weights_snapshot_response` and
+  `recipes.weights_as_of` now answer each asset's last row, without the assets sold.
+  - A weight is the one after the asset's last change, at the row's `time_index`, and is not
+    revalued at later prices. The rows of one portfolio can have different times.
+  - The snapshot's `weights_date` is still the time of the portfolio's last change, also when that
+    change sold an asset.
+  - `as_of=False` with a `weights_date` still answers the rows written at exactly that time.
+  - `latest_portfolio_weights` raises `ValueError` above 9,000 rows. Before, its answer was cut at
+    1,000 without an error.
+  - `PortfolioWeights` publishes `price_before` and `volume_before` from the asset's own previous
+    change. They were empty when that change was older than the last published time. Rows already
+    published keep what they have.
 - **A holdings set whose rows were never written is no longer read as an empty account** (#185). The
   holdings by fund answered such a set as the latest one, while the snapshot reads skipped it. Now
   all of them skip it, and a virtual fund allocation at its time is refused as not found.

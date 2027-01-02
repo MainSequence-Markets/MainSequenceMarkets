@@ -35,8 +35,8 @@ from msm.api.managers import manager_refusal, require_manager
 from msm_portfolios.time_index.portfolios.storage import PortfolioWeightsStorage
 from msm_portfolios.time_index.signals.storage import SignalWeightsStorage
 from msm_portfolios.services.portfolio_reads import (
-    latest_portfolio_weights,
     portfolio_values,
+    read_weight_rows,
     signal_weights,
 )
 from msm_portfolios.models import PortfolioMetadataTable, SignalMetadataTable
@@ -332,6 +332,15 @@ def get_portfolio_weights_snapshot_response(
     include_asset_detail: bool = True,
     weights_date: dt.datetime | None = None,
 ) -> dict[str, Any] | None:
+    """Return the weights of the assets one portfolio holds, or its changes at one time.
+
+    Without ``weights_date`` the answer is every asset held after the portfolio's last
+    change, or after its first one with ``order="asc"``; its ``weights_date`` is the time
+    of that change, and each weight's ``time_index`` is the asset's own last change. With
+    ``weights_date`` it is only the rows written at exactly that time, a sold asset at
+    zero included. See ``latest_portfolio_weights`` for what a weight is.
+    """
+
     if limit != 1:
         raise ValueError("Portfolio weights endpoint currently supports limit=1.")
 
@@ -342,13 +351,13 @@ def get_portfolio_weights_snapshot_response(
     portfolio = _build_portfolio_row(portfolio_row)
     portfolio_identifier = _string_or_empty(portfolio.get("unique_identifier"))
 
-    # ADR 0047: the weights table is resolved from the Markets catalog per portfolio;
-    # an exact ``weights_date`` reads that snapshot, otherwise the latest (or earliest).
-    weight_rows = latest_portfolio_weights(
+    # The sold assets are read too: the sale may be the portfolio's last change.
+    weight_rows = read_weight_rows(
         portfolio_identifier,
         weights_date=weights_date,
         as_of=False,
         order=order,
+        include_sold=True,
         repository_context=context,
     )
     if not weight_rows:
@@ -357,7 +366,10 @@ def get_portfolio_weights_snapshot_response(
             portfolio_identifier=portfolio_identifier,
             warning=None,
         )
-    snapshot_time = weights_date or _datetime_or_none(weight_rows[0].get("time_index"))
+    snapshot_time = weights_date
+    if snapshot_time is None:
+        snapshot_time = max(_datetime_or_none(row["time_index"]) for row in weight_rows)
+        weight_rows = [row for row in weight_rows if row["weight"] != 0]
 
     asset_references = (
         _asset_references_by_unique_identifier(context, rows=weight_rows)

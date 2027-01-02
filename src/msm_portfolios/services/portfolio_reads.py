@@ -12,8 +12,7 @@ import datetime as dt
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Literal
 
-import pandas as pd
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, or_, select
 
 from msm.models import PortfolioTable
 from msm.repositories.base import (
@@ -21,6 +20,7 @@ from msm.repositories.base import (
     compile_markets_statement,
     execute_markets_operation,
 )
+from msm_portfolios.services.series import READ_MAX_ROWS
 from msm_portfolios.time_index.portfolios.storage import PortfolioWeightsStorage, PortfoliosStorage
 from msm_portfolios.time_index.signals.storage import SignalWeightsStorage
 
@@ -64,15 +64,54 @@ def latest_portfolio_weights(
     repository_context: MarketsOperationContext | None = None,
     executor: PortfolioReadExecutor | None = None,
 ) -> list[dict[str, Any]]:
-    """Return portfolio weight rows for each requested portfolio snapshot.
+    """Return the assets each portfolio holds and their weights, as of a time.
 
-    ``portfolio_identifiers`` are ``PortfolioTable.unique_identifier`` values,
-    which are also the storage-facing ``portfolio_identifier`` dimension of the
-    ``portfolio_weights`` contract. When ``weights_date`` is provided and
-    ``as_of=True``, each portfolio resolves to its latest snapshot at or before
-    that timestamp. When ``as_of=False``, rows must match ``weights_date``
-    exactly. With no ``weights_date``, the latest snapshot for each portfolio is
-    returned, or the earliest with ``order="asc"``.
+    ``portfolio_identifiers`` are ``PortfolioTable.unique_identifier`` values. An asset
+    has a row only at the times its position changed (ADR 0065), so the answer is each
+    asset's last row at or before ``weights_date``, or its last row of all without one.
+    An asset whose last weight is zero was sold and is left out; a null weight, one that
+    is not known, is kept.
+
+    Each row's ``time_index`` is that asset's last change, so one portfolio's rows can
+    have different times. ``weight`` is the asset's share of the net asset value after
+    that change. It is not revalued at later prices, so the weights of one portfolio are
+    not shares of one total.
+
+    With ``as_of=False`` and a ``weights_date``, the answer is the rows written at exactly
+    that time: the assets that changed then, a sold one at zero included, and not all the
+    assets held. Without a ``weights_date``, ``as_of`` changes nothing.
+
+    ``order="asc"`` answers as of each portfolio's first change instead of its last, or as
+    of its first change at or after ``weights_date``.
+
+    More than ``READ_MAX_ROWS`` rows raise ``ValueError``.
+    """
+
+    return read_weight_rows(
+        portfolio_identifiers,
+        weights_date=weights_date,
+        as_of=as_of,
+        order=order,
+        include_sold=False,
+        repository_context=repository_context,
+        executor=executor,
+    )
+
+
+def read_weight_rows(
+    portfolio_identifiers: str | Sequence[str],
+    *,
+    weights_date: dt.datetime | dt.date | str | None,
+    as_of: bool,
+    order: Literal["asc", "desc"],
+    include_sold: bool,
+    repository_context: MarketsOperationContext | None = None,
+    executor: PortfolioReadExecutor | None = None,
+) -> list[dict[str, Any]]:
+    """``latest_portfolio_weights``, with the assets sold by then too if ``include_sold``.
+
+    The last time of those rows is the time of the portfolio's last change, which may have
+    sold an asset.
     """
 
     identifiers = _normalize_identifiers(
@@ -84,21 +123,24 @@ def latest_portfolio_weights(
     if order not in ("asc", "desc"):
         raise ValueError("order must be 'asc' or 'desc'.")
 
-    snapshot_time = _coerce_datetime(weights_date, field_name="weights_date")
     rows = _execute_statement(
         repository_context=repository_context,
         statement=_core_weights_statement(
             identifiers,
-            snapshot_time=snapshot_time,
+            weights_time=_coerce_datetime(weights_date, field_name="weights_date"),
             as_of=as_of,
             order=order,
-        ),
+            include_sold=include_sold,
+        ).limit(READ_MAX_ROWS + 1),
         executor=executor,
     )
+    if len(rows) > READ_MAX_ROWS:
+        raise ValueError(
+            f"The read answers at most {READ_MAX_ROWS} weight rows; ask for fewer portfolios."
+        )
     rows.sort(
         key=lambda row: (
             str(row.get("portfolio_identifier", "")),
-            _sort_time(row.get("time_index")),
             str(row.get("asset_identifier", "")),
         )
     )
@@ -193,51 +235,69 @@ def signal_weights(
 def _core_weights_statement(
     identifiers: Sequence[str],
     *,
-    snapshot_time: dt.datetime | None,
+    weights_time: dt.datetime | None,
     as_of: bool,
     order: str,
+    include_sold: bool,
 ):
-    statement = _portfolio_weights_select()
-    statement = statement.where(PortfolioWeightsStorage.portfolio_identifier.in_(list(identifiers)))
-
-    if snapshot_time is not None and not as_of:
-        statement = statement.where(PortfolioWeightsStorage.time_index == snapshot_time)
+    weights = PortfolioWeightsStorage
+    statement = _portfolio_weights_select().where(
+        weights.portfolio_identifier.in_(list(identifiers))
+    )
+    if weights_time is not None and not as_of:
+        statement = statement.where(weights.time_index == weights_time)
     else:
-        boundary = (
-            func.max(PortfolioWeightsStorage.time_index)
-            if order == "desc"
-            else func.min(PortfolioWeightsStorage.time_index)
-        )
-        snapshot_times = (
-            select(
-                PortfolioWeightsStorage.portfolio_identifier.label("portfolio_identifier"),
-                boundary.label("time_index"),
-            )
-            .where(PortfolioWeightsStorage.portfolio_identifier.in_(list(identifiers)))
-            .group_by(PortfolioWeightsStorage.portfolio_identifier)
-        )
-        if snapshot_time is not None:
-            snapshot_times = snapshot_times.where(
-                PortfolioWeightsStorage.time_index <= snapshot_time
-                if order == "desc"
-                else PortfolioWeightsStorage.time_index >= snapshot_time
-            )
-
-        snapshot_subquery = snapshot_times.subquery()
+        last_changes = _last_changes(identifiers, weights_time=weights_time, order=order)
         statement = statement.join(
-            snapshot_subquery,
+            last_changes,
             and_(
-                PortfolioWeightsStorage.portfolio_identifier
-                == snapshot_subquery.c.portfolio_identifier,
-                PortfolioWeightsStorage.time_index == snapshot_subquery.c.time_index,
+                weights.portfolio_identifier == last_changes.c.portfolio_identifier,
+                weights.asset_identifier == last_changes.c.asset_identifier,
+                weights.time_index == last_changes.c.time_index,
             ),
         )
+        if not include_sold:
+            statement = statement.where(or_(weights.weight != 0, weights.weight.is_(None)))
+    return statement.order_by(weights.portfolio_identifier.asc(), weights.asset_identifier.asc())
 
-    return statement.order_by(
-        PortfolioWeightsStorage.portfolio_identifier.asc(),
-        PortfolioWeightsStorage.time_index.asc(),
-        PortfolioWeightsStorage.asset_identifier.asc(),
+
+def _last_changes(identifiers: Sequence[str], *, weights_time: dt.datetime | None, order: str):
+    """The time of each asset's last row, as of ``weights_time`` or the portfolio's first change."""
+
+    weights = PortfolioWeightsStorage
+    requested = weights.portfolio_identifier.in_(list(identifiers))
+    last_changes = (
+        select(
+            weights.portfolio_identifier.label("portfolio_identifier"),
+            weights.asset_identifier.label("asset_identifier"),
+            func.max(weights.time_index).label("time_index"),
+        )
+        .where(requested)
+        .group_by(weights.portfolio_identifier, weights.asset_identifier)
     )
+    if order == "desc":
+        return _apply_time_range(
+            last_changes, column=weights.time_index, start=None, end=weights_time
+        ).subquery("last_changes")
+
+    first_change = _apply_time_range(
+        select(
+            weights.portfolio_identifier.label("portfolio_identifier"),
+            func.min(weights.time_index).label("time_index"),
+        )
+        .where(requested)
+        .group_by(weights.portfolio_identifier),
+        column=weights.time_index,
+        start=weights_time,
+        end=None,
+    ).subquery("first_change")
+    return last_changes.join(
+        first_change,
+        and_(
+            weights.portfolio_identifier == first_change.c.portfolio_identifier,
+            weights.time_index <= first_change.c.time_index,
+        ),
+    ).subquery("last_changes")
 
 
 def _core_values_statement(
@@ -327,20 +387,6 @@ def _portfolio_values_select():
             PortfolioTable.unique_identifier == PortfoliosStorage.portfolio_identifier,
         )
     )
-
-
-def _sort_time(value: Any) -> float:
-    if value is None:
-        return float("-inf")
-    if isinstance(value, pd.Timestamp):
-        value = value.to_pydatetime()
-    if isinstance(value, dt.datetime):
-        if value.tzinfo is None:
-            value = value.replace(tzinfo=dt.UTC)
-        return value.timestamp()
-    if isinstance(value, str):
-        return _sort_time(_coerce_datetime(value, field_name="time_index"))
-    return float(value)
 
 
 def _execute_statement(
