@@ -7,6 +7,12 @@ and this project follows versioned releases.
 
 ## [Unreleased]
 
+### Documentation
+
+- [Upgrading To 6.7](https://mainsequence-markets.github.io/MainSequenceMarkets/upgrading-to-6-7/) says
+  how to find the old Markets tables that the MetaTables catalog does not know, and in which order an
+  Environment's old tables can be dropped.
+
 ## [6.7.1] - 2027-01-02
 
 Patch release 6.7.1. Use it instead of 6.7.0 in every application that reaches Markets through the

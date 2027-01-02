@@ -111,7 +111,24 @@ person decides it for that Environment, with the list in front of them.
 1. **List the tables that will be dropped**, with their row counts: Markets' tables, and every table
    of each project that depends on ms-markets. Decide what is loaded again and from where. Copy what
    has no other source.
+
+   Read the list from the database, not only from the MetaTables catalog. Earlier releases could leave
+   interpolated-price tables that the catalog does not know (`ms_markets__interpolatedpricests`,
+   `ms_markets__interpolated_prices__<key>`), and some hold rows:
+
+   ```sql
+   SELECT c.relname, pg_size_pretty(pg_total_relation_size(c.oid))
+   FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+   WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname LIKE 'ms\_markets\_\_%'
+   ORDER BY 1;
+   ```
+
 2. **Drop them**, the projects' tables first: their foreign keys point at Markets'.
+    - A table the catalog does not know is dropped in the database, by its administrator, before the
+      others. Its foreign key points at Markets' asset table, which cannot be dropped while it exists.
+    - MetaTables' `delete_with_cascade` deletes the rest. On TimescaleDB, delete each time-index table
+      on its own first: a delete that holds one together with other tables is refused
+      ([MetaTables #221](https://github.com/MainSequenceCorp/MetaTables/issues/221)).
 3. **Upgrade the MetaTables API** to 0.1.103 or later, if the Environment runs an earlier one.
 4. **Deploy the Markets API on 6.7.** Its migration Job creates the Markets tables.
 5. **Deploy each project.** Its migration fails while the Markets tables its keys name do not exist,
