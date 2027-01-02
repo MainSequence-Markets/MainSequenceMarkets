@@ -238,8 +238,7 @@ def is_markets_owned(cls: type) -> bool:
         return cls.__module__.split(".")[0] in {"msm", "msm_portfolios", "msm_pricing"}
     from msm.settings import markets_namespace
 
-    namespace = (getattr(sa_table, "info", None) or {}).get("namespace")
-    return namespace in (None, "", markets_namespace())
+    return sa_table.schema == markets_namespace()
 
 
 def resource_name(cls: type) -> str:
