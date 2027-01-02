@@ -7,6 +7,11 @@ and this project follows versioned releases.
 
 ## [Unreleased]
 
+## [6.7.1] - 2027-01-02
+
+Patch release 6.7.1. Use it instead of 6.7.0 in every application that reaches Markets through the
+Markets API.
+
 ### Fixed
 
 - **An application's own rows stay in its runtime** (#192). With the remote backend, 6.7.0 sent the
